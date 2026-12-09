@@ -56,15 +56,20 @@ otp_expiry = 3600               # link de recuperação expira em 1 h (uso únic
 subject = "Redefinição de senha — Vacuum Center"
 content_path = "./supabase/templates/recovery.html"
 
-# Em produção, configure SMTP próprio do Auth (mesmo servidor usado pelos convites):
-# [auth.email.smtp]
-# enabled = true
-# host = "smtp.seudominio.com.br"
-# port = 465
-# user = "nao-responda@vacuumcenter.com.br"
-# pass = "env(SMTP_PASSWORD)"
-# admin_email = "nao-responda@vacuumcenter.com.br"
-# sender_name = "Vacuum Center — Gestão Industrial"
+# SMTP do Auth (recuperação de senha): mesmo servidor dos convites (Gmail, porta 465).
+# A senha de app do Google fica em supabase/.env (SMTP_PASSWORD), fora do Git.
+[auth.email.smtp]
+enabled = true
+host = "smtp.gmail.com"
+port = 465
+user = "env(SMTP_USER)"
+pass = "env(SMTP_PASSWORD)"
+admin_email = "env(SMTP_USER)"
+sender_name = "Vacuum Center — Gestão Industrial"
+
+# Mesma senha para as Edge Functions (convites e teste de SMTP).
+[edge_runtime.secrets]
+SMTP_PASSWORD = "env(SMTP_PASSWORD)"
 
 [functions.accept-invitation]
 verify_jwt = false              # público: validado pelo token de uso único
