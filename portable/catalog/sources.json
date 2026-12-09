@@ -1,0 +1,62 @@
+[
+  {
+    "file": "VCG-0.webp",
+    "model": "VCG",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fautomaticas%2Fvcg%2F1787075681756_0.png?alt=media&token=5fc3fb53-7d06-4da2-9018-aab1746efe0a"
+  },
+  {
+    "file": "VCG-1.webp",
+    "model": "VCG",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fautomaticas%2Fvcg%2F1787075683474_1.png?alt=media&token=e25c27a9-e080-438f-916e-e2daf5bcfbfa"
+  },
+  {
+    "file": "VCG-2.webp",
+    "model": "VCG",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fautomaticas%2Fvcg%2F1787075686118_3.png?alt=media&token=a15c39d1-e61f-48c1-9581-1887e9591c3f"
+  },
+  {
+    "file": "MQF-0.webp",
+    "model": "MQF",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fsemi-automaticas%2Fmqf%2F1786719645179_0.jpeg?alt=media&token=eb8787e7-cea6-4715-b1b9-61ae257c3eff"
+  },
+  {
+    "file": "MQF-1.webp",
+    "model": "MQF",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fsemi-automaticas%2Fmqf%2F1786719647004_1.jpeg?alt=media&token=c059d060-c4ad-46e6-8e8f-71799dafac44"
+  },
+  {
+    "file": "MQF-2.webp",
+    "model": "MQF",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fsemi-automaticas%2Fmqf%2F1786719648579_2.jpeg?alt=media&token=f920ac95-3135-4a25-9ec1-f2e827b10d0f"
+  },
+  {
+    "file": "MQF-3.webp",
+    "model": "MQF",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fsemi-automaticas%2Fmqf%2F1786719650285_3.jpeg?alt=media&token=5b2e5e9a-87a9-4b96-8a10-257f5c7d2780"
+  },
+  {
+    "file": "SBG-0.webp",
+    "model": "SBG",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fseladoras%2Fsbg%2F1786972355616_0.png?alt=media&token=0756279f-1e65-4971-a847-6abf79e9736a"
+  },
+  {
+    "file": "SBG-1.webp",
+    "model": "SBG",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fseladoras%2Fsbg%2F1786972357558_1.png?alt=media&token=adcf9700-444e-44bd-b390-871fc4a52996"
+  },
+  {
+    "file": "SBG-2.webp",
+    "model": "SBG",
+    "catalog": "https://www.vacuumcenter.com.br/maquinas",
+    "source": "https://firebasestorage.googleapis.com/v0/b/vacuum-center.appspot.com/o/machines%2Fseladoras%2Fsbg%2F1786972359294_2.png?alt=media&token=0aac388a-954b-44d1-b55b-f5c3218136c3"
+  }
+]

@@ -1,0 +1,147 @@
+import type { ReactNode } from 'react';
+import clsx from 'clsx';
+import type { Tone } from '@/lib/labels';
+
+const toneClass: Record<Tone, string> = {
+  neutral: 'bg-steel-100 text-steel-700 ring-steel-200',
+  info: 'bg-sky-50 text-sky-800 ring-sky-200',
+  success: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  warning: 'bg-amber-50 text-amber-900 ring-amber-200',
+  danger: 'bg-red-50 text-red-800 ring-red-200',
+  accent: 'bg-heat-50 text-heat-800 ring-heat-200',
+};
+
+const dotClass: Record<Tone, string> = {
+  neutral: 'bg-steel-400',
+  info: 'bg-sky-500',
+  success: 'bg-emerald-500',
+  warning: 'bg-amber-500',
+  danger: 'bg-red-500',
+  accent: 'bg-heat-500',
+};
+
+export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
+  return (
+    <span className={clsx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset', toneClass[tone])}>
+      <span className={clsx('h-1.5 w-1.5 rounded-full', dotClass[tone])} aria-hidden />
+      {children}
+    </span>
+  );
+}
+
+/** Badge a partir de um mapa de rótulos (ex.: PRODUCTION_STATUS). */
+export function StatusBadge<K extends string>({ map, value }: { map: Record<K, { label: string; tone: Tone }>; value: K }) {
+  const entry = map[value] ?? { label: value, tone: 'neutral' as Tone };
+  return <Badge tone={entry.tone}>{entry.label}</Badge>;
+}
+
+export function Card({ title, actions, children, className, bodyClassName }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
+  return (
+    <section className={clsx('card', className)}>
+      {(title || actions) && (
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-steel-100 px-4 py-3">
+          {title && <h2 className="text-sm font-semibold text-steel-900">{title}</h2>}
+          {actions && <div className="flex items-center gap-2">{actions}</div>}
+        </header>
+      )}
+      <div className={bodyClassName}>{children}</div>
+    </section>
+  );
+}
+
+export function StatCard({ label, value, hint, tone = 'neutral', icon }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode }) {
+  return (
+    <div className="card stat-card relative overflow-hidden p-4">
+      <span className={clsx('absolute inset-y-0 left-0 w-1', dotClass[tone])} aria-hidden />
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs font-medium uppercase tracking-wide text-steel-500">{label}</p>
+        {icon && <span className="text-steel-400">{icon}</span>}
+      </div>
+      <p className="mt-2 text-2xl font-semibold tabular-nums text-steel-900">{value}</p>
+      {hint && <p className="mt-1 text-xs text-steel-500">{hint}</p>}
+    </div>
+  );
+}
+
+export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: string; actions?: ReactNode; eyebrow?: string }) {
+  return (
+    <div className="page-heading mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        {eyebrow && <p className="text-xs font-semibold uppercase tracking-[0.14em] text-heat-600">{eyebrow}</p>}
+        <h1 className="mt-1 text-2xl font-semibold text-steel-900">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-sm text-steel-500">{description}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function Table({ head, children, caption }: { head: ReactNode; children: ReactNode; caption?: string }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="min-w-full divide-y divide-steel-100">
+        {caption && <caption className="sr-only">{caption}</caption>}
+        <thead className="bg-steel-50/60">
+          <tr>{head}</tr>
+        </thead>
+        <tbody className="divide-y divide-steel-100">{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export function ProgressBar({ value, max, label }: { value: number; max: number; label?: string }) {
+  const pct = max > 0 ? Math.round((value / max) * 100) : 0;
+  return (
+    <div className="flex items-center gap-2">
+      <div
+        className="h-1.5 w-full min-w-16 overflow-hidden rounded-full bg-steel-100"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={label ?? 'Progresso'}
+      >
+        <div className="h-full rounded-full bg-heat-500 transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }} />
+      </div>
+      <span className="w-9 shrink-0 text-right text-xs tabular-nums text-steel-500">{pct}%</span>
+    </div>
+  );
+}
+
+export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <div role="tablist" className="flex gap-1 border-b border-steel-200">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          type="button"
+          aria-selected={value === t.id}
+          onClick={() => onChange(t.id)}
+          className={clsx(
+            '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors',
+            value === t.id ? 'border-heat-500 text-steel-900' : 'border-transparent text-steel-500 hover:text-steel-800',
+          )}
+        >
+          {t.label}
+          {t.count !== undefined && <span className="ml-1.5 rounded bg-steel-100 px-1.5 text-xs text-steel-600">{t.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function DescriptionList({ items }: { items: { label: string; value: ReactNode }[] }) {
+  return (
+    <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+      {items.map((i) => (
+        <div key={i.label}>
+          <dt className="text-xs font-medium uppercase tracking-wide text-steel-500">{i.label}</dt>
+          <dd className="mt-0.5 text-sm text-steel-900">{i.value ?? '—'}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+

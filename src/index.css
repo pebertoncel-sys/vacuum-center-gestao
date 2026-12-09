@@ -1,0 +1,116 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { font-feature-settings: 'tnum' 1; }
+  :focus-visible { @apply outline-none ring-2 ring-heat-400 ring-offset-2 ring-offset-white; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+@layer components {
+  .label { @apply block text-sm font-medium text-steel-800; }
+  .input {
+    @apply block w-full rounded-md border border-steel-300 bg-white px-3 py-2 text-sm text-steel-900
+           placeholder:text-steel-400 shadow-sm transition
+           focus:border-steel-600 focus:outline-none focus:ring-2 focus:ring-steel-600/20
+           disabled:cursor-not-allowed disabled:bg-steel-50 disabled:text-steel-500;
+  }
+  .input[aria-invalid='true'] { @apply border-red-500 focus:border-red-600 focus:ring-red-600/20; }
+  .card { @apply rounded-lg border border-steel-200 bg-white shadow-sm; }
+  .th { @apply px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-steel-500; }
+  .td { @apply px-4 py-3 text-sm text-steel-800 align-middle; }
+  .code { @apply font-mono text-[13px] text-steel-700; }
+  .skip-link { @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:shadow; }
+}
+
+/* Identidade visual baseada no site oficial Vacuum Center. */
+@layer base {
+  body { background: #f5f7fb; }
+  ::selection { background: #dfe9ff; color: #233368; }
+  button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+  button, a { transition: color 180ms ease, background-color 180ms ease, box-shadow 220ms ease, transform 220ms ease; }
+  h1, h2 { text-wrap: balance; }
+}
+@layer components {
+  .eyebrow { @apply text-[10px] font-semibold uppercase tracking-[0.22em]; }
+  .input { @apply rounded-xl border-steel-200 px-3.5 py-3 shadow-none focus:border-heat-500 focus:ring-heat-500/15; }
+  .label { @apply mb-1 text-xs font-semibold; }
+  .card { @apply rounded-2xl border-steel-200/80; box-shadow: 0 4px 22px -16px #23336840; transition: border-color 220ms ease, box-shadow 220ms ease, transform 220ms ease; }
+  .card > header { @apply px-5 py-4; }
+  .th { @apply py-3.5 text-[10px] tracking-widest; }
+  .td { @apply py-4; }
+  .vc-button { @apply rounded-xl; transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease; }
+  .vc-button:not(:disabled):active { transform: scale(.98); }
+  .vc-button:not(:disabled):hover { box-shadow: 0 6px 16px -8px #23336880; }
+  .stat-card { @apply p-5; }
+  .stat-card > p:first-of-type { @apply mt-4 text-3xl tracking-tight; }
+  .page-heading { @apply mb-8; }
+  .page-heading h1 { @apply text-3xl tracking-tight; }
+  .sidebar-nav a { position: relative; border: 1px solid transparent; }
+  .sidebar-nav a[aria-current="page"] { background: linear-gradient(110deg, #31499b, #263d7c); border-color: #779aee45; box-shadow: 0 6px 20px #00000018; }
+  .sidebar-nav a[aria-current="page"]::before { content: ''; position: absolute; left: -1px; height: 15px; width: 3px; border-radius: 4px; background: #a8c8ff; }
+  .sidebar-nav a:hover { transform: translateX(3px); }
+}
+
+
+
+.auth-form { animation: reveal 650ms cubic-bezier(.2,.7,.2,1) both; }
+
+
+
+.app-sidebar { background: linear-gradient(175deg, #1c2b59, #101a37 75%); }
+.workspace-header { background: #ffffffcf; backdrop-filter: blur(14px); }
+.route-enter { animation: reveal 400ms cubic-bezier(.2,.7,.2,1) backwards; }
+.route-enter .stat-card { animation: reveal 450ms backwards; }
+.route-enter .stat-card:nth-child(2) { animation-delay: 45ms; }
+.route-enter .stat-card:nth-child(3) { animation-delay: 90ms; }
+.route-enter .stat-card:nth-child(4) { animation-delay: 135ms; }
+tbody tr { transition: background-color 180ms ease; }
+tbody tr:hover { background-color: #f5f7fb; }
+dialog[open] { border-radius: 18px; animation: dialog-in 240ms cubic-bezier(.2,.7,.2,1) both; box-shadow: 0 25px 90px #101a3733; }
+dialog::backdrop { backdrop-filter: blur(5px); }
+.mobile-drawer { animation: drawer-in 260ms ease both; }
+.mobile-scrim { animation: fade-in 200ms ease both; }
+
+.equipment-tile img { transition: transform 500ms cubic-bezier(.2,.7,.2,1); }
+@media (hover: hover) {
+  .stat-card:hover { transform: translateY(-3px); border-color: #9ab8fa; box-shadow: 0 12px 28px -15px #23336840; }
+  .equipment-tile:hover img { transform: scale(1.045); }
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .sidebar-nav a:hover, .stat-card:hover, .equipment-tile:hover img, .vc-button:active { transform: none !important; }
+}
+body { font-family:"Helvetica Neue",Arial,sans-serif; background:#f7f7f8; color:#17213a }
+.drawing { height:clamp(270px,48vh,660px); display:grid; place-items:center; background:radial-gradient(#002fa733 1px,transparent 1px) center / 20px 20px }
+.drawing-img { width:94%; height:clamp(270px,48vh,660px); object-fit:contain; animation:reveal .55s ease-out }
+.view-switch button { display:flex; align-items:center; gap:7px; border:1px solid #cbd3df; padding:10px 14px; font-size:14px }
+.view-switch [aria-pressed=true],.vc-button.bg-steel-800:not(:disabled),.app-sidebar { background:#002fa7;color:white }
+.vc-button.bg-steel-800:not(:disabled):hover { background:#17254d }
+.auth-form .vc-button { height:50px }
+.auth-form .text-center { text-align:left }
+.card,.input,.vc-button,dialog[open],.sidebar-nav a { border-radius:4px; box-shadow:none }
+.app-sidebar .text-steel-400 { color:#c2d4ff }
+.sidebar-nav a[aria-current=page] { background:white;color:#002fa7;box-shadow:none }
+.sidebar-nav svg { flex-shrink:0 }
+.sidebar-nav a[aria-current=page] svg {color:inherit}
+.stat-card > p:first-of-type {font-size:clamp(1.25rem,1.7vw,2rem);overflow-wrap:anywhere}
+[role=tablist] {overflow-x:auto;padding-bottom:2px}
+body {font-family:VC,Arial,sans-serif}
+.app-sidebar {background:#101e40}
+.sidebar-nav a[aria-current=page] {background:#315cdd;color:white}
+.card,.input,.vc-button,dialog[open] {border-radius:12px}
+.login-gallery .showcase {min-height:100%;border:0;border-radius:0;display:grid;align-content:center}
+.login-gallery .machineText {padding:7%;width:100%}
+.login-gallery h2 {font-size:clamp(30px,7cqw,78px);text-wrap:initial}
+.login-gallery .render {position:static;width:96%;height:clamp(210px,49cqw,560px);margin:0 auto 80px}
+.login-gallery .machineText button {position:absolute;bottom:24px;left:7%}
+.login-gallery .arrows {bottom:25px;right:7%}
+

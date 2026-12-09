@@ -1,0 +1,48 @@
+{
+  "name": "vacuum-center-gestao",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Sistema Web de Gestão Industrial — Vacuum Center",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:reset": "supabase db reset",
+    "db:test": "psql \"$SUPABASE_DB_URL\" -v ON_ERROR_STOP=1 -f supabase/tests/rls_smoke.sql -f supabase/tests/modules_smoke.sql",
+    "db:types": "supabase gen types typescript --local > src/types/database.generated.ts",
+    "functions:serve": "supabase functions serve --env-file supabase/functions/.env"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.0",
+    "@hookform/resolvers": "3.9.1",
+    "@supabase/supabase-js": "2.46.1",
+    "@tanstack/react-query": "5.62.0",
+    "clsx": "2.1.1",
+    "lucide-react": "0.460.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-hook-form": "7.53.2",
+    "react-router-dom": "6.28.0",
+    "recharts": "2.13.3",
+    "three": "^0.170.0",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@vitejs/plugin-react": "4.3.4",
+    "autoprefixer": "10.4.20",
+    "postcss": "8.4.49",
+    "supabase": "^3.4.0",
+    "tailwindcss": "3.4.15",
+    "typescript": "5.6.3",
+    "vite": "5.4.11",
+    "vitest": "2.1.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,56 @@
+.sectorAtlas{display:grid;grid-template-columns:minmax(0,2.35fr) minmax(200px,1fr);overflow:hidden;border-radius:14px;border:1px solid #c5d5dc;background:#f0f6f8;font-family:VC,Arial,sans-serif;color:#112a41}
+.sectorAtlas button{cursor:pointer;font-family:inherit}
+.atlasMap{min-width:0;background-color:#dcebef;background-image:linear-gradient(#fff5 1px,transparent 1px),linear-gradient(90deg,#fff5 1px,transparent 1px);background-size:26px 26px;display:flex;flex-direction:column}
+.atlasMap>header,.atlasMap>footer,.atlasMap>header div,.atlasSector,.atlasMachines,.atlasMap footer button{display:flex;align-items:center;gap:9px}
+.atlasMap>header{padding:16px 20px;justify-content:space-between;position:static;background:transparent;border:0}
+.atlasMap h2{font-size:19px;letter-spacing:-.05em;margin:0}.atlasMap small,.atlasMap footer{color:#445e70;font-size:11px}
+.factoryView{height:clamp(252px,23vw,365px);position:relative;flex:1;min-height:252px;overflow:hidden;isolation:isolate}
+.worldCanvas,.floorPins{position:absolute;inset:0}
+.worldCanvas canvas{width:100%;height:100%;display:block;cursor:grab}
+.floorPins{pointer-events:none}
+.floorPins button{pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:4px;color:#19334a;background:#f9fcfcf0;border:1px solid #90a8b9;border-radius:5px;padding:4px 7px;line-height:1.2;font-size:11px;font-weight:750;white-space:nowrap;box-shadow:0 2px 6px #1f344a25}
+.rendered .floorPins button{position:absolute;transform:translate(-50%,-30%)}
+.floorPins button[aria-pressed=true]{background:#104964;color:#fff;border-color:white}
+.floorPins svg{width:12px;height:12px}
+.flat .floorPins{padding:8%;display:grid;place-content:stretch;grid-template-columns:repeat(3,1fr);gap:8px}
+.flat .floorPins button{position:static!important}
+.atlasMap>footer{margin-top:auto;min-height:38px;justify-content:space-between;padding:5px 16px;border-top:1px solid #bdcfd6}
+.atlasMap footer button{border:0;background:transparent;color:#193c54;font-size:11px}
+.atlasMap footer svg{width:13px}
+.atlasDetail{min-width:0;background:#112e46;color:white;display:flex;flex-direction:column;padding:20px;animation:vc-rise .32s ease-out}
+.atlasSector h3{margin:0;font-size:22px;letter-spacing:-.04em}.atlasSector svg{color:#9fd7e5}
+.sectorMetric{display:flex;align-items:baseline;gap:8px;margin:9px 0;color:#d2e4ea}
+.sectorMetric b{color:white;font-size:33px;letter-spacing:-.07em}
+.sectorMetric span{font-size:12px}
+.atlasDetail nav{padding:0;flex:initial;overflow:visible;margin:8px 0 18px}
+.atlasDetail nav button,.atlasMachines{width:100%;display:flex;align-items:center;gap:8px;text-align:left;color:white;border:0;border-top:1px solid #456175;background:transparent;padding:9px 0;font:600 12px VC,Arial}
+.atlasDetail nav button:hover{color:#b3f2ff}.atlasDetail nav span{flex:1}.atlasDetail nav small{margin:0;font-size:11px;letter-spacing:0;color:#c4d5dd}
+.atlasDetail button svg{width:15px;height:15px}
+.atlasMachines{margin-top:auto;justify-content:center;background:#def2f7;color:#193c54;border-radius:6px}
+.vcDialog .sectorAtlas{border-radius:0}
+@media(max-width:720px){.sectorAtlas{grid-template-columns:1fr}.factoryView{height:245px;min-height:245px;flex:none}.floorPins button{font-size:10px;padding:4px}.rendered .floorPins svg{display:none}.atlasDetail{padding:14px}.atlasDetail nav{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.atlasDetail nav button{width:auto;border:1px solid #526f84;padding:7px 9px;border-radius:6px}.atlasSector h3{font-size:18px}.sectorMetric{margin:2px 0}.sectorMetric b{font-size:22px}.atlasMap>header{padding:10px}.atlasMap>footer{font-size:10px}.atlasMap h2{font-size:16px}}
+.rendered .floorPins button{translate:-50% -30%;transform:none;transition:background-color .15s}
+.rendered .floorPins button:active:not(:disabled){transform:none}
+.sectorAtlas .sectorMetric{border:0;background:transparent;text-align:left;padding:0}
+.sectorMetric:hover span{text-decoration:underline}.sectorMetric svg{color:#b6d3dd}
+.floorTools{display:flex;gap:8px}.floorTools button{padding:6px!important}.floorTools button:hover{background:#fff8}
+.atlasMachines{justify-content:flex-start;overflow:hidden;padding:0 9px 0 0;gap:9px;text-align:left}
+.atlasMachines img{width:62px;height:48px;object-fit:cover;background:white}.atlasMachines span{flex:1}
+.inspecting .floorPins button:not([aria-pressed=true]){display:none}
+@media(max-width:720px){
+ .factoryView.rendered{margin-bottom:58px;overflow:visible}
+ .rendered .floorPins{inset:auto 0 -58px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:2px 6px}
+ .rendered .floorPins button,.rendered.inspecting .floorPins button:not([aria-pressed=true]){display:flex;position:static;translate:none;min-height:25px;font-size:11px}
+ .floorTools{gap:2px}.atlasMachines img{height:38px}
+}
+@media(prefers-reduced-motion:reduce){.sectorAtlas *{animation:none!important;transition:none!important}}
+.atlasPriority{position:relative;display:grid;gap:3px;justify-items:start;text-align:left;padding:10px 28px 10px 10px;background:#ffffff10;border-left:3px solid #9bdce8;color:white}
+.atlasPriority small{color:#c6e2e9;font-size:10px}.atlasPriority strong{font-size:13px;overflow-wrap:anywhere}.atlasPriority svg{position:absolute;right:8px;top:12px}
+.atlasPriority:hover{background:#ffffff1c}
+.machineShelf h2{margin:0 0 10px}.machineShelf>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.machineShelf button{display:flex;text-align:left;gap:12px;align-items:center;padding:8px 12px 8px 8px;min-height:100px;background:white;border:1px solid #d5e1e7;border-radius:8px;color:#18364b}
+.machineShelf img{width:34%;height:86px;object-fit:contain;transition:transform .3s}.machineShelf span{flex:1}.machineShelf strong,.machineShelf small{display:block}
+.machineShelf strong{font-size:21px}.machineShelf small{font-size:11px}.machineShelf button:hover img{transform:scale(1.05)}.machineShelf svg{width:16px}
+@media(max-width:720px){.machineShelf>div{grid-template-columns:1fr;gap:5px}.machineShelf button{min-height:64px}.machineShelf img{width:78px;height:56px}.machineShelf strong{font-size:17px}}
+@media(prefers-reduced-motion:reduce){.machineShelf button:hover img{transform:none}}
+

@@ -1,0 +1,92 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import type { z } from 'zod';
+import { Pencil, Plus } from 'lucide-react';
+import { supabase, unwrap } from '@/lib/supabase';
+import { customerSchema } from '@/lib/validation';
+import { formatCnpj } from '@/lib/format';
+import { Can } from '@/auth/guards';
+import type { Customer } from '@/types/domain';
+import { Card, PageHeader, Table } from '@/components/ui/Data';
+import { Button } from '@/components/ui/Button';
+import { Field, Input } from '@/components/ui/Form';
+import { Alert, QueryState } from '@/components/ui/Feedback';
+import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/Toast';
+
+export function CustomersPage() {
+  const [editing, setEditing] = useState<Customer | 'new' | null>(null);
+  const customers = useQuery({
+    queryKey: ['customers'],
+    queryFn: async () => unwrap(await supabase.from('customers').select('*').order('name')) as Customer[],
+  });
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Pedidos e Vendas"
+        title="Clientes"
+        actions={<Can permission="orders.write"><Button icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setEditing('new')}>Novo cliente</Button></Can>}
+      />
+      <Card>
+        <QueryState isLoading={customers.isLoading} error={customers.error} isEmpty={!customers.data?.length} emptyTitle="Nenhum cliente cadastrado">
+          <Table caption="Clientes" head={<><th className="th">Razão social</th><th className="th">CNPJ</th><th className="th">Contato</th><th className="th">Cidade</th><th className="th" /></>}>
+            {customers.data?.map((c) => (
+              <tr key={c.id}>
+                <td className="td"><p className="font-medium">{c.name}</p>{c.trade_name && <p className="text-xs text-steel-500">{c.trade_name}</p>}</td>
+                <td className="td code">{formatCnpj(c.cnpj)}</td>
+                <td className="td text-steel-600"><p>{c.email ?? '—'}</p><p className="text-xs">{c.phone}</p></td>
+                <td className="td text-steel-600">{c.city ? `${c.city}/${c.state ?? ''}` : '—'}</td>
+                <td className="td text-right"><Can permission="orders.write"><Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(c)}>Editar</Button></Can></td>
+              </tr>
+            ))}
+          </Table>
+        </QueryState>
+      </Card>
+      {editing && <CustomerModal customer={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+type Form = z.input<typeof customerSchema>;
+
+function CustomerModal({ customer, onClose }: { customer: Customer | null; onClose: () => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { register, handleSubmit, formState: { errors } } = useForm<Form>({
+    resolver: zodResolver(customerSchema),
+    defaultValues: {
+      name: customer?.name ?? '', trade_name: customer?.trade_name ?? '', cnpj: customer?.cnpj ?? '', email: customer?.email ?? '',
+      phone: customer?.phone ?? '', city: customer?.city ?? '', state: customer?.state ?? '',
+    },
+  });
+  const save = useMutation({
+    mutationFn: async (f: Form) => {
+      const v = customerSchema.parse(f);
+      const payload = {
+        name: v.name, trade_name: v.trade_name || null, cnpj: v.cnpj || null, email: v.email || null,
+        phone: v.phone || null, city: v.city || null, state: v.state ? v.state.toUpperCase() : null,
+      };
+      if (customer) unwrap(await supabase.from('customers').update(payload).eq('id', customer.id).select('id'));
+      else unwrap(await supabase.from('customers').insert(payload));
+    },
+    onSuccess: () => { toast.success(customer ? 'Cliente atualizado.' : 'Cliente cadastrado.'); void qc.invalidateQueries({ queryKey: ['customers'] }); onClose(); },
+  });
+
+  return (
+    <Modal open onClose={onClose} title={customer ? 'Editar cliente' : 'Novo cliente'} footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button type="submit" form="cust-form" loading={save.isPending}>Salvar</Button></>}>
+      <form id="cust-form" className="grid gap-4 sm:grid-cols-2" noValidate onSubmit={handleSubmit((f) => save.mutate(f))}>
+        {save.error && <Alert tone="error" className="sm:col-span-2">{save.error.message}</Alert>}
+        <Field label="Razão social" error={errors.name?.message} required className="sm:col-span-2"><Input {...register('name')} /></Field>
+        <Field label="Nome fantasia"><Input {...register('trade_name')} /></Field>
+        <Field label="CNPJ" error={errors.cnpj?.message}><Input inputMode="numeric" placeholder="00.000.000/0000-00" {...register('cnpj')} /></Field>
+        <Field label="E-mail" error={errors.email?.message}><Input type="email" {...register('email')} /></Field>
+        <Field label="Telefone"><Input type="tel" {...register('phone')} /></Field>
+        <Field label="Cidade"><Input {...register('city')} /></Field>
+        <Field label="UF" error={errors.state?.message}><Input maxLength={2} className="uppercase" {...register('state')} /></Field>
+      </form>
+    </Modal>
+  );
+}

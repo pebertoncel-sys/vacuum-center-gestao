@@ -1,0 +1,99 @@
+// Fonte única de verdade para menus e guarda de rotas no frontend.
+// (A autorização real acontece no banco via RLS/RPC — isto apenas evita
+// mostrar ao usuário o que ele não pode usar.)
+import type { Permission } from '@/types/domain';
+
+export type IconName =
+  | 'dashboard' | 'factory' | 'gauge' | 'boxes' | 'alert' | 'wrench' | 'cart'
+  | 'users' | 'building' | 'cog' | 'calendar' | 'shield' | 'scroll' | 'package'
+  | 'clipboard' | 'network' | 'badge' | 'wallet' | 'receipt' | 'calculator' | 'chart';
+
+export interface NavItem {
+  path: string;
+  label: string;
+  icon: IconName;
+  permission: Permission;
+}
+export interface NavSection {
+  title: string;
+  items: NavItem[];
+}
+
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    title: 'Geral',
+    items: [{ path: '/', label: 'Painel', icon: 'dashboard', permission: 'dashboard.read' }],
+  },
+  {
+    title: 'Produção',
+    items: [
+      { path: '/producao', label: 'Ordens de produção', icon: 'factory', permission: 'production.read' },
+      { path: '/producao/equipamentos', label: 'Equipamentos', icon: 'gauge', permission: 'equipment.read' },
+    ],
+  },
+  {
+    title: 'Estoque e Ferramental',
+    items: [
+      { path: '/estoque/materiais', label: 'Materiais', icon: 'boxes', permission: 'inventory.read' },
+      { path: '/estoque/alertas', label: 'Alertas de reposição', icon: 'alert', permission: 'inventory.read' },
+      { path: '/estoque/requisicoes', label: 'Requisições', icon: 'clipboard', permission: 'requests.create' },
+      { path: '/estoque/ferramental', label: 'Moldes e ferramental', icon: 'package', permission: 'molds.read' },
+    ],
+  },
+  {
+    title: 'Pedidos e Vendas',
+    items: [
+      { path: '/pedidos', label: 'Pedidos', icon: 'cart', permission: 'orders.read' },
+      { path: '/clientes', label: 'Clientes', icon: 'building', permission: 'orders.read' },
+    ],
+  },
+  {
+    title: 'Manutenção e Suporte',
+    items: [
+      { path: '/manutencao/maquinas', label: 'Fichas técnicas', icon: 'wrench', permission: 'machines.read' },
+      { path: '/manutencao/cronograma', label: 'Cronograma', icon: 'calendar', permission: 'maintenance.read' },
+    ],
+  },
+  {
+    title: 'Funcionários',
+    items: [
+      { path: '/funcionarios', label: 'Equipe', icon: 'users', permission: 'employees.read' },
+      { path: '/funcionarios/setores', label: 'Setores e áreas', icon: 'network', permission: 'employees.read' },
+      { path: '/funcionarios/funcoes', label: 'Funções operacionais', icon: 'badge', permission: 'employees.read' },
+      { path: '/funcionarios/pagamentos', label: 'Pagamentos', icon: 'wallet', permission: 'payroll.read' },
+    ],
+  },
+  {
+    title: 'Financeiro',
+    items: [
+      { path: '/gastos', label: 'Gastos', icon: 'receipt', permission: 'expenses.read' },
+      { path: '/custos', label: 'Custos de fabricação', icon: 'calculator', permission: 'costs.read' },
+      { path: '/relatorios', label: 'Relatórios', icon: 'chart', permission: 'reports.read' },
+    ],
+  },
+  {
+    title: 'Portal do Pedido',
+    items: [{ path: '/portal', label: 'Meus pedidos', icon: 'package', permission: 'portal.read' }],
+  },
+  {
+    title: 'Administração',
+    items: [
+      { path: '/admin/usuarios', label: 'Usuários', icon: 'users', permission: 'users.read' },
+      { path: '/admin/auditoria', label: 'Auditoria', icon: 'scroll', permission: 'audit.read' },
+      { path: '/admin/configuracoes', label: 'Configurações', icon: 'cog', permission: 'settings.manage' },
+    ],
+  },
+];
+
+/** Seções e itens visíveis para um conjunto de permissões. */
+export function visibleNav(permissions: readonly Permission[]): NavSection[] {
+  const set = new Set(permissions);
+  return NAV_SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => set.has(i.permission)) })).filter(
+    (s) => s.items.length > 0,
+  );
+}
+
+/** Primeira rota acessível (destino após login). */
+export function homePath(permissions: readonly Permission[]): string {
+  return visibleNav(permissions)[0]?.items[0]?.path ?? '/acesso-negado';
+}

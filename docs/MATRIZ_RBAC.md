@@ -1,0 +1,52 @@
+# Matriz de permissões padrão (RBAC)
+
+Definida em `supabase/migrations/20261104000002_identity_rbac.sql` e editável em **Administração › Configurações › Regras de acesso**. Somente perfis com status `ACTIVE` recebem qualquer permissão.
+
+| Permissão | Admin | Produção | Estoque | Vendas | Manutenção | Cliente |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| `dashboard.read` — painel inicial | ✔ | ✔ | ✔ | ✔ | ✔ | |
+| `users.read` — diretório e convites | ✔ 🔒 | | | | | |
+| `users.manage` — convidar, aprovar, suspender, arquivar | ✔ 🔒 | | | | | |
+| `audit.read` — trilha de auditoria | ✔ | | | | | |
+| `settings.manage` — segurança, SMTP, regras | ✔ 🔒 | | | | | |
+| `production.read` — OPs e etapas | ✔ | ✔ | | | | |
+| `production.write` — criar OP, avançar etapas | ✔ | ✔ | | | | |
+| `equipment.read` — monitoramento | ✔ | ✔ | | | ✔ | |
+| `equipment.write` — equipamentos e leituras | ✔ | ✔ | | | | |
+| `inventory.read` — materiais e alertas | ✔ | | ✔ | | | |
+| `inventory.write` — movimentações | ✔ | | ✔ | | | |
+| `molds.read` — moldes e ferramental | ✔ | ✔ | ✔ | | | |
+| `molds.write` — cadastrar/movimentar ferramental | ✔ | | ✔ | | | |
+| `orders.read` — clientes e pedidos | ✔ | | | ✔ | | |
+| `orders.write` — pedidos e liberação p/ produção | ✔ | | | ✔ | | |
+| `portal.read` — próprios pedidos | | | | | | ✔ |
+| `machines.read` — fichas técnicas | ✔ | ✔ | | ✔ | ✔ | |
+| `machines.write` — manter fichas e parque instalado | ✔ | | | | ✔ | |
+| `maintenance.read` — cronograma | ✔ | | | | ✔ | |
+| `maintenance.write` — agendar e executar | ✔ | | | | ✔ | |
+
+| `requests.read` — todas as requisições de materiais | ✔ | | ✔ | | | |
+| `requests.create` — solicitar materiais | ✔ | ✔ | ✔ | | ✔ | |
+| `requests.process` — aprovar, separar, concluir, cancelar | ✔ | | ✔ | | | |
+| `employees.read` — equipe, setores e funções | ✔ | | | | | |
+| `employees.manage` — manter setores, funções e vínculos | ✔ | | | | | |
+| `payroll.read` — pagamentos da equipe | ✔ | | | | | |
+| `payroll.manage` — registrar/baixar pagamentos | ✔ | | | | | |
+| `expenses.read` — gastos | ✔ | | | | | |
+| `expenses.write` — registrar gastos | ✔ | | | | | |
+| `costs.read` — centro de custos por OP | ✔ | ✔ | | ✔ | | |
+| `costs.write` — lançar mão de obra, energia, outros | ✔ | ✔ | | | | |
+| `reports.read` — relatórios (cada um exige também a leitura do módulo) | ✔ | | | | | |
+
+🔒 = protegido contra remoção (evita perder o acesso administrativo).
+
+As 12 últimas permissões vêm da migration `20261104000011_people_finance_requests.sql`. **Notificações** e **Meu perfil** não exigem permissão: todo usuário ativo vê apenas os próprios dados (RLS por `user_id`/`auth.uid()`), e cada funcionário vê os próprios pagamentos.
+
+## Regras adicionais aplicadas no banco
+
+- **Cliente (portal)** não lê a tabela `sales_orders`; usa as RPCs `portal_list_orders` e `order_progress`, que filtram por `customer_id` e omitem observações internas. Pedido de outro cliente retorna “não encontrado” (sem revelar existência).
+- **Vendas** cria a OP por meio de `release_item_to_production`, sem precisar de `production.write`.
+- **Saldo de estoque** (`current_stock`) não pode ser editado por nenhum usuário: só muda pelo trigger de `stock_movements`, que bloqueia saldo negativo.
+- **Movimentações, histórico de etapas e auditoria** são somente-inserção.
+- **Colunas sensíveis** (`invitations.token_hash`, `equipment_devices.key_hash`) não têm privilégio de leitura para usuários autenticados.
+- **RPCs administrativas** (`admin_apply_user_change`, `create_invitation`, `claim_invitation`…) só podem ser executadas pelo `service_role`, ou seja, pelas Edge Functions, que antes conferem `users.manage` do chamador.

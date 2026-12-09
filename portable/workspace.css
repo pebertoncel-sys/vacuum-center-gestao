@@ -1,0 +1,15 @@
+.workRail{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:6px clamp(12px,2vw,32px);border-bottom:1px solid #c9d6de;background:#edf3f6;color:#1b384c;min-width:0}
+.workLabel,.workTab,.addWork,.bar .mapLaunch,.sectorRibbon,.sectorRibbon button{display:flex;align-items:center;gap:7px}
+.workLabel{font-size:11px;font-weight:750}.workLabel svg,.mapLaunch svg,.sectorRibbon svg{width:15px;height:15px}
+.workStrip{display:flex;min-width:0;max-width:100%;overflow:auto;gap:5px;scrollbar-width:thin}
+.workTab{flex:none;border:1px solid transparent;border-radius:6px;gap:0}.workTab.current{background:white;border-color:#a8c1d0;box-shadow:0 1px 3px #17354c16}
+.workTab button,.addWork,.bar .mapLaunch,.sectorRibbon button{border:0;background:transparent;color:inherit;cursor:pointer;font:inherit}
+.workTab button,.addWork{font-size:12px;padding:6px 8px;font-weight:650;white-space:nowrap}.workTab .closeWork{padding:5px;display:grid;place-items:center}.closeWork svg,.addWork svg{width:14px;height:14px}
+.workTab button:hover,.addWork:hover{background:#d1e1ea;border-radius:4px}.bar .mapLaunch{background:#123d54;color:#effaff;border:1px solid #33647d;border-radius:7px;font-weight:700;font-size:12px;padding:8px 10px;flex:none}
+.sectorRibbon{justify-content:space-between;gap:10px;flex-wrap:wrap;background:#12364c;color:#e4f3f8;padding:9px 14px;border-radius:8px}
+.sectorRibbon button{font-size:12px;font-weight:650}.sectorRibbon button:hover{text-decoration:underline}
+@media(max-width:760px){.bar .mapLaunch span,.workLabel{display:none}.bar .mapLaunch{padding:6px}.workRail{position:relative;padding:4px 8px;gap:4px}.workTab button,.addWork{min-height:34px}.sectorRibbon{padding:8px 10px}.sectorRibbon button{font-size:11px}}
+@media print{.workRail,.mapLaunch,.sectorRibbon{display:none!important}}
+.createRelated{justify-self:start;align-self:start;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:650;color:#003c93;padding:3px 0}
+.createRelated:hover{text-decoration:underline}.createRelated svg{width:13px;height:13px}
+

@@ -1,0 +1,97 @@
+import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from playwright.sync_api import sync_playwright,expect
+with sync_playwright() as p,TemporaryDirectory() as tmp:
+ url=Path('../Vacuum-Center.html').resolve().as_uri()
+ def launch():
+  ctx=p.chromium.launch_persistent_context(tmp,channel='msedge',headless=True,offline=True,viewport={'width':1340,'height':940},reduced_motion='reduce',args=['--enable-unsafe-swiftshader'])
+  page=ctx.pages[0]
+  page.on("pageerror",lambda e: print(e))
+  page.set_default_timeout(5000)
+  page.goto(url)
+  return ctx,page
+ ctx,page=launch()
+ def click(label):page.get_by_role('button',name=label,exact=True).click()
+ page.locator('table').wait_for()
+ page.evaluate("document.fonts.ready")
+ page.locator('.factoryView.rendered canvas').wait_for(timeout=20000)
+ canvas=page.locator('.worldCanvas canvas')
+ box=canvas.bounding_box()
+ marker=page.get_by_role('button',name='Selecionar setor Estoque')
+ start_position=marker.evaluate("el=>el.style.left")
+ page.mouse.move(box['x']+70,box['y']+70)
+ page.mouse.down()
+ page.mouse.move(box['x']+155,box['y']+85,steps=5)
+ page.mouse.up()
+ page.wait_for_function("(before)=>document.querySelector('.floorPins button:nth-child(2)').style.left!==before",arg=start_position)
+ click('Recentrar')
+ for name in ['Estoque','Comercial','Manutenção','Pessoas','Financeiro','Produção']:
+  click('Selecionar setor '+name)
+  expect(page.locator('.atlasSector h3')).to_have_text(name)
+ click('Aproximar setor')
+ expect(page.locator('.factoryView')).to_have_class(re.compile('inspecting'))
+ click('Ver planta inteira')
+ click('Recentrar')
+ page.screenshot(path='../Painel.png')
+ click('Estúdio de máquinas')
+ click('Ver ciclo');expect(page.get_by_role('button',name='Parar ciclo')).to_have_attribute('aria-pressed','true')
+ click('Parar ciclo');click('Alternar fotografia oficial')
+ expect(page.locator('.realMachine')).to_be_visible()
+ click('Alternar fotografia oficial')
+ for i in range(3):
+  click('Explorar em 3D')
+  page.locator("dialog canvas").wait_for(timeout=15000)
+  click('Volta 360°');click('Pausar volta');click('Vista explodida')
+  expect(page.get_by_role('button',name='Vista explodida')).to_have_attribute('aria-pressed','true')
+  if i==0:
+   from PIL import Image
+   with page.expect_download(timeout=90000) as poster: click('Exportar PNG 8K')
+   posterfile=Path(tmp)/'poster.png'
+   poster.value.save_as(posterfile)
+   with Image.open(posterfile) as image:
+    assert image.size==(7680,4320)
+    assert len(image.resize((320,180)).convert('RGB').getcolors(60000))>500
+   poster.value.save_as(Path('../Vacuum-Center-3D-8K.png').resolve())
+  click('Girar à esquerda');click('Ampliar');click('Foto oficial');click('Ver foto 2');expect(page.locator('.catalogViewer small')).to_contain_text('px');click('Fechar');click('Próxima máquina')
+ click('Visão geral')
+ page.set_viewport_size({'width':390,'height':844})
+ page.locator('.factoryView.rendered canvas').wait_for()
+ page.screenshot(path='../Celular.png')
+ assert page.evaluate('document.body.scrollWidth<=innerWidth')
+ click('Menu');click('Estoque')
+ page.get_by_text('Requisições',exact=False).first.click()
+ click('Novo registro')
+ field=lambda i:page.locator('[name=f'+str(i)+']')
+ field(0).fill('Teste');field(1).select_option(index=1);field(2).fill('3');field(3).select_option(label='Atendida')
+ click('Salvar')
+ page.locator('dialog').wait_for(state='detached')
+ page.locator('.tabs button').first.click()
+ assert page.locator('tbody tr').first.locator('td').nth(3).inner_text()=='5'
+ page.locator('.tabs button').nth(1).click();page.locator('.code').first.click()
+ field(3).select_option(label='Cancelada');click('Salvar')
+ page.locator('dialog').wait_for(state='detached')
+ page.locator('.tabs button').first.click()
+ assert page.locator('tbody tr').first.locator('td').nth(3).inner_text()=='8'
+ click('Meus dados');click('Painel')
+ click('Novo registro');click('Ordens de produção')
+ field(0).fill('Ordem de teste');click('Salvar')
+ page.locator('tbody').get_by_text('Ordem de teste',exact=True).wait_for()
+ ctx.close()
+ ctx,page=launch()
+ page.locator('tbody').get_by_text('Ordem de teste',exact=True).wait_for()
+ click('Dados e backup')
+ with page.expect_download() as saved: click('Exportar backup')
+ path=Path(tmp)/'backup.json'
+ saved.value.save_as(path)
+ click('Produção');page.locator('.code').first.click()
+ page.once("dialog",lambda d:d.accept())
+ click('Excluir')
+ page.get_by_text('Nenhum registro',exact=True).wait_for()
+ click('Dados e backup')
+ page.locator('[type=file]').set_input_files(path)
+ click('Substituir')
+ click('Visão geral')
+ page.locator('tbody').get_by_text('Ordem de teste',exact=True).wait_for()
+ ctx.close()
+ print("Offline OK")

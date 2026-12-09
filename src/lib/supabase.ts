@@ -1,0 +1,77 @@
+import { createClient, FunctionsFetchError, FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
+
+const url = import.meta.env.VITE_SUPABASE_URL;
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+if (!url || !anonKey) {
+  // Falha cedo e de forma clara em vez de requisições silenciosamente quebradas
+  throw new Error('Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no arquivo .env.local');
+}
+
+const offline = import.meta.env.MODE === 'offline';
+if (offline && (url !== 'http://127.0.0.1:55321' || !['localhost', '127.0.0.1'].includes(location.hostname))) {
+  throw new Error('A versão offline exige o servidor e o banco locais.');
+}
+if (import.meta.env.PROD && !offline && !url.startsWith('https://')) {
+  throw new Error('Em produção, VITE_SUPABASE_URL deve usar HTTPS');
+}
+
+export const supabase = createClient(url, anonKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false, // links de e-mail são tratados explicitamente nas páginas
+    flowType: 'pkce',
+    storageKey: 'vc-gestao-auth',
+  },
+});
+
+/** Traduz erros do banco para mensagens claras em pt-BR. */
+export function dbErrorMessage(error: PostgrestError | Error | null | undefined): string {
+  if (!error) return 'Erro desconhecido.';
+  const code = 'code' in error ? error.code : undefined;
+  switch (code) {
+    case '42501':
+      return 'Você não tem permissão para esta ação.';
+    case '23505':
+      return 'Já existe um registro com esses dados (código, SKU ou e-mail duplicado).';
+    case '23514':
+      return 'Algum valor está fora do permitido. Revise os campos.';
+    case '23503':
+      return 'Registro vinculado não encontrado ou em uso.';
+    case 'PGRST116':
+      return 'Registro não encontrado.';
+    case 'P0001':
+    case 'P0002':
+    case '22023':
+      return error.message; // mensagens de regra de negócio já em pt-BR
+    default:
+      if (error.message?.includes('Failed to fetch')) return 'Sem conexão com o servidor. Verifique sua internet.';
+      return 'Não foi possível concluir a operação. Tente novamente.';
+  }
+}
+
+/** Lança Error com mensagem amigável se a resposta do Supabase tiver erro. */
+export function unwrap<T>(res: { data: T | null; error: PostgrestError | null }): T {
+  if (res.error) throw new Error(dbErrorMessage(res.error));
+  return res.data as T;
+}
+
+/** Chama uma Edge Function e devolve o JSON, com erros traduzidos. */
+export async function callFunction<T = { message: string }>(name: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke(name, { body });
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      try {
+        const payload = await error.context.json();
+        throw new Error(payload?.error ?? 'Não foi possível concluir a operação.');
+      } catch (e) {
+        if (e instanceof Error && e.message) throw e;
+      }
+    }
+    if (error instanceof FunctionsFetchError) throw new Error('Sem conexão com o servidor. Tente novamente.');
+    throw new Error('Não foi possível concluir a operação.');
+  }
+  return data as T;
+}
+

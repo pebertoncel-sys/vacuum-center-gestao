@@ -1,0 +1,82 @@
+# Configuração do Supabase CLI (ambiente local). Replique as mesmas opções de
+# Auth no painel do projeto em produção (Authentication > Settings).
+project_id = "vacuum-center-gestao"
+
+[api]
+enabled = true
+port = 55321
+schemas = ["public"]            # o schema "private" nunca é exposto
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 55322
+shadow_port = 55320
+major_version = 15
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[analytics]
+enabled = false                 # logs/analytics não são necessários localmente (a porta 54327 é reservada pelo Windows)
+
+[studio]
+enabled = true
+port = 55323
+
+[local_smtp]                    # captura e-mails no ambiente local (http://localhost:55324)
+enabled = true
+port = 55324
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/redefinir-senha"]
+jwt_expiry = 900                # access token de 15 min (suspensão tem efeito rápido)
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = false           # SEM cadastro público: somente por convite
+minimum_password_length = 12
+password_requirements = "letters_digits"
+
+[auth.rate_limit]
+email_sent = 5                  # e-mails por hora
+sign_in_sign_ups = 30           # por 5 min por IP
+token_verifications = 30
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = true
+secure_password_change = true
+otp_expiry = 3600               # link de recuperação expira em 1 h (uso único)
+
+[auth.email.template.recovery]
+subject = "Redefinição de senha — Vacuum Center"
+content_path = "./supabase/templates/recovery.html"
+
+# Em produção, configure SMTP próprio do Auth (mesmo servidor usado pelos convites):
+# [auth.email.smtp]
+# enabled = true
+# host = "smtp.seudominio.com.br"
+# port = 465
+# user = "nao-responda@vacuumcenter.com.br"
+# pass = "env(SMTP_PASSWORD)"
+# admin_email = "nao-responda@vacuumcenter.com.br"
+# sender_name = "Vacuum Center — Gestão Industrial"
+
+[functions.accept-invitation]
+verify_jwt = false              # público: validado pelo token de uso único
+
+[functions.ingest-readings]
+verify_jwt = false              # autenticado pela chave do dispositivo (x-device-key)
+
+[functions.invitations]
+verify_jwt = true
+
+[functions.admin-users]
+verify_jwt = true
+
+[functions.smtp-test]
+verify_jwt = true

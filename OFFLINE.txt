@@ -1,0 +1,6 @@
+Windows — uso offline
+Extraia o ZIP. Abra Docker Desktop e execute Iniciar.cmd. Use uma conta do banco local.
+Requer Node.js 20+ e Supabase local do projeto (porta 55321). Na primeira instalação em outro computador, siga o README para instalar dependências, baixar imagens Docker e configurar o administrador com internet. Não execute db reset em banco com dados.
+O pacote não contém contas nem cópia do banco. Os dados ficam no volume local do Docker. E-mail externo e catálogo online exigem internet.
+Para recompilar com a chave pública do banco local em .env.local, execute:
+node node_modules/vite/bin/vite.js build --mode offline --outDir dist-offline

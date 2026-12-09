@@ -1,0 +1,49 @@
+
+.vcStudio{font-family:VC,Arial,sans-serif;min-width:0;color:#edf4ff;background:#0b1e36;border-radius:16px;overflow:hidden;container-type:inline-size;isolation:isolate;border:1px solid #273f5a;text-align:left}
+.vcStudio button{cursor:pointer;font-family:inherit}
+.studioField{display:grid;grid-template-columns:38% 62%;min-height:clamp(290px,35cqw,470px);background:radial-gradient(ellipse at 80% 43%,#557a98 0%,#22415e 34%,#102540 65%,#0b192d 100%)}
+.studioCopy{position:relative;padding:clamp(22px,3.8cqw,54px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;z-index:1}
+.studioKicker{display:flex;align-items:center;gap:12px;color:#bddded;letter-spacing:.17em;text-transform:uppercase;font-size:10px;font-weight:750}
+.studioKicker i{width:25px;height:2px;background:#99dcff}
+.studioCopy h2{color:white;font:750 clamp(54px,8.5cqw,140px)/.9 VC,Arial,sans-serif;letter-spacing:-.08em;margin:20px 0 12px;animation:vc-rise .42s ease-out}
+.studioCopy p{font-size:clamp(14px,1.8cqw,24px);font-weight:550;line-height:1.25;letter-spacing:-.025em;color:#d6e5f3;margin:0}
+.stageActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:24px}
+.stageActions button,.benchBar button,.stepModels button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 13px;font-size:12px;font-weight:700;color:#fff;background:transparent;border:1px solid #96b3c770;border-radius:5px}
+.stageActions button:first-child{background:#d8f0ff;color:#102c49;border-color:#d8f0ff}
+.vcStudio svg{width:16px;height:16px}
+.studioBench{position:relative;overflow:hidden;min-width:0;isolation:isolate}
+.benchOrbit{position:absolute;bottom:16%;left:7%;right:7%;height:34%;transform:rotate(-4deg);border:1px solid #a7c8d755;outline:1px dashed #9dc7da33;outline-offset:10px;border-radius:50%;z-index:-1}
+.liveStage{position:absolute;inset:0 0 22px;display:grid;place-items:center}
+.liveStage canvas,.liveStage img,.studioBench .realMachine{width:100%;height:100%;object-fit:contain}
+.liveStage canvas{display:block;cursor:grab;touch-action:pan-y}
+.liveStage canvas:active{cursor:grabbing}
+.studioBench.isPhoto{background:radial-gradient(#fff,#eaf0f5)}
+.studioBench .realMachine{position:absolute;inset:0;height:calc(100% - 42px);mix-blend-mode:multiply;animation:vc-rise .3s}
+.benchBar{position:absolute;bottom:10px;left:15px;right:15px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+.benchBar small{color:#c6dced;font-size:10px;letter-spacing:.035em}
+.isPhoto .benchBar small{color:#1e3752}
+.benchBar div,.stepModels,.modelTabs{display:flex;align-items:stretch}
+.benchBar button,.stepModels button{width:33px;height:30px;padding:0;background:#122840cc;color:#e6f4ff;pointer-events:auto}
+.benchBar div,.stepModels{gap:5px}
+.benchBar button[aria-pressed=true]{background:#cbeaff;color:#122c4b}
+.specimenNav{display:flex;background:#0c1a2b;border-top:1px solid #90b8d340;justify-content:space-between;padding:0 12px;gap:8px}
+.modelTabs{flex:1;min-width:0}
+.modelTabs button{display:flex;align-items:center;gap:9px;flex:1;color:#a7bbd0;background:transparent;border:none;border-bottom:3px solid transparent;padding:12px 8px;text-align:left}
+.modelTabs button[aria-pressed=true]{color:white;background:#bfe4ff0d;border-color:#a6ddff}
+.modelTabs img{width:45px;height:32px;object-fit:contain}
+.modelTabs strong,.modelTabs small{display:block}.modelTabs small{font-size:10px;color:#abc2d6}
+.stepModels{align-items:center}
+.login-gallery .vcStudio{width:100%;align-self:center}
+.login-gallery:has(.vcStudio){display:grid;place-content:center;background:#0c1a2b;padding:3%}
+@container(max-width:670px){
+ .studioField{grid-template-columns:100%}.studioCopy{padding:20px 22px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-content:initial;gap:0 10px}
+ .studioCopy h2{font-size:56px;margin:9px 0 4px}.studioCopy p{font-size:14px;grid-column:1/-1}
+ .stageActions{grid-column:2;grid-row:1/3;flex-direction:column;align-items:stretch;margin:0;gap:4px}
+ .stageActions button{padding:7px 10px;font-size:11px}
+ .studioBench{height:205px}.studioBench.isPhoto{margin-top:10px}
+ .specimenNav{padding:0 5px}.modelTabs img{width:28px}.modelTabs small{display:none}.modelTabs button{gap:4px;font-size:12px;padding:8px 4px;justify-content:center}
+ .stepModels button{width:25px}.benchBar{bottom:6px}
+}
+@media(prefers-reduced-motion:reduce){.vcStudio *{animation:none!important;transition:none!important}}
+.benchBar button.cycleControl{width:auto;padding:0 10px;white-space:nowrap;font-size:11px}.benchBar small{max-width:46%}
+
