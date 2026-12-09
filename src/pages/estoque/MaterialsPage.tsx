@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { ArrowDownToLine, ArrowUpFromLine, History, Plus, RotateCcw, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Download, History, Pencil, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDateTime, formatNumber } from '@/lib/format';
+import { downloadCsv, toCsv } from '@/lib/report';
 import { MATERIAL_CATEGORY } from '@/lib/labels';
 import { materialSchema, movementSchema } from '@/lib/validation';
 import { Can } from '@/auth/guards';
@@ -21,6 +22,7 @@ export function MaterialsPage() {
   const [category, setCategory] = useState<MaterialCategory | ''>('');
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Material | null>(null);
   const [moving, setMoving] = useState<{ material: Material; kind: MovementKind } | null>(null);
   const [history, setHistory] = useState<Material | null>(null);
   const [removing, setRemoving] = useState<Material | null>(null);
@@ -114,6 +116,7 @@ export function MaterialsPage() {
                             <Button size="sm" variant="secondary" icon={<ArrowDownToLine className="h-3.5 w-3.5" aria-hidden />} onClick={() => setMoving({ material: m, kind: 'ENTRADA' })}>Entrada</Button>
                             <Button size="sm" variant="secondary" icon={<ArrowUpFromLine className="h-3.5 w-3.5" aria-hidden />} onClick={() => setMoving({ material: m, kind: 'SAIDA' })}>Saída</Button>
                             <Button size="sm" variant="ghost" icon={<SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />} onClick={() => setMoving({ material: m, kind: 'AJUSTE' })} aria-label={`Ajustar ${m.sku}`} />
+                            <Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(m)} aria-label={`Editar ${m.sku}`} />
                             <Button size="sm" variant="ghost" icon={<Trash2 className="h-3.5 w-3.5 text-red-600" aria-hidden />} onClick={() => setRemoving(m)} aria-label={`Remover ${m.sku}`} />
                           </>
                         ) : (
@@ -134,6 +137,7 @@ export function MaterialsPage() {
       </Card>
 
       {creating && <MaterialModal onClose={() => setCreating(false)} />}
+      {editing && <MaterialModal material={editing} onClose={() => setEditing(null)} />}
       {moving && <MovementModal material={moving.material} kind={moving.kind} onClose={() => setMoving(null)} />}
       {history && <HistoryModal material={history} onClose={() => setHistory(null)} />}
       {removing && <RemoveModal material={removing} onClose={() => setRemoving(null)} />}
@@ -182,30 +186,51 @@ function RemoveModal({ material, onClose }: { material: Material; onClose: () =>
 
 type MaterialForm = z.input<typeof materialSchema>;
 
-function MaterialModal({ onClose }: { onClose: () => void }) {
+function MaterialModal({ material, onClose }: { material?: Material; onClose: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
+  const editing = !!material;
   const { register, handleSubmit, formState: { errors } } = useForm<MaterialForm>({
     resolver: zodResolver(materialSchema),
-    defaultValues: { category: 'MATERIA_PRIMA', unit: 'kg', min_stock: 0, unit_cost: 0 },
+    defaultValues: material
+      ? {
+          sku: material.sku, name: material.name, category: material.category, unit: material.unit as MaterialForm['unit'],
+          min_stock: material.min_stock, unit_cost: material.unit_cost ?? 0,
+          location: material.location ?? '', supplier: material.supplier ?? '',
+        }
+      : { category: 'MATERIA_PRIMA', unit: 'kg', min_stock: 0, unit_cost: 0 },
   });
   const save = useMutation({
     mutationFn: async (data: MaterialForm) => {
       const v = materialSchema.parse(data);
-      unwrap(await supabase.from('materials').insert({ ...v, location: v.location || null, supplier: v.supplier || null }));
+      const fields = { ...v, location: v.location || null, supplier: v.supplier || null };
+      if (material) {
+        // SKU é fixo; o saldo só muda por movimentação.
+        const { sku: _sku, ...rest } = fields;
+        unwrap(await supabase.from('materials').update(rest).eq('id', material.id));
+      } else {
+        unwrap(await supabase.from('materials').insert(fields));
+      }
     },
     onSuccess: () => {
-      toast.success('Material cadastrado com saldo zero. Lance a entrada inicial.');
+      toast.success(editing ? 'Cadastro do material atualizado.' : 'Material cadastrado com saldo zero. Lance a entrada inicial.');
       void qc.invalidateQueries({ queryKey: ['materials'] });
+      void qc.invalidateQueries({ queryKey: ['stock-alerts'] });
       onClose();
     },
   });
 
   return (
-    <Modal open onClose={onClose} title="Novo material" footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button type="submit" form="mat-form" loading={save.isPending}>Cadastrar</Button></>}>
+    <Modal open onClose={onClose} title={editing ? 'Editar material' : 'Novo material'}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button type="submit" form="mat-form" loading={save.isPending}>{editing ? 'Salvar' : 'Cadastrar'}</Button></>}>
       <form id="mat-form" className="grid gap-4 sm:grid-cols-2" noValidate onSubmit={handleSubmit((d) => save.mutate(d))}>
         {save.error && <Alert tone="error" className="sm:col-span-2">{save.error.message}</Alert>}
-        <Field label="SKU" error={errors.sku?.message} required><Input className="uppercase" {...register('sku')} /></Field>
+        {editing && material.current_stock > 0 && (
+          <Alert tone="info" className="sm:col-span-2">Saldo atual: {formatNumber(material.current_stock, 1)} {material.unit}. Mudar a unidade não converte o saldo.</Alert>
+        )}
+        <Field label="SKU" error={errors.sku?.message} required hint={editing ? 'O código não pode ser alterado.' : undefined}>
+          <Input className="uppercase" readOnly={editing} {...register('sku')} />
+        </Field>
         <Field label="Categoria" required>
           <Select {...register('category')}>
             {(Object.keys(MATERIAL_CATEGORY) as MaterialCategory[]).map((c) => <option key={c} value={c}>{MATERIAL_CATEGORY[c]}</option>)}
@@ -272,27 +297,192 @@ function MovementModal({ material, kind, onClose }: { material: Material; kind: 
 
 const KIND_TONE = { ENTRADA: 'success', SAIDA: 'accent', AJUSTE: 'info' } as const;
 
+const KIND_LABEL: Record<MovementKind, string> = { ENTRADA: 'Entrada', SAIDA: 'Saída', AJUSTE: 'Ajuste' };
+
+type HistoryAction =
+  | { type: 'reverse'; mv: StockMovement }
+  | { type: 'edit'; mv: StockMovement }
+  | { type: 'delete'; mv: StockMovement };
+
 function HistoryModal({ material, onClose }: { material: Material; onClose: () => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [kind, setKind] = useState<MovementKind | ''>('');
+  const [action, setAction] = useState<HistoryAction | null>(null);
+  const [reason, setReason] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [reference, setReference] = useState('');
+
   const movements = useQuery({
     queryKey: ['movements', material.id],
     queryFn: async () =>
-      unwrap(await supabase.from('stock_movements').select('*').eq('material_id', material.id).order('created_at', { ascending: false }).limit(100)) as StockMovement[],
+      unwrap(await supabase.from('stock_movements').select('*').eq('material_id', material.id)
+        .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1000)) as StockMovement[],
   });
+
+  const reversedIds = useMemo(
+    () => new Set((movements.data ?? []).map((m) => m.reverses_id).filter((x): x is number => x != null)),
+    [movements.data],
+  );
+
+  const rows = useMemo(() => {
+    const start = from ? new Date(`${from}T00:00:00`) : null;
+    const end = to ? new Date(`${to}T23:59:59.999`) : null;
+    return (movements.data ?? []).filter((m) => {
+      const d = new Date(m.created_at);
+      return (!kind || m.kind === kind) && (!start || d >= start) && (!end || d <= end);
+    });
+  }, [movements.data, from, to, kind]);
+
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['movements', material.id] });
+    void qc.invalidateQueries({ queryKey: ['materials'] });
+    void qc.invalidateQueries({ queryKey: ['stock-alerts'] });
+  };
+
+  const run = useMutation({
+    mutationFn: async (a: HistoryAction) => {
+      if (a.type === 'reverse') {
+        unwrap(await supabase.rpc('reverse_stock_movement', { p_movement_id: a.mv.id, p_reason: reason.trim() || null }));
+      } else if (a.type === 'edit') {
+        const q = Number(quantity.replace(',', '.'));
+        if (!Number.isFinite(q)) throw new Error('Informe uma quantidade válida.');
+        unwrap(await supabase.rpc('update_stock_movement', {
+          p_movement_id: a.mv.id, p_quantity: q, p_reason: reason, p_reference: reference || null,
+        }));
+      } else {
+        unwrap(await supabase.rpc('delete_stock_movement', { p_movement_id: a.mv.id }));
+      }
+      return a.type;
+    },
+    onSuccess: (type) => {
+      toast.success(type === 'reverse' ? 'Lançamento estornado.' : type === 'edit' ? 'Lançamento corrigido e saldo recalculado.' : 'Lançamento excluído e saldo recalculado.');
+      setAction(null);
+      refresh();
+    },
+  });
+
+  const open = (a: HistoryAction) => {
+    run.reset();
+    setAction(a);
+    setReason(a.type === 'edit' ? a.mv.reason : '');
+    setQuantity(a.type === 'edit' ? String(a.mv.quantity) : '');
+    setReference(a.type === 'edit' ? a.mv.reference ?? '' : '');
+  };
+
+  const exportCsv = () => {
+    const columns = [
+      { key: 'created_at', label: 'Data', kind: 'datetime' as const },
+      { key: 'tipo', label: 'Tipo' },
+      { key: 'quantity', label: 'Quantidade', kind: 'number' as const },
+      { key: 'balance_after', label: 'Saldo após', kind: 'number' as const },
+      { key: 'unit', label: 'Unidade' },
+      { key: 'reason', label: 'Motivo' },
+      { key: 'reference', label: 'Referência' },
+      { key: 'situacao', label: 'Situação' },
+    ];
+    const data = rows.map((m) => ({
+      ...m,
+      tipo: KIND_LABEL[m.kind],
+      unit: material.unit,
+      situacao: m.reverses_id ? `Estorno do #${m.reverses_id}` : reversedIds.has(m.id) ? 'Estornado' : '',
+    }));
+    downloadCsv(`historico-${material.sku}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(columns, data));
+  };
+
+  const actionTitle = action
+    ? action.type === 'reverse' ? 'Estornar lançamento' : action.type === 'edit' ? 'Editar lançamento' : 'Excluir lançamento'
+    : '';
+
   return (
-    <Modal open onClose={onClose} size="lg" title="Histórico de movimentações" description={`${material.sku} · ${material.name}`}>
-      <QueryState isLoading={movements.isLoading} error={movements.error} isEmpty={!movements.data?.length} emptyTitle="Sem movimentações">
-        <Table caption="Movimentações" head={<><th className="th">Data</th><th className="th">Tipo</th><th className="th text-right">Qtd.</th><th className="th text-right">Saldo</th><th className="th">Motivo / Ref.</th></>}>
-          {movements.data?.map((mv) => (
-            <tr key={mv.id}>
-              <td className="td whitespace-nowrap text-xs">{formatDateTime(mv.created_at)}</td>
-              <td className="td"><Badge tone={KIND_TONE[mv.kind]}>{mv.kind}</Badge></td>
-              <td className="td text-right tabular-nums">{mv.kind === 'SAIDA' ? '−' : mv.quantity > 0 ? '+' : ''}{formatNumber(Math.abs(mv.quantity), 1)}</td>
-              <td className="td text-right tabular-nums">{formatNumber(mv.balance_after, 1)}</td>
-              <td className="td"><p>{mv.reason}</p>{mv.reference && <p className="code text-xs text-steel-400">{mv.reference}</p>}</td>
-            </tr>
-          ))}
-        </Table>
-      </QueryState>
+    <Modal open onClose={onClose} size="lg" title="Histórico de movimentações" description={`${material.sku} · ${material.name} — saldo atual ${formatNumber(movements.data ? (movements.data[0]?.balance_after ?? 0) : material.current_stock, 1)} ${material.unit}`}>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="De"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="Até"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+          <Field label="Tipo">
+            <Select value={kind} onChange={(e) => setKind(e.target.value as MovementKind | '')}>
+              <option value="">Todos</option>
+              <option value="ENTRADA">Entrada</option>
+              <option value="SAIDA">Saída</option>
+              <option value="AJUSTE">Ajuste</option>
+            </Select>
+          </Field>
+          <Button variant="secondary" icon={<Download className="h-4 w-4" aria-hidden />} disabled={!rows.length} onClick={exportCsv}>Exportar planilha</Button>
+          {(from || to || kind) && <Button variant="ghost" onClick={() => { setFrom(''); setTo(''); setKind(''); }}>Limpar filtros</Button>}
+        </div>
+
+        {action && (
+          <div className="space-y-3 rounded-md border border-steel-200 bg-steel-50 p-4">
+            <p className="font-semibold text-steel-800">
+              {actionTitle} #{action.mv.id} · {KIND_LABEL[action.mv.kind]} de {formatNumber(Math.abs(action.mv.quantity), 1)} {material.unit} em {formatDateTime(action.mv.created_at)}
+            </p>
+            {run.error && <Alert tone="error">{run.error.message}</Alert>}
+            {action.type === 'reverse' && (
+              <>
+                <p className="text-sm text-steel-600">Cria um lançamento contrário que desfaz este. O original continua no histórico, marcado como estornado.</p>
+                <Field label="Motivo do estorno" hint="Opcional."><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`Estorno do lançamento #${action.mv.id}`} /></Field>
+              </>
+            )}
+            {action.type === 'edit' && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label={`Quantidade (${material.unit})`} hint={action.mv.kind === 'AJUSTE' ? 'Positivo acrescenta, negativo reduz.' : 'Maior que zero.'}>
+                  <Input type="number" step="any" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+                </Field>
+                <Field label="Motivo"><Input value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+                <Field label="Referência"><Input value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
+                <p className="text-xs text-steel-500 sm:col-span-3">O saldo de todo o histórico é recalculado. A correção fica registrada na auditoria.</p>
+              </div>
+            )}
+            {action.type === 'delete' && (
+              <p className="text-sm text-steel-600">Apaga este lançamento do histórico e recalcula o saldo. Não dá para desfazer; a exclusão fica registrada na auditoria.</p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setAction(null)}>Cancelar</Button>
+              <Button variant={action.type === 'delete' ? 'danger' : 'primary'} loading={run.isPending} onClick={() => run.mutate(action)}>
+                {action.type === 'reverse' ? 'Estornar' : action.type === 'edit' ? 'Salvar correção' : 'Excluir lançamento'}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <QueryState isLoading={movements.isLoading} error={movements.error} isEmpty={!rows.length} emptyTitle={movements.data?.length ? 'Nenhum lançamento nesse filtro' : 'Sem movimentações'}>
+          <Table caption="Movimentações" head={<><th className="th">Data</th><th className="th">Tipo</th><th className="th text-right">Qtd.</th><th className="th text-right">Saldo</th><th className="th">Motivo / Ref.</th><th className="th text-right">Ações</th></>}>
+            {rows.map((mv) => {
+              const reversed = reversedIds.has(mv.id);
+              return (
+                <tr key={mv.id} className={reversed ? 'text-steel-400' : ''}>
+                  <td className="td whitespace-nowrap text-xs">{formatDateTime(mv.created_at)}<p className="code text-steel-400">#{mv.id}</p></td>
+                  <td className="td">
+                    <Badge tone={KIND_TONE[mv.kind]}>{KIND_LABEL[mv.kind]}</Badge>
+                    {mv.reverses_id && <p className="mt-1"><Badge tone="neutral">Estorno do #{mv.reverses_id}</Badge></p>}
+                    {reversed && <p className="mt-1"><Badge tone="neutral">Estornado</Badge></p>}
+                  </td>
+                  <td className="td text-right tabular-nums">{mv.kind === 'SAIDA' ? '−' : mv.quantity > 0 ? '+' : ''}{formatNumber(Math.abs(mv.quantity), 1)}</td>
+                  <td className="td text-right tabular-nums">{formatNumber(mv.balance_after, 1)}</td>
+                  <td className="td"><p>{mv.reason}</p>{mv.reference && <p className="code text-xs text-steel-400">{mv.reference}</p>}</td>
+                  <td className="td">
+                    <div className="flex justify-end gap-1">
+                      <Can permission="inventory.write">
+                        {!mv.reverses_id && !reversed && (
+                          <Button size="sm" variant="ghost" icon={<Undo2 className="h-3.5 w-3.5" aria-hidden />} onClick={() => open({ type: 'reverse', mv })} aria-label={`Estornar lançamento ${mv.id}`} />
+                        )}
+                      </Can>
+                      <Can permission="settings.manage">
+                        <Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => open({ type: 'edit', mv })} aria-label={`Editar lançamento ${mv.id}`} />
+                        <Button size="sm" variant="ghost" icon={<Trash2 className="h-3.5 w-3.5 text-red-600" aria-hidden />} onClick={() => open({ type: 'delete', mv })} aria-label={`Excluir lançamento ${mv.id}`} />
+                      </Can>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </Table>
+        </QueryState>
+        <p className="text-xs text-steel-500">{rows.length} de {movements.data?.length ?? 0} lançamentos.</p>
+      </div>
     </Modal>
   );
 }

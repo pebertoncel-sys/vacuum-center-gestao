@@ -255,6 +255,7 @@ export interface StockMovement {
   balance_after: number;
   reason: string;
   reference: string | null;
+  reverses_id: number | null;
   created_at: string;
 }
 export interface StockAlert {
