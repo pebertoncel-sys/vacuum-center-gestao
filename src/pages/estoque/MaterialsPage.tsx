@@ -117,7 +117,10 @@ export function MaterialsPage() {
                             <Button size="sm" variant="ghost" icon={<Trash2 className="h-3.5 w-3.5 text-red-600" aria-hidden />} onClick={() => setRemoving(m)} aria-label={`Remover ${m.sku}`} />
                           </>
                         ) : (
-                          <Button size="sm" variant="secondary" icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />} loading={reactivate.isPending && reactivate.variables?.id === m.id} onClick={() => reactivate.mutate(m)}>Reativar</Button>
+                          <>
+                            <Button size="sm" variant="secondary" icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden />} loading={reactivate.isPending && reactivate.variables?.id === m.id} onClick={() => reactivate.mutate(m)}>Reativar</Button>
+                            <Button size="sm" variant="ghost" icon={<Trash2 className="h-3.5 w-3.5 text-red-600" aria-hidden />} onClick={() => setRemoving(m)} aria-label={`Remover ${m.sku}`} />
+                          </>
                         )}
                       </Can>
                       <Button size="sm" variant="ghost" icon={<History className="h-3.5 w-3.5" aria-hidden />} onClick={() => setHistory(m)} aria-label={`Histórico de ${m.sku}`} />
@@ -142,26 +145,35 @@ function RemoveModal({ material, onClose }: { material: Material; onClose: () =>
   const toast = useToast();
   const qc = useQueryClient();
   const remove = useMutation({
-    mutationFn: async () => unwrap(await supabase.rpc('remove_material', { p_material_id: material.id })) as string,
+    mutationFn: async (modo: 'EXCLUIR' | 'DESATIVAR') =>
+      unwrap(await supabase.rpc('remove_material', { p_material_id: material.id, p_modo: modo })) as string,
     onSuccess: (result) => {
       toast.success(result === 'EXCLUIDO'
-        ? 'Material excluído.'
-        : 'Material desativado. O histórico de movimentações foi preservado.');
+        ? 'Material excluído definitivamente.'
+        : 'Material desativado. Você pode reativá-lo depois.');
       void qc.invalidateQueries({ queryKey: ['materials'] });
       void qc.invalidateQueries({ queryKey: ['stock-alerts'] });
+      void qc.invalidateQueries({ queryKey: ['movements', material.id] });
       onClose();
     },
   });
 
   return (
     <Modal open onClose={onClose} title="Remover material" description={`${material.sku} · ${material.name}`}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>Remover</Button></>}>
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="secondary" loading={remove.isPending && remove.variables === 'DESATIVAR'} disabled={remove.isPending} onClick={() => remove.mutate('DESATIVAR')}>Só desativar</Button>
+          <Button variant="danger" loading={remove.isPending && remove.variables === 'EXCLUIR'} disabled={remove.isPending} onClick={() => remove.mutate('EXCLUIR')}>Excluir definitivamente</Button>
+        </>
+      }>
       <div className="space-y-3 text-sm text-steel-700">
         {remove.error && <Alert tone="error">{remove.error.message}</Alert>}
-        <p>Se o material nunca teve movimentações nem requisições, ele será <strong>excluído</strong> definitivamente.</p>
-        <p>Se já tiver histórico, ele será <strong>desativado</strong>: sai das operações, mas o histórico, os custos e a auditoria são preservados. Você pode reativá-lo depois.</p>
+        <p><strong>Excluir definitivamente</strong> apaga o material da lista junto com todo o histórico dele (entradas, saídas, ajustes e itens de requisição). Não dá para desfazer. A exclusão fica registrada na auditoria.</p>
+        <p>Materiais com histórico só podem ser excluídos por administradores, e os custos de ordens de produção que usaram esse material deixam de contá-lo.</p>
+        <p><strong>Só desativar</strong> tira o material das operações, mas mantém o histórico. Dá para reativar depois.</p>
         {material.current_stock > 0 && (
-          <Alert tone="warning">Saldo atual: {formatNumber(material.current_stock, 1)} {material.unit}. Considere lançar a saída antes de remover.</Alert>
+          <Alert tone="warning">Saldo atual: {formatNumber(material.current_stock, 1)} {material.unit}. Esse saldo também será apagado.</Alert>
         )}
       </div>
     </Modal>
