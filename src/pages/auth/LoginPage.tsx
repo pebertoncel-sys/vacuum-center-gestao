@@ -61,7 +61,7 @@ export function LoginPage() {
         {error && <Alert tone="error">{error}</Alert>}
 
         <Field label="E-mail" error={errors.email?.message} required>
-          <Input type="email" autoComplete="username" inputMode="email" placeholder="nome@vacuumcenter.com.br" {...register('email')} />
+          <Input type="email" autoComplete="username" inputMode="email" placeholder="seu@email.com" {...register('email')} />
         </Field>
 
         <Field label="Senha" error={errors.password?.message} required>

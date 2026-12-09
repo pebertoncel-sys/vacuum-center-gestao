@@ -51,7 +51,7 @@ export function ForgotPasswordPage() {
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
           {rateLimited && <Alert tone="warning">Muitas solicitações. Aguarde alguns minutos antes de tentar novamente.</Alert>}
           <Field label="E-mail" error={errors.email?.message} required>
-            <Input type="email" autoComplete="username" placeholder="nome@vacuumcenter.com.br" {...register('email')} />
+            <Input type="email" autoComplete="username" placeholder="seu@email.com" {...register('email')} />
           </Field>
           <Button type="submit" className="w-full" loading={isSubmitting}>
             Enviar link de recuperação

@@ -17,7 +17,7 @@ const FIELDS: { key: string; label: string; type: 'number' | 'bool' | 'text' | '
   { key: 'security.password_min_length', label: 'Tamanho mínimo de senha', type: 'number', min: 8, max: 64, group: 'security', hint: 'NIST recomenda priorizar comprimento. Mantenha a mesma regra no Supabase Auth.' },
   { key: 'security.invite_ttl_hours', label: 'Validade do convite (horas)', type: 'number', min: 1, max: 336, group: 'security' },
   { key: 'security.require_manual_approval', label: 'Exigir aprovação manual após o cadastro', type: 'bool', group: 'security' },
-  { key: 'security.allowed_email_domains', label: 'Domínios corporativos aceitos', type: 'list', group: 'security', hint: 'Separe por vírgula. Vale para convites internos; clientes do portal não são afetados.' },
+  { key: 'security.allowed_email_domains', label: 'Domínios de e-mail aceitos', type: 'list', group: 'security', hint: 'Deixe vazio para aceitar qualquer e-mail (Gmail, Outlook, Hotmail, Yahoo, domínio próprio). Para restringir, separe os domínios por vírgula.' },
   { key: 'security.session_idle_minutes', label: 'Encerrar sessão após inatividade (min)', type: 'number', min: 5, max: 480, group: 'security' },
   { key: 'smtp.host', label: 'Servidor SMTP', type: 'text', group: 'smtp', hint: 'Edge Functions do Supabase bloqueiam as portas 25 e 587: use 465 (SMTPS).' },
   { key: 'smtp.port', label: 'Porta', type: 'number', min: 1, max: 65535, group: 'smtp' },

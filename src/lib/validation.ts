@@ -7,7 +7,7 @@ export const emailSchema = z
   .trim()
   .min(1, required('E-mail'))
   .max(254, 'E-mail muito longo.')
-  .email('Informe um e-mail válido (ex.: nome@vacuumcenter.com.br).')
+  .email('Informe um e-mail válido (ex.: nome@gmail.com).')
   .transform((v) => v.toLowerCase());
 
 export const PASSWORD_MIN = 12;
