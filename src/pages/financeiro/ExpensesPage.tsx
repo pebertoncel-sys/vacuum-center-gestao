@@ -13,6 +13,7 @@ import { orNull, useDepartments, useOpenOrders } from '@/lib/pickers';
 import { Can } from '@/auth/guards';
 import type { Expense, ExpenseCategory } from '@/types/domain';
 import { Card, PageHeader, StatCard, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -53,6 +54,7 @@ export function ExpensesPage() {
     return [...m.entries()].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
   }, [rows]);
 
+  const sel = useSelection(rows);
   return (
     <>
       <PageHeader
@@ -99,9 +101,10 @@ export function ExpensesPage() {
           </Field>
         </div>
         <QueryState isLoading={expenses.isLoading} error={expenses.error} isEmpty={!rows.length} emptyTitle="Nenhum gasto no período">
-          <Table caption="Gastos" head={<><th className="th">Data</th><th className="th">Categoria</th><th className="th">Descrição</th><th className="th">Setor</th><th className="th">OP</th><th className="th text-right">Valor</th></>}>
+          <AdminBar rows={rows} selection={sel} filename="gastos" itemLabel="gasto(s)" table="expenses" invalidate={[['expenses'], ['production-costs']]} />
+          <Table caption="Gastos" head={<>{sel.head}<th className="th">Data</th><th className="th">Categoria</th><th className="th">Descrição</th><th className="th">Setor</th><th className="th">OP</th><th className="th text-right">Valor</th></>}>
             {rows.map((e) => (
-              <tr key={e.id}>
+              <tr key={e.id}>{sel.cell(e.id)}
                 <td className="td whitespace-nowrap">{formatDate(e.expense_date)}</td>
                 <td className="td">{EXPENSE_CATEGORY[e.category]}</td>
                 <td className="td">

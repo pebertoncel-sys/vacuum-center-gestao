@@ -12,6 +12,7 @@ import { materialSchema, movementSchema } from '@/lib/validation';
 import { Can } from '@/auth/guards';
 import type { Material, MaterialCategory, MovementKind, StockMovement } from '@/types/domain';
 import { Badge, Card, PageHeader, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -51,6 +52,7 @@ export function MaterialsPage() {
     );
   }, [materials.data, category, search]);
 
+  const sel = useSelection(rows);
   return (
     <>
       <PageHeader
@@ -74,11 +76,14 @@ export function MaterialsPage() {
             {(Object.keys(MATERIAL_CATEGORY) as MaterialCategory[]).map((c) => <option key={c} value={c}>{MATERIAL_CATEGORY[c]}</option>)}
           </Select>
         </div>
+        <AdminBar rows={rows} selection={sel} filename="materiais" itemLabel="material(is)" table="materials"
+          invalidate={[['materials'], ['stock-alerts'], ['movements']]} />
         <QueryState isLoading={materials.isLoading} error={materials.error} isEmpty={!rows.length} emptyTitle="Nenhum material encontrado">
           <Table
             caption="Materiais"
             head={
               <>
+                {sel.head}
                 <th className="th">SKU</th>
                 <th className="th">Descrição</th>
                 <th className="th">Categoria</th>
@@ -94,6 +99,7 @@ export function MaterialsPage() {
               const critical = low && (m.current_stock === 0 || m.current_stock <= m.min_stock * 0.5);
               return (
                 <tr key={m.id} className={!m.active ? 'text-steel-400' : ''}>
+                  {sel.cell(m.id, m.sku)}
                   <td className="td code">{m.sku}</td>
                   <td className="td font-medium">
                     {m.name}

@@ -11,6 +11,7 @@ import { orNull, useDepartments, useEmployees } from '@/lib/pickers';
 import { Can } from '@/auth/guards';
 import type { Department } from '@/types/domain';
 import { Badge, Card, PageHeader, StatCard, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -49,6 +50,7 @@ export function DepartmentsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const sel = useSelection(departments.data);
   return (
     <>
       <PageHeader
@@ -68,10 +70,11 @@ export function DepartmentsPage() {
       </div>
       <Card>
         <QueryState isLoading={departments.isLoading} error={departments.error} isEmpty={!departments.data?.length} emptyTitle="Nenhum setor cadastrado">
+          <AdminBar rows={departments.data} selection={sel} filename="setores" itemLabel="setor(es)" table="departments" invalidate={[['departments']]} />
           <Table
             caption="Setores"
             head={
-              <>
+              <>{sel.head}
                 <th className="th">Código</th>
                 <th className="th">Setor / área</th>
                 <th className="th">Tipo</th>
@@ -85,7 +88,7 @@ export function DepartmentsPage() {
             }
           >
             {departments.data?.map((d) => (
-              <tr key={d.id} className={!d.active ? 'text-steel-400' : ''}>
+              <tr key={d.id} className={!d.active ? 'text-steel-400' : ''}>{sel.cell(d.id)}
                 <td className="td code">{d.code}</td>
                 <td className="td">
                   <p className="font-medium">{d.name}</p>

@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Can } from '@/auth/guards';
 import type { MachineModel, ProductionOrderRow, ProductionStatus } from '@/types/domain';
 import { Card, PageHeader, ProgressBar, StatusBadge, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -33,6 +34,7 @@ export function ProductionOrdersPage() {
     queryFn: async () => unwrap(await supabase.rpc('list_production_orders', { p_status: status })) as ProductionOrderRow[],
   });
 
+  const sel = useSelection(orders.data);
   return (
     <>
       <PageHeader
@@ -62,10 +64,11 @@ export function ProductionOrdersPage() {
           ))}
         </div>
         <QueryState isLoading={orders.isLoading} error={orders.error} isEmpty={!orders.data?.length} emptyTitle="Nenhuma ordem neste filtro">
+          <AdminBar rows={orders.data} selection={sel} filename="ordens-producao" itemLabel="OP(s)" table="production_orders" invalidate={[['production-orders']]} />
           <Table
             caption="Ordens de produção"
             head={
-              <>
+              <>{sel.head}
                 <th className="th">OP</th>
                 <th className="th">Item / Cliente</th>
                 <th className="th">Prioridade</th>
@@ -77,7 +80,7 @@ export function ProductionOrdersPage() {
             }
           >
             {orders.data?.map((o) => (
-              <tr key={o.id} className="hover:bg-steel-50/60">
+              <tr key={o.id} className="hover:bg-steel-50/60">{sel.cell(o.id)}
                 <td className="td">
                   <Link to={`/producao/ordens/${o.id}`} className="code font-medium text-steel-900 hover:underline">
                     {o.code}

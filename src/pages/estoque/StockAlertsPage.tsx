@@ -5,6 +5,7 @@ import { formatNumber } from '@/lib/format';
 import { MATERIAL_CATEGORY } from '@/lib/labels';
 import type { StockAlert } from '@/types/domain';
 import { Badge, Card, PageHeader, StatCard, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { QueryState } from '@/components/ui/Feedback';
 
 export function StockAlertsPage() {
@@ -17,6 +18,7 @@ export function StockAlertsPage() {
   const critical = alerts.data?.filter((a) => a.severity === 'CRITICO') ?? [];
   const spare = alerts.data?.filter((a) => a.category === 'PECA_REPOSICAO') ?? [];
 
+  const sel = useSelection(alerts.data, false);
   return (
     <>
       <PageHeader eyebrow="Estoque e Ferramental" title="Alertas de reposição" description="Itens no ou abaixo do estoque mínimo. Crítico: saldo zerado ou até 50% do mínimo." />
@@ -27,12 +29,13 @@ export function StockAlertsPage() {
       </div>
       <Card>
         <QueryState isLoading={alerts.isLoading} error={alerts.error} isEmpty={!alerts.data?.length} emptyTitle="Nenhum item abaixo do mínimo" emptyDescription="Todos os materiais ativos estão com saldo adequado.">
+          <AdminBar rows={alerts.data} selection={sel} filename="alertas-reposicao" itemLabel="alerta(s)" />
           <Table
             caption="Alertas de reposição"
-            head={<><th className="th">Severidade</th><th className="th">SKU</th><th className="th">Descrição</th><th className="th">Categoria</th><th className="th text-right">Saldo / mínimo</th><th className="th text-right">Sugestão de compra</th><th className="th">Fornecedor</th></>}
+            head={<>{sel.head}<th className="th">Severidade</th><th className="th">SKU</th><th className="th">Descrição</th><th className="th">Categoria</th><th className="th text-right">Saldo / mínimo</th><th className="th text-right">Sugestão de compra</th><th className="th">Fornecedor</th></>}
           >
             {alerts.data?.map((a) => (
-              <tr key={a.id}>
+              <tr key={a.id}>{sel.cell(a.id)}
                 <td className="td"><Badge tone={a.severity === 'CRITICO' ? 'danger' : 'warning'}>{a.severity === 'CRITICO' ? 'Crítico' : 'Baixo'}</Badge></td>
                 <td className="td code">{a.sku}</td>
                 <td className="td font-medium">{a.name}</td>

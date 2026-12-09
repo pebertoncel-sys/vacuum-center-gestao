@@ -13,6 +13,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Can } from '@/auth/guards';
 import type { StockRequestAction, StockRequestRow, StockRequestStatus } from '@/types/domain';
 import { Badge, Card, PageHeader, StatusBadge, Table, Tabs } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -67,6 +68,7 @@ export function StockRequestsPage() {
   const canCancel = (r: StockRequestRow) =>
     OPEN.includes(r.status) && (canProcess || (r.status === 'PENDENTE' && r.requested_by === access?.profile.id));
 
+  const sel = useSelection(rows);
   return (
     <>
       <PageHeader
@@ -92,9 +94,10 @@ export function StockRequestsPage() {
           />
         </div>
         <QueryState isLoading={requests.isLoading} error={requests.error} isEmpty={!rows.length} emptyTitle="Nenhuma requisição encontrada">
-          <Table caption="Requisições" head={<><th className="th">Requisição</th><th className="th">Status</th><th className="th">Solicitante</th><th className="th">OP</th><th className="th">Itens</th><th className="th">Data</th><th className="th text-right">Ações</th></>}>
+          <AdminBar rows={rows} selection={sel} filename="requisicoes" itemLabel="requisição(ões)" table="stock_requests" invalidate={[['stock-requests']]} />
+          <Table caption="Requisições" head={<>{sel.head}<th className="th">Requisição</th><th className="th">Status</th><th className="th">Solicitante</th><th className="th">OP</th><th className="th">Itens</th><th className="th">Data</th><th className="th text-right">Ações</th></>}>
             {rows.map((r) => (
-              <tr key={r.id}>
+              <tr key={r.id}>{sel.cell(r.id)}
                 <td className="td">
                   <button type="button" className="code font-medium text-steel-800 underline-offset-2 hover:underline" onClick={() => setDetail(r)}>{r.code}</button>
                   {r.requires_attention && OPEN.includes(r.status) && (

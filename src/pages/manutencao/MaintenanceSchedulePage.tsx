@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Can } from '@/auth/guards';
 import type { CustomerMachine, MaintenanceKind, MaintenanceOrder, MaintenanceStatus, PreventiveDue, StaffMember } from '@/types/domain';
 import { Badge, Card, PageHeader, StatusBadge, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -65,9 +66,11 @@ export function MaintenanceSchedulePage() {
     return g;
   }, [orders.data]);
 
+  const sel = useSelection(orders.data);
   const renderRows = (list: MaintenanceOrder[]) =>
     list.map((o) => (
       <tr key={o.id}>
+        {sel.cell(o.id, o.code)}
         <td className="td whitespace-nowrap">{formatDateTime(o.scheduled_for)}</td>
         <td className="td code">{o.code}</td>
         <td className="td">
@@ -89,6 +92,7 @@ export function MaintenanceSchedulePage() {
 
   const head = (
     <>
+      {sel.head}
       <th className="th">Data</th><th className="th">OS</th><th className="th">Cliente / máquina</th><th className="th">Tipo</th>
       <th className="th">Serviço</th><th className="th">Técnico</th><th className="th">Status</th><th className="th" />
     </>
@@ -128,6 +132,7 @@ export function MaintenanceSchedulePage() {
 
       <QueryState isLoading={orders.isLoading} error={orders.error} isEmpty={!orders.data?.length} emptyTitle="Nenhuma manutenção programada">
         <div className="space-y-6">
+          <Card><AdminBar rows={showClosed ? orders.data : orders.data?.filter((o) => o.status !== 'CONCLUIDA' && o.status !== 'CANCELADA')} selection={sel} filename="manutencoes" itemLabel="ordem(ns) de manutenção" table="maintenance_orders" invalidate={[['maintenance-orders'], ['preventive-due']]} /></Card>
           {grouped.overdue.length > 0 && (
             <Card title={<span className="text-red-700">Atrasadas ({grouped.overdue.length})</span>}><Table caption="Atrasadas" head={head}>{renderRows(grouped.overdue)}</Table></Card>
           )}

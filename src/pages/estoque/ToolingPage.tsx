@@ -9,6 +9,7 @@ import { TOOL_STATUS } from '@/lib/labels';
 import { Can } from '@/auth/guards';
 import type { Customer, MachineModel, ToolKind, ToolStatus, Tooling } from '@/types/domain';
 import { Card, PageHeader, StatusBadge, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -37,6 +38,7 @@ export function ToolingPage() {
     );
   }, [tooling.data, search, status]);
 
+  const sel = useSelection(rows);
   return (
     <>
       <PageHeader
@@ -57,9 +59,10 @@ export function ToolingPage() {
           </Select>
         </div>
         <QueryState isLoading={tooling.isLoading} error={tooling.error} isEmpty={!rows.length} emptyTitle="Nenhum item encontrado">
-          <Table caption="Moldes e ferramental" head={<><th className="th">Código</th><th className="th">Descrição</th><th className="th">Cliente</th><th className="th">Localização</th><th className="th">Status</th><th className="th text-right">Ações</th></>}>
+          <AdminBar rows={rows} selection={sel} filename="ferramental" itemLabel="item(ns)" table="tooling" invalidate={[['tooling']]} />
+          <Table caption="Moldes e ferramental" head={<>{sel.head}<th className="th">Código</th><th className="th">Descrição</th><th className="th">Cliente</th><th className="th">Localização</th><th className="th">Status</th><th className="th text-right">Ações</th></>}>
             {rows.map((t) => (
-              <tr key={t.id}>
+              <tr key={t.id}>{sel.cell(t.id)}
                 <td className="td code font-medium">{t.code}</td>
                 <td className="td">
                   <p className="font-medium">{t.description}</p>

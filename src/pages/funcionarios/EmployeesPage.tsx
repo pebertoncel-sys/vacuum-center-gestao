@@ -12,6 +12,7 @@ import { orNull, useDepartments, useEmployees, useJobFunctions } from '@/lib/pic
 import { Can } from '@/auth/guards';
 import type { EmployeeRow } from '@/types/domain';
 import { Card, PageHeader, StatusBadge, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -34,6 +35,7 @@ export function EmployeesPage() {
     );
   }, [employees.data, search, department]);
 
+  const sel = useSelection(rows, false);
   return (
     <>
       <PageHeader
@@ -54,10 +56,11 @@ export function EmployeesPage() {
           </Select>
         </div>
         <QueryState isLoading={employees.isLoading} error={employees.error} isEmpty={!rows.length} emptyTitle="Nenhum funcionário encontrado">
+          <AdminBar rows={rows} selection={sel} filename="funcionarios" itemLabel="funcionário(s)" />
           <Table
             caption="Funcionários"
             head={
-              <>
+              <>{sel.head}
                 <th className="th">Nome</th>
                 <th className="th">Perfil de acesso</th>
                 <th className="th">Setor</th>
@@ -69,7 +72,7 @@ export function EmployeesPage() {
             }
           >
             {rows.map((e) => (
-              <tr key={e.id}>
+              <tr key={e.id}>{sel.cell(e.id)}
                 <td className="td">
                   <p className="font-medium">{e.full_name}</p>
                   <p className="text-xs text-steel-500">{e.email}{e.job_title ? ` · ${e.job_title}` : ''}</p>

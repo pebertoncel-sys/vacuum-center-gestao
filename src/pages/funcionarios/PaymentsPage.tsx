@@ -12,6 +12,7 @@ import { orNull, useStaff } from '@/lib/pickers';
 import { Can } from '@/auth/guards';
 import type { PaymentStatus, PayrollPayment } from '@/types/domain';
 import { Card, PageHeader, StatCard, StatusBadge, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -48,6 +49,7 @@ export function PaymentsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const sel = useSelection(rows);
   return (
     <>
       <PageHeader
@@ -72,9 +74,10 @@ export function PaymentsPage() {
           </Select>
         </div>
         <QueryState isLoading={payments.isLoading} error={payments.error} isEmpty={!rows.length} emptyTitle="Nenhum pagamento encontrado">
-          <Table caption="Pagamentos" head={<><th className="th">Funcionário</th><th className="th">Período</th><th className="th text-right">Valor</th><th className="th">Status</th><th className="th">Pago em</th><th className="th">Observações</th><th className="th text-right">Ações</th></>}>
+          <AdminBar rows={rows} selection={sel} filename="pagamentos" itemLabel="pagamento(s)" table="payroll_payments" invalidate={[['payments']]} />
+          <Table caption="Pagamentos" head={<>{sel.head}<th className="th">Funcionário</th><th className="th">Período</th><th className="th text-right">Valor</th><th className="th">Status</th><th className="th">Pago em</th><th className="th">Observações</th><th className="th text-right">Ações</th></>}>
             {rows.map((p) => (
-              <tr key={p.id}>
+              <tr key={p.id}>{sel.cell(p.id)}
                 <td className="td font-medium">{p.employee?.full_name ?? '—'}</td>
                 <td className="td whitespace-nowrap">{formatDate(p.period_start)} – {formatDate(p.period_end)}</td>
                 <td className="td text-right tabular-nums">{formatCurrency(Number(p.amount))}</td>

@@ -13,6 +13,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Can } from '@/auth/guards';
 import type { CostEntry, CostKind, ProductionCostRow } from '@/types/domain';
 import { Badge, Card, PageHeader, StatCard, StatusBadge, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -65,6 +66,7 @@ export function CostsPage() {
             <Input type="search" className="pl-9" placeholder="Buscar OP" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar OP" />
           </div>
         </div>
+        <AdminBar rows={rows.map((c) => ({ ...c, id: c.production_order_id }))} filename="custos-por-op" itemLabel="OP(s)" />
         <QueryState isLoading={costs.isLoading} error={costs.error} isEmpty={!rows.length} emptyTitle="Nenhum custo calculado">
           <Table caption="Custos por OP" head={<><th className="th">OP</th><th className="th">Status</th><th className="th text-right">Materiais</th><th className="th text-right">Mão de obra</th><th className="th text-right">Energia</th><th className="th text-right">Outros</th><th className="th text-right">Total</th><th className="th">Atualizado</th></>}>
             {rows.map((c) => (
@@ -188,12 +190,14 @@ function EntriesModal({ row, onClose }: { row: ProductionCostRow; onClose: () =>
           .order('created_at', { ascending: false }),
       ) as CostEntry[],
   });
+  const sel = useSelection(entries.data);
   return (
     <Modal open onClose={onClose} size="lg" title={`Lançamentos · ${row.code}`} description={`Materiais e gastos vinculados são somados automaticamente: ${formatCurrency(Number(row.materials_total))} em materiais.`}>
       <QueryState isLoading={entries.isLoading} error={entries.error} isEmpty={!entries.data?.length} emptyTitle="Sem lançamentos manuais">
-        <Table caption="Lançamentos" head={<><th className="th">Data</th><th className="th">Tipo</th><th className="th">Detalhe</th><th className="th text-right">Valor</th></>}>
+        <AdminBar rows={entries.data} selection={sel} filename="lancamentos-custo" itemLabel="lançamento(s)" table="production_cost_entries" invalidate={[['cost-entries'], ['production-costs']]} />
+          <Table caption="Lançamentos" head={<>{sel.head}<th className="th">Data</th><th className="th">Tipo</th><th className="th">Detalhe</th><th className="th text-right">Valor</th></>}>
           {entries.data?.map((e) => (
-            <tr key={e.id}>
+            <tr key={e.id}>{sel.cell(e.id)}
               <td className="td whitespace-nowrap text-xs">{formatDateTime(e.created_at)}</td>
               <td className="td"><Badge tone={e.kind === 'MAO_DE_OBRA' ? 'accent' : e.kind === 'ENERGIA' ? 'warning' : 'neutral'}>{COST_KIND[e.kind]}</Badge></td>
               <td className="td text-sm">

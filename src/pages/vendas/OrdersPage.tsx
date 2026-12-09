@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Can } from '@/auth/guards';
 import type { Customer, SalesOrder, SalesOrderStatus } from '@/types/domain';
 import { Card, PageHeader, StatusBadge, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -32,6 +33,7 @@ export function OrdersPage() {
     return (orders.data ?? []).filter((o) => (!status || o.status === status) && (!t || o.code.toLowerCase().includes(t) || o.customers?.name.toLowerCase().includes(t)));
   }, [orders.data, status, search]);
 
+  const sel = useSelection(rows);
   return (
     <>
       <PageHeader
@@ -52,9 +54,10 @@ export function OrdersPage() {
           </Select>
         </div>
         <QueryState isLoading={orders.isLoading} error={orders.error} isEmpty={!rows.length} emptyTitle="Nenhum pedido encontrado">
-          <Table caption="Pedidos" head={<><th className="th">Pedido</th><th className="th">Cliente</th><th className="th">Data</th><th className="th">Entrega prevista</th><th className="th text-right">Valor</th><th className="th">Status</th></>}>
+          <AdminBar rows={rows} selection={sel} filename="pedidos" itemLabel="pedido(s)" table="sales_orders" invalidate={[['sales-orders']]} />
+          <Table caption="Pedidos" head={<>{sel.head}<th className="th">Pedido</th><th className="th">Cliente</th><th className="th">Data</th><th className="th">Entrega prevista</th><th className="th text-right">Valor</th><th className="th">Status</th></>}>
             {rows.map((o) => (
-              <tr key={o.id} className="hover:bg-steel-50/60">
+              <tr key={o.id} className="hover:bg-steel-50/60">{sel.cell(o.id)}
                 <td className="td"><Link to={`/pedidos/${o.id}`} className="code font-medium text-steel-900 hover:underline">{o.code}</Link></td>
                 <td className="td font-medium">{o.customers?.name}</td>
                 <td className="td">{formatDate(o.order_date)}</td>

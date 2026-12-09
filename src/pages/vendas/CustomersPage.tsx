@@ -10,6 +10,7 @@ import { formatCnpj } from '@/lib/format';
 import { Can } from '@/auth/guards';
 import type { Customer } from '@/types/domain';
 import { Card, PageHeader, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -23,6 +24,7 @@ export function CustomersPage() {
     queryFn: async () => unwrap(await supabase.from('customers').select('*').order('name')) as Customer[],
   });
 
+  const sel = useSelection(customers.data);
   return (
     <>
       <PageHeader
@@ -32,9 +34,10 @@ export function CustomersPage() {
       />
       <Card>
         <QueryState isLoading={customers.isLoading} error={customers.error} isEmpty={!customers.data?.length} emptyTitle="Nenhum cliente cadastrado">
-          <Table caption="Clientes" head={<><th className="th">Razão social</th><th className="th">CNPJ</th><th className="th">Contato</th><th className="th">Cidade</th><th className="th" /></>}>
+          <AdminBar rows={customers.data} selection={sel} filename="clientes" itemLabel="cliente(s)" table="customers" invalidate={[['customers']]} />
+          <Table caption="Clientes" head={<>{sel.head}<th className="th">Razão social</th><th className="th">CNPJ</th><th className="th">Contato</th><th className="th">Cidade</th><th className="th" /></>}>
             {customers.data?.map((c) => (
-              <tr key={c.id}>
+              <tr key={c.id}>{sel.cell(c.id)}
                 <td className="td"><p className="font-medium">{c.name}</p>{c.trade_name && <p className="text-xs text-steel-500">{c.trade_name}</p>}</td>
                 <td className="td code">{formatCnpj(c.cnpj)}</td>
                 <td className="td text-steel-600"><p>{c.email ?? '—'}</p><p className="text-xs">{c.phone}</p></td>

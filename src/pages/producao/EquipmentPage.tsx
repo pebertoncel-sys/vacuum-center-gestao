@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Can } from '@/auth/guards';
 import type { EquipmentOverview, EquipmentReading, EquipmentStatus } from '@/types/domain';
 import { Card, PageHeader, StatusBadge } from '@/components/ui/Data';
+import { AdminBar } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -77,6 +78,7 @@ export function EquipmentPage() {
         acompanhar e a forma de coleta nas máquinas ainda precisam ser validadas com a Vacuum Center.
       </Alert>
 
+      <Card className="mb-4"><AdminBar rows={overview.data?.map((e) => ({ ...e, id: e.equipment_id }))} filename="equipamentos" itemLabel="equipamento(s)" /></Card>
       <QueryState isLoading={overview.isLoading} error={overview.error} isEmpty={!overview.data?.length} emptyTitle="Nenhum equipamento cadastrado">
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {overview.data?.map((e) => (

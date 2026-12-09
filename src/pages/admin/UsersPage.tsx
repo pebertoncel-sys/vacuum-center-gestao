@@ -12,6 +12,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Can } from '@/auth/guards';
 import type { AppRole, Customer, Invitation, Profile, UserStatus } from '@/types/domain';
 import { Card, PageHeader, StatusBadge, Table, Tabs } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -103,6 +104,8 @@ export function UsersPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const selU = useSelection(filtered, false);
+  const selI = useSelection(invites.data);
   return (
     <>
       <PageHeader
@@ -150,10 +153,11 @@ export function UsersPage() {
             </div>
           </div>
           <QueryState isLoading={users.isLoading} error={users.error} isEmpty={!filtered.length} emptyTitle="Nenhum usuário encontrado">
-            <Table
+            <AdminBar rows={filtered} selection={selU} filename="usuarios" itemLabel="usuário(s)" />
+          <Table
               caption="Diretório de usuários"
               head={
-                <>
+                <>{selU.head}
                   <th className="th">Nome</th>
                   <th className="th">Setor</th>
                   <th className="th">Status</th>
@@ -163,7 +167,7 @@ export function UsersPage() {
               }
             >
               {filtered.map((u) => (
-                <tr key={u.id} className={u.status === 'ARCHIVED' ? 'bg-steel-50/60 text-steel-500' : ''}>
+                <tr key={u.id} className={u.status === 'ARCHIVED' ? 'bg-steel-50/60 text-steel-500' : ''}>{selU.cell(u.id)}
                   <td className="td">
                     <p className="font-medium">{u.full_name}</p>
                     <p className="text-xs text-steel-500">{u.email}</p>
@@ -199,10 +203,11 @@ export function UsersPage() {
       {tab === 'invites' && (
         <Card className="mt-4">
           <QueryState isLoading={invites.isLoading} error={invites.error} isEmpty={!invites.data?.length} emptyTitle="Nenhum convite enviado">
-            <Table
+            <AdminBar rows={invites.data} selection={selI} filename="convites" itemLabel="convite(s)" table="invitations" invalidate={[['invitations']]} />
+          <Table
               caption="Convites"
               head={
-                <>
+                <>{selI.head}
                   <th className="th">Convidado</th>
                   <th className="th">Setor</th>
                   <th className="th">Status</th>
@@ -215,7 +220,7 @@ export function UsersPage() {
                 const open = ['PENDING', 'SENT', 'FAILED'].includes(i.status);
                 const expired = open && new Date(i.expires_at) < new Date();
                 return (
-                  <tr key={i.id}>
+                  <tr key={i.id}>{selI.cell(i.id)}
                     <td className="td">
                       <p className="font-medium">{i.full_name}</p>
                       <p className="text-xs text-steel-500">{i.email}</p>

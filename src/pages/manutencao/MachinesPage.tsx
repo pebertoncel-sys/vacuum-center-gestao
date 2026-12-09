@@ -10,6 +10,7 @@ import { Can } from '@/auth/guards';
 import { useAuth } from '@/auth/AuthProvider';
 import type { Customer, CustomerMachine, MachineCategory, MachineModel, MaintenanceOrder } from '@/types/domain';
 import { Badge, Card, DescriptionList, PageHeader, StatusBadge, Table, Tabs } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -35,6 +36,7 @@ function ModelsTab() {
     queryFn: async () => unwrap(await supabase.from('machine_models').select('*').order('category').order('code')) as MachineModel[],
   });
   const rows = (models.data ?? []).filter((m) => !category || m.category === category);
+  const selM = useSelection(rows);
 
   return (
     <Card
@@ -49,10 +51,16 @@ function ModelsTab() {
       }
       actions={<Can permission="machines.write"><Button size="sm" icon={<Plus className="h-3.5 w-3.5" aria-hidden />} onClick={() => setOpen('new')}>Novo modelo</Button></Can>}
     >
+      <AdminBar rows={rows} selection={selM} filename="modelos-maquina" itemLabel="modelo(s)" table="machine_models" invalidate={[['machine-models']]} />
       <QueryState isLoading={models.isLoading} error={models.error} isEmpty={!rows.length} emptyTitle="Nenhum modelo cadastrado">
         <div className="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-3">
           {rows.map((m) => (
-            <button key={m.id} type="button" onClick={() => setOpen(m)} className="rounded-lg border border-steel-200 p-4 text-left transition hover:border-steel-400 hover:shadow-sm">
+            <div key={m.id} className="relative">
+            {selM.enabled && (
+              <input type="checkbox" className="absolute bottom-3 right-3 z-10 h-4 w-4" checked={selM.isSelected(m.id)}
+                onChange={() => selM.toggle(m.id)} aria-label={`Selecionar ${m.code}`} />
+            )}
+            <button type="button" onClick={() => setOpen(m)} className={`w-full rounded-lg border p-4 text-left transition hover:border-steel-400 hover:shadow-sm ${selM.isSelected(m.id) ? 'border-red-300 bg-red-50/50' : 'border-steel-200'}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="code text-xs text-steel-500">{m.code}</p>
                 <Badge tone={m.category === 'SELADORA' ? 'accent' : m.category === 'AUTOMATICA' ? 'info' : 'neutral'}>{MACHINE_CATEGORY[m.category]}</Badge>
@@ -66,6 +74,7 @@ function ModelsTab() {
               </dl>
               {!m.active && <p className="mt-2 text-xs font-medium text-steel-400">Fora de linha</p>}
             </button>
+            </div>
           ))}
         </div>
       </QueryState>
@@ -137,14 +146,16 @@ function InstalledTab() {
       unwrap(await supabase.from('customer_machines').select('*, customers(name), machine_models(name, code, category)').order('serial_number')) as CustomerMachine[],
   });
 
+  const sel = useSelection(machines.data);
   return (
     <Card title="Máquinas instaladas em clientes" actions={<Can permission="machines.write"><Button size="sm" icon={<Plus className="h-3.5 w-3.5" aria-hidden />} onClick={() => setCreating(true)}>Registrar máquina</Button></Can>}>
       <QueryState isLoading={machines.isLoading} error={machines.error} isEmpty={!machines.data?.length} emptyTitle="Nenhuma máquina instalada registrada">
-        <Table caption="Parque instalado" head={<><th className="th">Nº de série</th><th className="th">Modelo</th><th className="th">Cliente</th><th className="th">Instalação</th><th className="th">Garantia</th><th className="th" /></>}>
+        <AdminBar rows={machines.data} selection={sel} filename="parque-instalado" itemLabel="máquina(s)" table="customer_machines" invalidate={[['customer-machines']]} />
+          <Table caption="Parque instalado" head={<>{sel.head}<th className="th">Nº de série</th><th className="th">Modelo</th><th className="th">Cliente</th><th className="th">Instalação</th><th className="th">Garantia</th><th className="th" /></>}>
           {machines.data?.map((m) => {
             const inWarranty = m.warranty_until && new Date(m.warranty_until) >= new Date();
             return (
-              <tr key={m.id}>
+              <tr key={m.id}>{sel.cell(m.id)}
                 <td className="td code font-medium">{m.serial_number}</td>
                 <td className="td">{m.machine_models?.name}</td>
                 <td className="td">{m.customers?.name}</td>

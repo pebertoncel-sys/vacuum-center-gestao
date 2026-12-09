@@ -9,6 +9,7 @@ import { orNull } from '@/lib/pickers';
 import { useAuth } from '@/auth/AuthProvider';
 import type { AppRole, PayrollPayment, UserStatus } from '@/types/domain';
 import { Card, DescriptionList, PageHeader, StatusBadge, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -72,6 +73,7 @@ export function ProfilePage() {
   });
 
   const p = profile.data;
+  const sel = useSelection(payments.data, false);
   return (
     <>
       <PageHeader eyebrow="Conta" title="Meu perfil" description="Seus dados, setor de atuação e histórico de pagamentos. Alterações de setor, papel ou e-mail são feitas pela administração." />
@@ -112,9 +114,10 @@ export function ProfilePage() {
       {!isCustomer && (
         <Card title="Meus pagamentos" className="mt-6">
           <QueryState isLoading={payments.isLoading} error={payments.error} isEmpty={!payments.data?.length} emptyTitle="Nenhum pagamento registrado">
-            <Table caption="Meus pagamentos" head={<><th className="th">Período</th><th className="th text-right">Valor</th><th className="th">Status</th><th className="th">Pago em</th></>}>
+            <AdminBar rows={payments.data} selection={sel} filename="meus-pagamentos" itemLabel="pagamento(s)" />
+          <Table caption="Meus pagamentos" head={<>{sel.head}<th className="th">Período</th><th className="th text-right">Valor</th><th className="th">Status</th><th className="th">Pago em</th></>}>
               {payments.data?.map((pay) => (
-                <tr key={pay.id}>
+                <tr key={pay.id}>{sel.cell(pay.id)}
                   <td className="td">{formatDate(pay.period_start)} – {formatDate(pay.period_end)}</td>
                   <td className="td text-right tabular-nums">{formatCurrency(Number(pay.amount))}</td>
                   <td className="td"><StatusBadge map={PAYMENT_STATUS} value={pay.status} /></td>

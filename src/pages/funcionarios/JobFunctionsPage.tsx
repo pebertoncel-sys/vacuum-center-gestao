@@ -10,6 +10,7 @@ import { orNull, useEmployees, useJobFunctions } from '@/lib/pickers';
 import { Can } from '@/auth/guards';
 import type { JobFunction } from '@/types/domain';
 import { Badge, Card, PageHeader, Table } from '@/components/ui/Data';
+import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -35,6 +36,7 @@ export function JobFunctionsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const sel = useSelection(functions.data);
   return (
     <>
       <PageHeader
@@ -49,9 +51,10 @@ export function JobFunctionsPage() {
       />
       <Card>
         <QueryState isLoading={functions.isLoading} error={functions.error} isEmpty={!functions.data?.length} emptyTitle="Nenhuma função cadastrada">
-          <Table caption="Funções" head={<><th className="th">Código</th><th className="th">Função</th><th className="th">Descrição</th><th className="th text-right">Funcionários</th><th className="th">Status</th><th className="th text-right">Ações</th></>}>
+          <AdminBar rows={functions.data} selection={sel} filename="funcoes" itemLabel="função(ões)" table="job_functions" invalidate={[['job-functions']]} />
+          <Table caption="Funções" head={<>{sel.head}<th className="th">Código</th><th className="th">Função</th><th className="th">Descrição</th><th className="th text-right">Funcionários</th><th className="th">Status</th><th className="th text-right">Ações</th></>}>
             {functions.data?.map((f) => (
-              <tr key={f.id} className={!f.active ? 'text-steel-400' : ''}>
+              <tr key={f.id} className={!f.active ? 'text-steel-400' : ''}>{sel.cell(f.id)}
                 <td className="td code">{f.code}</td>
                 <td className="td font-medium">{f.name}</td>
                 <td className="td text-steel-600">{f.description ?? '—'}</td>
