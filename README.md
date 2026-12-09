@@ -10,6 +10,16 @@ Painel para acompanhamento operacional da produção de termoformadoras (Vacuum 
 
 ---
 
+## Quer usar o sistema?
+
+O repositório contém o código-fonte, não um instalador de Windows. O pacote offline distribuído chama-se `Vacuum-Center-Offline.zip`; ele exige Node.js 20 ou superior e Docker Desktop instalados separadamente. Na primeira inicialização, o Docker baixa imagens pela internet.
+
+Siga o guia passo a passo em [`docs/INSTALACAO-WINDOWS.md`](docs/INSTALACAO-WINDOWS.md). Ele também explica como obter o primeiro acesso e o que fazer quando o sistema não inicia.
+
+**Importante:** o modo offline guarda os dados nesse computador e não sincroniza com outros. A primeira conta de administrador precisa ser preparada por quem instala o sistema. O ZIP não é um instalador de um clique e não instala o Docker.
+
+Use o arquivo com nome exato `Vacuum-Center-Offline.zip` para esse modo. Os arquivos `Vacuum-Center-Portatil.zip` e `Vacuum-Center-Estudio-3D.zip` contêm páginas HTML demonstrativas; `Vacuum-Center-Android-iOS-Windows.zip` é um pacote de arquivos de aplicativo web. Eles não substituem o sistema de gestão com banco local.
+
 ## 1. Módulos
 
 | Setor | Rotas | O que faz |

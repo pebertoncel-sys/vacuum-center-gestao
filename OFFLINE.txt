@@ -1,6 +1,22 @@
-Windows — uso offline
-Extraia o ZIP. Abra Docker Desktop e execute Iniciar.cmd. Use uma conta do banco local.
-Requer Node.js 20+ e Supabase local do projeto (porta 55321). Na primeira instalação em outro computador, siga o README para instalar dependências, baixar imagens Docker e configurar o administrador com internet. Não execute db reset em banco com dados.
-O pacote não contém contas nem cópia do banco. Os dados ficam no volume local do Docker. E-mail externo e catálogo online exigem internet.
-Para recompilar com a chave pública do banco local em .env.local, execute:
-node node_modules/vite/bin/vite.js build --mode offline --outDir dist-offline
+VACUUM CENTER — INÍCIO NO WINDOWS
+
+O arquivo Vacuum-Center-Offline.zip não é um instalador e não instala o Docker nem o Node.js.
+
+REQUISITOS
+- Windows
+- Node.js 20 ou superior: https://nodejs.org/
+- Docker Desktop: https://www.docker.com/products/docker-desktop/
+- Internet na primeira inicialização para baixar as imagens do Supabase
+
+COMO ABRIR
+1. Extraia o ZIP completo para uma pasta do computador.
+2. Abra o Docker Desktop e aguarde até ficar em execução.
+3. Abra a pasta extraída vacuum-center-gestao.
+4. Dê dois cliques em Iniciar.cmd e mantenha a janela aberta.
+5. Acesse http://localhost:5173 no navegador.
+
+O primeiro administrador não é criado automaticamente. A pessoa responsável pela instalação precisa criar a conta pelo painel local do Supabase e executar scripts/bootstrap-admin.sql. Veja o passo a passo e os avisos em docs/INSTALACAO-WINDOWS.md.
+
+Os dados ficam no computador e no volume local do Docker. Não apague volumes do Docker: eles podem conter os dados do sistema. E-mail externo e catálogo online dependem de internet.
+
+Para recompilar o aplicativo, consulte a seção de desenvolvimento do README.md. Não execute comandos de reset em um banco que contenha dados importantes.
