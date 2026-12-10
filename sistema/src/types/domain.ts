@@ -55,7 +55,8 @@ export type Permission =
   | 'tasks.assign'
   | 'work_reports.create'
   | 'work_reports.review'
-  | 'work_reports.review_all';
+  | 'work_reports.review_all'
+  | 'messages.use';
 
 export interface MyAccess {
   profile: {
@@ -516,7 +517,7 @@ export interface PickerOrder {
   title: string;
 }
 
-export type NotificationCategory = 'GERAL' | 'ESTOQUE' | 'REQUISICAO' | 'PRODUCAO' | 'FINANCEIRO' | 'ADMIN';
+export type NotificationCategory = 'GERAL' | 'ESTOQUE' | 'REQUISICAO' | 'PRODUCAO' | 'FINANCEIRO' | 'ADMIN' | 'MENSAGEM';
 export interface AppNotification {
   id: string;
   title: string;
@@ -564,6 +565,7 @@ export interface WorkReportRow {
   maintenance_order_id: string | null;
   maintenance_label: string | null;
   can_review: boolean;
+  attachments?: import('@/components/ui/Anexos').AnexoSalvo[];
 }
 export interface WorkReportTarget {
   kind: 'ETAPA' | 'MANUTENCAO';

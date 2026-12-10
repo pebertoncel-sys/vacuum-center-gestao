@@ -41,6 +41,7 @@ const DepartmentsPage = page(() => import('@/pages/funcionarios/DepartmentsPage'
 const JobFunctionsPage = page(() => import('@/pages/funcionarios/JobFunctionsPage'), 'JobFunctionsPage');
 const PaymentsPage = page(() => import('@/pages/funcionarios/PaymentsPage'), 'PaymentsPage');
 const TasksPage = page(() => import('@/pages/tarefas/TasksPage'), 'TasksPage');
+const MessagesPage = page(() => import('@/pages/mensagens/MessagesPage'), 'MessagesPage');
 const ExpensesPage = page(() => import('@/pages/financeiro/ExpensesPage'), 'ExpensesPage');
 const CostsPage = page(() => import('@/pages/financeiro/CostsPage'), 'CostsPage');
 const ReportsPage = page(() => import('@/pages/financeiro/ReportsPage'), 'ReportsPage');
@@ -91,6 +92,7 @@ export default function App() {
           <Route path="estoque/requisicoes" element={<Guard p={['requests.create', 'requests.read']}><StockRequestsPage /></Guard>} />
 
           <Route path="tarefas" element={<Guard p="tasks.read"><TasksPage /></Guard>} />
+          <Route path="mensagens" element={<Guard p="messages.use"><MessagesPage /></Guard>} />
           <Route path="relatorios-trabalho" element={<Guard p="work_reports.create"><MyWorkReportsPage /></Guard>} />
           <Route path="relatorios-trabalho/aprovar" element={<Guard p="work_reports.review"><ReviewWorkReportsPage /></Guard>} />
 

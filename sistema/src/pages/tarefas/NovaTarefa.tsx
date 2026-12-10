@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Camera, Paperclip, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { formatDateTime } from '@/lib/format';
 import { ROLE_LABELS } from '@/lib/labels';
@@ -9,46 +8,8 @@ import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
-import { MAX_ARQUIVO, enviarAnexos, somarPrazo, tamanho, useDestinatarios } from './tarefas';
-
-/** Escolha de arquivos e fotos (com câmera no celular). */
-export function SeletorArquivos({ arquivos, onChange }: { arquivos: File[]; onChange: (f: File[]) => void }) {
-  const toast = useToast();
-  const add = (lista: FileList | null) => {
-    const novos = Array.from(lista ?? []);
-    const grandes = novos.filter((f) => f.size > MAX_ARQUIVO);
-    if (grandes.length) toast.error(`Arquivo acima de 25 MB não é aceito: ${grandes.map((f) => f.name).join(', ')}`);
-    onChange([...arquivos, ...novos.filter((f) => f.size <= MAX_ARQUIVO)]);
-  };
-  return (
-    <div>
-      <div className="flex flex-wrap gap-2">
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-steel-300 bg-white px-3 py-2 text-sm font-medium text-steel-700 hover:bg-steel-50">
-          <Paperclip className="h-4 w-4" aria-hidden /> Anexar arquivos
-          <input type="file" multiple className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
-        </label>
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-steel-300 bg-white px-3 py-2 text-sm font-medium text-steel-700 hover:bg-steel-50">
-          <Camera className="h-4 w-4" aria-hidden /> Tirar foto
-          <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
-        </label>
-      </div>
-      {arquivos.length > 0 && (
-        <ul className="mt-2 space-y-1">
-          {arquivos.map((f, i) => (
-            <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded bg-steel-50 px-2 py-1 text-sm">
-              <span className="min-w-0 flex-1 truncate">{f.name}</span>
-              <span className="text-xs text-steel-500">{tamanho(f.size)}</span>
-              <button type="button" aria-label={`Remover ${f.name}`} className="p-1 text-steel-500 hover:text-red-600" onClick={() => onChange(arquivos.filter((_, j) => j !== i))}>
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-1 text-xs text-steel-500">Fotos, PDF, planilhas, documentos etc. Até 25 MB por arquivo.</p>
-    </div>
-  );
-}
+import { SeletorAnexos, type NovoAnexo } from '@/components/ui/Anexos';
+import { enviarAnexos, somarPrazo, useDestinatarios } from './tarefas';
 
 type Unid = 'anos' | 'meses' | 'dias' | 'horas' | 'minutos';
 const UNIDADES: { id: Unid; label: string; max: number }[] = [
@@ -108,7 +69,7 @@ export function NovaTarefaModal({ para, onClose }: { para?: string; onClose: () 
   const [titulo, setTitulo] = useState('');
   const [descricao, setDescricao] = useState('');
   const [prazo, setPrazo] = useState<Date | null>(null);
-  const [arquivos, setArquivos] = useState<File[]>([]);
+  const [arquivos, setArquivos] = useState<NovoAnexo[]>([]);
   const escolhido = useMemo(() => pessoas.data?.find((p) => p.id === destino), [pessoas.data, destino]);
 
   const criar = useMutation({
@@ -157,8 +118,8 @@ export function NovaTarefaModal({ para, onClose }: { para?: string; onClose: () 
         <Field label="Prazo">
           <CampoPrazo value={prazo} onChange={setPrazo} />
         </Field>
-        <Field label="Anexos">
-          <SeletorArquivos arquivos={arquivos} onChange={setArquivos} />
+        <Field label="Anexos (arquivos, documentos, fotos e links)">
+          <SeletorAnexos value={arquivos} onChange={setArquivos} />
         </Field>
       </div>
     </Modal>

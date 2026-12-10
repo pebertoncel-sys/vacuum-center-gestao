@@ -17,3 +17,4 @@ em **Configurações › Atualizações › Verificar agora**.
 - **Chefe do setor** passa a valer: ganha ver a equipe, os relatórios e o histórico, e aparece como "Chefe do setor" no perfil e no menu. Em Regras de acesso, a opção **Só o chefe do setor** ajusta esses extras por setor.
 - **Funcionários**: a Equipe mostra quem é **chefe do setor**, e Setores e áreas lista a equipe de cada área com o chefe em destaque.
 - Nova guia **Tarefas**: o chefe do setor atribui tarefas com descrição, prazo (anos, meses, dias, horas e minutos) e anexos/fotos; o funcionário recebe aviso no aplicativo e marca **Feito**; quem enviou pode mudar o prazo, reabrir ou cancelar. Botão **Tarefa** também em Funcionários › Equipe.
+- Nova guia **Mensagens**: conversa direta com qualquer pessoa da empresa e canal **Geral** para todos, com aviso de mensagem nova. Dá para anexar fotos, arquivos, documentos e **links**. Tarefas e relatórios de trabalho também aceitam arquivos, fotos e links.

@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import {
   AlertTriangle, BadgeCheck, BarChart3, Bell, Boxes, Building2, Calculator, CalendarClock, ClipboardCheck, ClipboardList, Factory,
-  Gauge, LayoutDashboard, ListChecks, LogOut, Menu, Network, Package, Receipt, ScrollText, Settings, ShieldCheck, ShoppingCart,
+  Gauge, LayoutDashboard, ListChecks, LogOut, Menu, MessagesSquare, Network, Package, Receipt, ScrollText, Settings, ShieldCheck, ShoppingCart,
   Search, Star, Users, Wallet, Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
@@ -18,7 +18,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   wrench: Wrench, cart: ShoppingCart, users: Users, building: Building2, cog: Settings,
   calendar: CalendarClock, shield: ShieldCheck, scroll: ScrollText, package: Package,
   clipboard: ClipboardList, network: Network, badge: BadgeCheck, wallet: Wallet, receipt: Receipt,
-  calculator: Calculator, chart: BarChart3, tasks: ListChecks, approve: ClipboardCheck,
+  calculator: Calculator, chart: BarChart3, tasks: ListChecks, approve: ClipboardCheck, chat: MessagesSquare,
 };
 
 function NotificationBell({ dark, onNavigate }: { dark?: boolean; onNavigate?: () => void }) {
@@ -148,7 +148,7 @@ function UserBox({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 /** Barra inferior do celular/tablet: Início, os favoritos (ou as áreas mais usadas) e Menu. */
-const PREFERIDOS = ['/tarefas', '/pedidos', '/producao', '/estoque/materiais', '/estoque/requisicoes', '/manutencao/maquinas', '/funcionarios', '/portal', '/notificacoes'];
+const PREFERIDOS = ['/mensagens', '/tarefas', '/pedidos', '/producao', '/estoque/materiais', '/estoque/requisicoes', '/manutencao/maquinas', '/funcionarios', '/portal', '/notificacoes'];
 function BottomNav({ onMenu }: { onMenu: () => void }) {
   const { access } = useAuth();
   const itens = visibleNav(access?.permissions ?? []).flatMap((s) => s.items);

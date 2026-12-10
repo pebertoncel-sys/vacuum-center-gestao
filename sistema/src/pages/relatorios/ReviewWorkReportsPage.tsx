@@ -14,6 +14,7 @@ import { Alert, QueryState } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { targetLabel, useWorkReports } from './useWorkReports';
+import { ListaAnexos } from '@/components/ui/Anexos';
 
 type TabId = 'pending' | 'APROVADO' | 'DEVOLVIDO';
 type Action = 'APROVAR' | 'DEVOLVER';
@@ -57,7 +58,7 @@ export function ReviewWorkReportsPage() {
                 </td>
                 <td className="td whitespace-nowrap text-xs">{formatDateTime(r.submitted_at)}</td>
                 <td className="td"><StatusBadge map={WORK_REPORT_RESULT} value={r.result} /></td>
-                <td className="td"><p className="max-w-md whitespace-pre-line">{r.description}</p></td>
+                <td className="td"><p className="max-w-md whitespace-pre-line">{r.description}</p><ListaAnexos bucket="relatorios" itens={r.attachments ?? []} /></td>
                 <td className="td code text-xs">{targetLabel(r)}</td>
                 <td className="td">
                   {tab === 'pending' ? (
@@ -129,6 +130,7 @@ function ReviewModal({ report, action, onClose }: { report: WorkReportRow; actio
         <div className="rounded-md bg-steel-50 p-3 text-sm">
           <StatusBadge map={WORK_REPORT_RESULT} value={report.result} />
           <p className="mt-2 whitespace-pre-line">{report.description}</p>
+          <ListaAnexos bucket="relatorios" itens={report.attachments ?? []} />
           {linked && <p className="code mt-2 text-xs text-steel-500">{targetLabel(report)}</p>}
         </div>
         <Field label="Observação do chefe" required={action === 'DEVOLVER'} error={note && noteError ? noteError : undefined}>

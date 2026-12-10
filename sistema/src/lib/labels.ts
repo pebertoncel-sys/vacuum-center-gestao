@@ -174,4 +174,5 @@ export const NOTIFICATION_CATEGORY: LabelMap<NotificationCategory> = {
   PRODUCAO: { label: 'Produção', tone: 'accent' },
   FINANCEIRO: { label: 'Financeiro', tone: 'success' },
   ADMIN: { label: 'Administração', tone: 'danger' },
+  MENSAGEM: { label: 'Mensagem', tone: 'info' },
 };

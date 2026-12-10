@@ -16,7 +16,8 @@ import { Field, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
-import { targetLabel, useWorkReports } from './useWorkReports';
+import { enviarAnexosRelatorio, targetLabel, useWorkReports } from './useWorkReports';
+import { ListaAnexos, SeletorAnexos, type NovoAnexo } from '@/components/ui/Anexos';
 
 export function MyWorkReportsPage() {
   const { access } = useAuth();
@@ -42,6 +43,7 @@ export function MyWorkReportsPage() {
                 <td className="td">
                   <div className="max-w-md">
                     <p className="whitespace-pre-line">{r.description}</p>
+                    <ListaAnexos bucket="relatorios" itens={r.attachments ?? []} />
                     {r.review_note && (
                       <p className="mt-1 text-xs text-steel-500">
                         {r.status === 'DEVOLVIDO' ? 'Chefe' : 'Observação'}: “{r.review_note}”
@@ -87,6 +89,7 @@ function ReportModal({ report, onClose }: { report: WorkReportRow | null; onClos
       target_id: report?.production_stage_id ?? report?.maintenance_order_id ?? '',
     },
   });
+  const [anexos, setAnexos] = useState<NovoAnexo[]>([]);
   const link = watch('link');
   const kind = link === 'ETAPA' ? 'ETAPA' : 'MANUTENCAO';
   const options = (targets.data ?? []).filter((t) => t.kind === kind);
@@ -103,11 +106,14 @@ function ReportModal({ report, onClose }: { report: WorkReportRow | null; onClos
         p_stage_id: v.link === 'ETAPA' ? v.target_id : null,
         p_maintenance_id: v.link === 'MANUTENCAO' ? v.target_id : null,
       };
-      if (report) unwrap(await supabase.rpc('resubmit_work_report', { p_id: report.id, ...args }));
-      else unwrap(await supabase.rpc('submit_work_report', args));
+      const salvo = report
+        ? (unwrap(await supabase.rpc('resubmit_work_report', { p_id: report.id, ...args })) as unknown as { id: string })
+        : (unwrap(await supabase.rpc('submit_work_report', args)) as unknown as { id: string });
+      return anexos.length ? enviarAnexosRelatorio(salvo?.id ?? report!.id, anexos) : [];
     },
-    onSuccess: () => {
+    onSuccess: (falhas) => {
       toast.success(report ? 'Relatório corrigido e reenviado ao chefe.' : 'Relatório enviado ao chefe do setor.');
+      if (falhas.length) toast.error(`Não foi possível anexar: ${falhas.join(', ')}`);
       void qc.invalidateQueries({ queryKey: ['work-reports'] });
       onClose();
     },
@@ -144,6 +150,12 @@ function ReportModal({ report, onClose }: { report: WorkReportRow | null; onClos
             {(kinds.has('ETAPA') || link === 'ETAPA') && <option value="ETAPA">Etapa de OP</option>}
             {(kinds.has('MANUTENCAO') || link === 'MANUTENCAO') && <option value="MANUTENCAO">Manutenção</option>}
           </Select>
+        </Field>
+        <Field label="Anexos (fotos, arquivos, documentos e links)" hint="Opcional. Ajuda o chefe a conferir o que foi feito.">
+          <div>
+            {report?.attachments?.length ? <div className="mb-2"><p className="text-xs text-steel-500">Já anexados:</p><ListaAnexos bucket="relatorios" itens={report.attachments} /></div> : null}
+            <SeletorAnexos value={anexos} onChange={setAnexos} />
+          </div>
         </Field>
         {link !== 'NADA' && !targets.isLoading && (
           <Field label={link === 'ETAPA' ? 'Etapa' : 'Manutenção'} error={errors.target_id?.message} required>

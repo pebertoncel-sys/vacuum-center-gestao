@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Check, Clock, FileText, Paperclip, Plus, RotateCcw, Send, User, XCircle } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CalendarClock, Check, Clock, Paperclip, Plus, RotateCcw, Send, User, XCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/auth/AuthProvider';
 import { formatDateTime } from '@/lib/format';
@@ -12,8 +12,9 @@ import { Field, Textarea } from '@/components/ui/Form';
 import { QueryState } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
-import { CampoPrazo, NovaTarefaModal, SeletorArquivos } from './NovaTarefa';
-import { enviarAnexos, tamanho, tempoAte, useTarefas, type Pessoa, type Tarefa } from './tarefas';
+import { CampoPrazo, NovaTarefaModal } from './NovaTarefa';
+import { ListaAnexos, SeletorAnexos, type NovoAnexo } from '@/components/ui/Anexos';
+import { enviarAnexos, tempoAte, useTarefas, type Pessoa, type Tarefa } from './tarefas';
 
 type Aba = 'minhas' | 'enviadas' | 'equipe';
 type Filtro = 'pendentes' | 'feitas' | 'todas';
@@ -33,40 +34,7 @@ function QuemBloco({ rotulo, p }: { rotulo: string; p: Pessoa }) {
 }
 
 function Anexos({ tarefa }: { tarefa: Tarefa }) {
-  const paths = tarefa.attachments.map((a) => a.path);
-  const urls = useQuery({
-    queryKey: ['tarefa-anexos', tarefa.id, paths.join('|')],
-    enabled: paths.length > 0,
-    staleTime: 30 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await supabase.storage.from('tarefas').createSignedUrls(paths, 3600);
-      if (error) throw error;
-      return new Map((data ?? []).map((d) => [d.path ?? '', d.signedUrl]));
-    },
-  });
-  if (!tarefa.attachments.length) return null;
-  return (
-    <ul className="mt-3 flex flex-wrap gap-2">
-      {tarefa.attachments.map((a) => {
-        const url = urls.data?.get(a.path);
-        const imagem = a.mime?.startsWith('image/');
-        return (
-          <li key={a.id}>
-            <a href={url} target="_blank" rel="noopener noreferrer" title={`${a.name} · enviado por ${a.by}`}
-              className="flex items-center gap-2 rounded-lg border border-steel-200 bg-white p-1.5 pr-3 text-sm hover:bg-steel-50">
-              {imagem && url
-                ? <img src={url} alt={a.name} className="h-12 w-12 rounded object-cover" />
-                : <span className="flex h-12 w-12 items-center justify-center rounded bg-steel-100"><FileText className="h-5 w-5 text-steel-500" /></span>}
-              <span className="max-w-[10rem]">
-                <span className="block truncate font-medium">{a.name}</span>
-                <span className="block text-xs text-steel-500">{tamanho(a.size)} · {a.by}</span>
-              </span>
-            </a>
-          </li>
-        );
-      })}
-    </ul>
-  );
+  return <div className="mt-1"><ListaAnexos bucket="tarefas" itens={tarefa.attachments} /></div>;
 }
 
 const STATUS: Record<Tarefa['status'], { label: string; tone: 'warning' | 'success' | 'neutral' }> = {
@@ -156,7 +124,7 @@ function FeitoModal({ t, onClose }: { t: Tarefa; onClose: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [nota, setNota] = useState('');
-  const [arquivos, setArquivos] = useState<File[]>([]);
+  const [arquivos, setArquivos] = useState<NovoAnexo[]>([]);
   const m = useMutation({
     mutationFn: async () => {
       const falhas = arquivos.length ? await enviarAnexos(t.id, arquivos) : [];
@@ -179,8 +147,8 @@ function FeitoModal({ t, onClose }: { t: Tarefa; onClose: () => void }) {
         <Field label="Observação (opcional)">
           <Textarea rows={3} maxLength={2000} value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Ex.: Contei 120 bobinas, 3 com avaria." />
         </Field>
-        <Field label="Fotos ou arquivos do que foi feito (opcional)">
-          <SeletorArquivos arquivos={arquivos} onChange={setArquivos} />
+        <Field label="Fotos, arquivos ou links do que foi feito (opcional)">
+          <SeletorAnexos value={arquivos} onChange={setArquivos} />
         </Field>
       </div>
     </Modal>
@@ -212,7 +180,7 @@ function PrazoModal({ t, onClose }: { t: Tarefa; onClose: () => void }) {
 function AnexarModal({ t, onClose }: { t: Tarefa; onClose: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
-  const [arquivos, setArquivos] = useState<File[]>([]);
+  const [arquivos, setArquivos] = useState<NovoAnexo[]>([]);
   const m = useMutation({
     mutationFn: () => enviarAnexos(t.id, arquivos),
     onSuccess: (falhas) => {
@@ -226,7 +194,7 @@ function AnexarModal({ t, onClose }: { t: Tarefa; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title="Anexar à tarefa" description={t.title}
       footer={<><Button variant="ghost" onClick={onClose}>Voltar</Button><Button disabled={!arquivos.length} loading={m.isPending} onClick={() => m.mutate()}>Enviar anexos</Button></>}>
-      <SeletorArquivos arquivos={arquivos} onChange={setArquivos} />
+      <SeletorAnexos value={arquivos} onChange={setArquivos} />
     </Modal>
   );
 }
