@@ -115,6 +115,28 @@ function hotspotInfo() {
   const r = psFile(HOTSPOT_PS1, 'json');
   try { return { disponivel: true, ...JSON.parse(r.out.split(/\r?\n/).pop()) }; } catch { return { disponivel: true, estado: 'Desconhecido' }; }
 }
+// O Windows desliga o hotspot sozinho quando fica sem aparelhos (economia de energia).
+// Com --manter-hotspot, o servidor confere a cada minuto e religa; o botão "Desligar hotspot" da tela pausa isso.
+let manterHotspot = process.argv.includes('--manter-hotspot');
+let conferindo = false;
+function vigiarHotspot() {
+  if (!manterHotspot || conferindo || !existsSync(HOTSPOT_PS1)) return;
+  conferindo = true;
+  const p = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HOTSPOT_PS1, 'ligar'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  p.stdout.on('data', (c) => { out += c; });
+  p.on('close', () => {
+    conferindo = false;
+    if (out.includes('RELIGADO')) console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Hotspot tinha desligado sozinho: religado.`);
+  });
+}
+setInterval(vigiarHotspot, 60000).unref();
+
+/** Texto padrão de QR de Wi-Fi (Android e iPhone conectam ao ler com a câmera). */
+function wifiQrText(ssid, senha) {
+  const esc = (v) => String(v ?? '').replace(/([\\;,:"])/g, '\\$1');
+  return `WIFI:T:WPA;S:${esc(ssid)};P:${esc(senha)};;`;
+}
 function qrPng(url) {
   const r = spawnSync('python', ['-c', 'import qrcode,sys,io; b=io.BytesIO(); qrcode.make(sys.argv[1], border=2, box_size=10).save(b, format="PNG"); sys.stdout.buffer.write(b.getvalue())', url], { timeout: 20000, windowsHide: true });
   return r.status === 0 && r.stdout?.length ? r.stdout : null;
@@ -132,6 +154,13 @@ async function admin(req, res) {
   }
   if (!(await isAdmin(req))) return sendJson(res, 403, { error: 'Apenas administradores podem ver e alterar a rede.' });
 
+  // QR do Wi-Fi do hotspot: contém a senha, por isso só para administradores.
+  if (path === '/__vc/wifi-qr.png' && req.method === 'GET') {
+    const h = hotspotInfo();
+    if (!h.ssid) return sendJson(res, 404, { error: 'Hotspot não disponível neste computador.' });
+    const png = qrPng(wifiQrText(h.ssid, h.senha));
+    return png ? res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png) : sendJson(res, 500, { error: 'Não foi possível gerar o QR code (Python com qrcode).' });
+  }
   if (path === '/__vc/rede' && req.method === 'GET') {
     const lan = lanAddresses();
     const hotspot = lan.find((a) => a.address.startsWith('192.168.137.'));
@@ -148,6 +177,7 @@ async function admin(req, res) {
     const { acao } = await readBody(req);
     if (!['ligar', 'desligar'].includes(acao)) return sendJson(res, 400, { error: 'Ação inválida.' });
     if (!existsSync(HOTSPOT_PS1)) return sendJson(res, 404, { error: 'Controle do hotspot não instalado neste computador.' });
+    manterHotspot = acao === 'ligar';
     const r = psFile(HOTSPOT_PS1, acao);
     return sendJson(res, r.ok ? 200 : 500, r.ok ? { message: acao === 'ligar' ? 'Hotspot ligado.' : 'Hotspot desligado.', hotspot: hotspotInfo() } : { error: 'O Windows não conseguiu alterar o hotspot.' });
   }

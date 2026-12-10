@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Eye, EyeOff, Power, RefreshCw, Smartphone, Wifi } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -34,6 +34,31 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   try { json = await res.json(); } catch { throw new Error('O servidor deste computador não respondeu.'); }
   if (!res.ok) throw new Error(json.error ?? 'Não foi possível concluir a operação.');
   return json;
+}
+
+/** QR do Wi-Fi do hotspot (carregado com a sessão do admin, pois contém a senha). */
+function WifiQr({ chave }: { chave: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [erro, setErro] = useState(false);
+  useEffect(() => {
+    let url: string | null = null;
+    let vivo = true;
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const r = await fetch('/__vc/wifi-qr.png', {
+          headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, authorization: `Bearer ${data.session?.access_token ?? ''}` },
+        });
+        if (!r.ok) throw new Error();
+        url = URL.createObjectURL(await r.blob());
+        if (vivo) { setSrc(url); setErro(false); }
+      } catch { if (vivo) setErro(true); }
+    })();
+    return () => { vivo = false; if (url) URL.revokeObjectURL(url); };
+  }, [chave]);
+  if (erro) return <p className="text-sm text-slate-500">Não foi possível gerar o QR code do Wi-Fi.</p>;
+  if (!src) return <div className="mx-auto h-48 w-48 animate-pulse rounded bg-slate-100" />;
+  return <img src={src} alt="QR code para conectar no Wi-Fi do hotspot" className="mx-auto h-48 w-48" />;
 }
 
 export function NetworkPanel() {
@@ -109,6 +134,13 @@ export function NetworkPanel() {
                     </dd>
                     <dt className="text-slate-500">Aparelhos</dt><dd>{d.hotspot.aparelhos ?? 0} de {d.hotspot.maximo ?? 8}</dd>
                   </dl>
+                  {ligado && (
+                    <div className="mt-4 rounded-lg border border-slate-200 p-3 text-center">
+                      <p className="text-sm font-medium">Passo 1: conectar no Wi-Fi</p>
+                      <WifiQr chave={`${d.hotspot.ssid}|${d.hotspot.senha}`} />
+                      <p className="text-xs text-slate-500">Aponte a câmera do celular (iPhone ou Android) e toque em “Conectar”. Depois leia o QR do endereço.</p>
+                    </div>
+                  )}
                   <div className="mt-4 flex flex-wrap gap-2">
                     {ligado ? (
                       <Button variant="danger" icon={<Power className="h-4 w-4" />} loading={hotspot.isPending}
