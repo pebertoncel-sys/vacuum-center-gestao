@@ -176,7 +176,9 @@ Passo 5 'Banco de dados'
 Info 'Na primeira vez baixa cerca de 2 GB e pode levar de 10 a 20 minutos.'
 $envFile = Join-Path $proj 'supabase\.env'
 if (-not (Test-Path $envFile)) {
-    [IO.File]::WriteAllText($envFile, "# Senha de app do Gmail. Preencha com sistema\windows\configurar-email.ps1`r`nSMTP_PASSWORD=nao-configurada`r`n")
+    [IO.File]::WriteAllText($envFile, "# E-mail e senha de app do Gmail. Preencha com sistema\windows\configurar-email.ps1`r`nSMTP_USER=nao-configurado@exemplo.com`r`nSMTP_PASSWORD=nao-configurada`r`n")
+} elseif (-not (Select-String -Path $envFile -Pattern '^SMTP_USER=' -Quiet)) {
+    Add-Content -Path $envFile -Value "`r`nSMTP_USER=nao-configurado@exemplo.com"
 }
 # cmd junta as mensagens de aviso (stderr) como texto comum, para nao aparecerem em vermelho como se fossem erro
 cmd.exe /c "`"$cli`" start -x imgproxy,logflare,vector,supavisor 2>&1" | Where-Object { "$_" -notmatch '^\s*\{' -and "$_" -notmatch 'KEY|SECRET|recommend|getting-started|WARN|deprecated' }

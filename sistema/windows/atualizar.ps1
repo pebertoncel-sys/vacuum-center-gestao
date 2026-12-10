@@ -79,6 +79,15 @@ if ($LASTEXITCODE -ge 8) { Estado 'Guardando a versao atual' 'erro' 'Nao foi pos
 # Ajustes locais do config.toml (nome do projeto e portas) sao mantidos na versao nova.
 $cfgVelho = Get-Content -Encoding UTF8 (Join-Path $Destino 'supabase\config.toml')
 $textoCfgVelho = ($cfgVelho -join "`n").Trim()
+# Versoes novas leem o e-mail do Gmail do supabase\.env (SMTP_USER). Se ainda nao estiver la,
+# usa o que estava escrito no config.toml antigo (ou um valor provisorio).
+$envFile = Join-Path $Destino 'supabase\.env'
+if (-not (Test-Path $envFile) -or -not (Select-String -Path $envFile -Pattern '^SMTP_USER=' -Quiet)) {
+    $emailVelho = ($cfgVelho | Where-Object { $_ -match '^\s*user\s*=\s*"([^"]+@[^"]+)"' } | Select-Object -First 1) -replace '^\s*user\s*=\s*"([^"]+)".*$', '$1'
+    if (-not $emailVelho) { $emailVelho = 'nao-configurado@exemplo.com' }
+    Add-Content -Path $envFile -Value "`r`nSMTP_USER=$emailVelho"
+    Log 'E-mail do Gmail levado para supabase\.env (SMTP_USER).'
+}
 $hashLockVelho = Hash (Join-Path $Destino 'package-lock.json')
 
 # 3) Para o servidor

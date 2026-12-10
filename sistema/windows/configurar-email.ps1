@@ -8,8 +8,14 @@ $envFile = Join-Path $proj 'supabase\.env'
 $cli = Join-Path $proj 'node_modules\@supabase\cli-windows-x64\bin\supabase.exe'
 
 Write-Host ''
-Write-Host '=== Vacuum Center - senha do e-mail (Gmail) ===' -ForegroundColor Cyan
-Write-Host 'Cole a SENHA DE APP do Google (16 letras). Ela nao aparece enquanto voce cola.'
+Write-Host '=== Vacuum Center - e-mail que envia os convites (Gmail) ===' -ForegroundColor Cyan
+while ($true) {
+    $gmail = (Read-Host 'Endereco do Gmail que vai enviar os e-mails').Trim().ToLower()
+    if ($gmail -match '^[^@\s]+@[^@\s]+\.[^@\s]+$') { break }
+    Write-Host 'Digite um e-mail valido.' -ForegroundColor Yellow
+}
+Write-Host ''
+Write-Host 'Agora cole a SENHA DE APP do Google (16 letras). Ela nao aparece enquanto voce cola.'
 Write-Host 'Gere em: https://myaccount.google.com/apppasswords'
 Write-Host ''
 
@@ -22,10 +28,10 @@ while ($true) {
     Write-Host "Formato invalido: a senha de app tem 16 letras (voce colou $($plain.Length) caracteres). Tente de novo." -ForegroundColor Yellow
 }
 
-$content = "# Senha de app do Google para o envio de e-mails (nao versionado).`r`nSMTP_PASSWORD=$plain`r`n"
+$content = "# E-mail e senha de app do Google para o envio de e-mails (nao versionado).`r`nSMTP_USER=$gmail`r`nSMTP_PASSWORD=$plain`r`n"
 [IO.File]::WriteAllText($envFile, $content, (New-Object Text.UTF8Encoding($false)))
 $plain = $null
-Write-Host 'Senha salva.' -ForegroundColor Green
+Write-Host 'E-mail e senha salvos.' -ForegroundColor Green
 
 Write-Host 'Reiniciando os servicos (os dados sao mantidos)...'
 Push-Location $proj

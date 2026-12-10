@@ -66,7 +66,8 @@ subject = "Redefinição de senha — Vacuum Center"
 content_path = "./supabase/templates/recovery.html"
 
 # SMTP do Auth (recuperação de senha): mesmo servidor dos convites (Gmail, porta 465).
-# A senha de app do Google fica em supabase/.env (SMTP_PASSWORD), fora do Git.
+# O e-mail (SMTP_USER) e a senha de app do Google (SMTP_PASSWORD) ficam em supabase/.env, fora do Git.
+# Para preencher: sistema\windows\configurar-email.ps1
 [auth.email.smtp]
 enabled = true
 host = "smtp.gmail.com"
