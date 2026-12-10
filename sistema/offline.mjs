@@ -502,11 +502,15 @@ async function aplicarAtualizacao() {
     const script = novo && join(novo, 'windows', 'atualizar.ps1');
     if (!script || !existsSync(script) || !existsSync(join(novo, 'offline.mjs'))) throw new Error('A versão baixada não tem o atualizador.');
     await writeFile(join(VC_DIR, 'atualizacao-estado.json'), JSON.stringify({ etapa: 'Iniciando a atualização', situacao: 'andamento', versao: u.sha, em: new Date().toISOString() }));
-    const filho = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script,
-      '-Novo', novo, '-Destino', resolve('.'), '-Versao', u.sha, '-Data', u.data ?? '',
-      '-ServidorPid', String(process.pid), '-NodeExe', process.execPath, '-NodeArgs', process.argv.slice(1).map((a) => a.replace(/^.*[\\/]offline\.mjs$/, 'offline.mjs')).join(' '),
-      '-Porta', String(PORT)], { detached: true, stdio: 'ignore', windowsHide: true });
-    filho.unref();
+    // Roda o atualizador da versão NOVA fora deste processo (ele para este servidor e o religa depois).
+    // "cmd start" sobrevive ao fim do servidor; os argumentos vão codificados (caminhos com espaço/acentos).
+    const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
+    const nodeArgs = process.argv.slice(1).map((a) => a.replace(/^.*[\\/]offline\.mjs$/, 'offline.mjs')).join(' ');
+    const comando = `& ${q(script)} -Novo ${q(novo)} -Destino ${q(resolve('.'))} -Versao ${q(u.sha)} -Data ${q(u.data ?? '')}`
+      + ` -ServidorPid ${process.pid} -NodeExe ${q(process.execPath)} -NodeArgs ${q(nodeArgs)} -Porta ${PORT}`;
+    const codificado = Buffer.from(comando, 'utf16le').toString('base64');
+    spawn('cmd.exe', ['/c', 'start', '""', '/b', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', codificado],
+      { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Atualizando para ${u.sha.slice(0, 7)}: o servidor vai reiniciar.`);
   } catch (e) { upd.aplicando = false; throw e; }
 }
