@@ -1,0 +1,1 @@
+import{a as r,h as a,s}from"./index-BBP3mh0n.js";function n(){return r({queryKey:["work-reports"],queryFn:async()=>a(await s.rpc("list_work_reports"))})}function u(e){return e.stage_label??e.maintenance_label??"—"}export{u as t,n as u};

@@ -88,3 +88,20 @@ As 12 últimas permissões vêm da migration `20261104000011_people_finance_requ
 | `reports.read` | ✔ | | | | | ✔ |
 
 O TI (`admin`) ganhou apenas `records.manage`; os setores antigos (Produção, Estoque, Comercial, Manutenção, Cliente) não mudaram.
+
+## Etapa 2 — Relatórios de trabalho (migration `20261210000024`, era 0021 na outra máquina)
+
+| Permissão | TI | Administração | Produção | Manutenção | Eletricista geral | Ferramentaria | Assistência técnica | Demais |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `work_reports.create` — enviar e corrigir os próprios relatórios | | | ✔ | ✔ | ✔ | ✔ | ✔ | |
+| `work_reports.review` — aprovar/devolver os do próprio setor | | | ✔ ¹ | ✔ ¹ | ✔ ¹ | ✔ ¹ | ✔ ¹ | |
+| `work_reports.review_all` — aprovar/devolver de todos os setores | ✔ | ✔ | | | | | | |
+
+¹ Só vale para quem está marcado como **chefe do setor**. A função `get_my_access` tira `work_reports.review` de quem não é chefe (o menu "Aprovar relatórios" some) e a dá para quem tem `review_all`.
+
+- Financeiro, Almoxarifado, Estoque e Comercial ficam de fora (outra rotina, decidido com o dono).
+- Ninguém aprova o próprio relatório, nem o TI.
+- A tabela `work_reports` não tem acesso direto: tudo passa pelas RPCs `submit_work_report`, `resubmit_work_report`, `review_work_report`, `list_work_reports` e `work_report_targets`. Cada uma confere as regras acima.
+- Ao aprovar com "Concluir…": etapa de OP usa `advance_stage` (exige as etapas anteriores concluídas); manutenção exige `maintenance.write` e grava o texto do relatório + a observação do chefe no laudo.
+- Avisos: chefe(s) do setor recebem notificação de relatório novo (sem chefe → TI/Administração); o funcionário recebe quando aprovam ou devolvem.
+- Coluna `attachments` reservada para fotos no futuro (ainda sem tela).

@@ -224,3 +224,24 @@ export function mergeRequestItems(items: { material_id: string; quantity: number
   for (const i of items) map.set(i.material_id, (map.get(i.material_id) ?? 0) + i.quantity);
   return [...map.entries()].map(([material_id, quantity]) => ({ material_id, quantity }));
 }
+
+// Relatórios de trabalho (Etapa 2)
+export const workReportSchema = z
+  .object({
+    result: z.enum(['DEU_CERTO', 'PROBLEMA'], { errorMap: () => ({ message: 'Escolha o resultado.' }) }),
+    description: z.string().trim().min(5, 'Descreva o que foi feito (mínimo 5 caracteres).').max(4000, 'Texto muito longo.'),
+    link: z.enum(['NADA', 'ETAPA', 'MANUTENCAO']),
+    target_id: z.string().optional(),
+  })
+  .refine((v) => v.link === 'NADA' || !!v.target_id, { path: ['target_id'], message: 'Escolha a etapa ou a manutenção.' });
+
+export const reviewSchema = z
+  .object({
+    action: z.enum(['APROVAR', 'DEVOLVER']),
+    note: z.string().trim().max(1000, 'Texto muito longo.').optional(),
+    apply: z.boolean().optional(),
+  })
+  .refine((v) => v.action === 'APROVAR' || (v.note ?? '').length >= 5, {
+    path: ['note'],
+    message: 'Escreva a observação para o funcionário (mínimo 5 caracteres).',
+  });

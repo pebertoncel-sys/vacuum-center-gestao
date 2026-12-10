@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import {
-  AlertTriangle, BadgeCheck, BarChart3, Bell, Boxes, Building2, Calculator, CalendarClock, ClipboardList, Factory,
+  AlertTriangle, BadgeCheck, BarChart3, Bell, Boxes, Building2, Calculator, CalendarClock, ClipboardCheck, ClipboardList, Factory,
   Gauge, LayoutDashboard, ListChecks, LogOut, Menu, Network, Package, Receipt, ScrollText, Settings, ShieldCheck, ShoppingCart,
   Search, Star, Users, Wallet, Wrench, X, type LucideIcon,
 } from 'lucide-react';
@@ -18,7 +18,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   wrench: Wrench, cart: ShoppingCart, users: Users, building: Building2, cog: Settings,
   calendar: CalendarClock, shield: ShieldCheck, scroll: ScrollText, package: Package,
   clipboard: ClipboardList, network: Network, badge: BadgeCheck, wallet: Wallet, receipt: Receipt,
-  calculator: Calculator, chart: BarChart3, tasks: ListChecks,
+  calculator: Calculator, chart: BarChart3, tasks: ListChecks, approve: ClipboardCheck,
 };
 
 function NotificationBell({ dark, onNavigate }: { dark?: boolean; onNavigate?: () => void }) {
