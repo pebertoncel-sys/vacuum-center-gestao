@@ -74,7 +74,7 @@ export function UpdatesPanel() {
               <div>
                 <dt className="text-slate-500">Mais nova no GitHub ({d.repositorio ?? '—'})</dt>
                 <dd className="font-medium">
-                  {d.ultima?.sha ? <>{curto(d.ultima.sha)} — {quando(d.ultima.data)} {d.ultima.nova ? <Badge tone="warning">nova</Badge> : <Badge tone="success">em dia</Badge>}</> : '—'}
+                  {d.ultima?.sha ? <>{curto(d.ultima.sha)} — {quando(d.ultima.data)} {d.ultima.nova ? <Badge tone="warning">nova</Badge> : <Badge tone="success">em dia</Badge>}</> : d.desenvolvimento ? '—' : 'Ainda não verificado — clique em "Verificar agora"'}
                 </dd>
                 {d.ultima?.mensagem && <dd className="text-slate-500">{d.ultima.mensagem}</dd>}
               </div>

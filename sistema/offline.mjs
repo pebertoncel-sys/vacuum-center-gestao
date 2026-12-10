@@ -517,8 +517,9 @@ async function aplicarAtualizacao() {
 async function cicloAtualizacao() {
   try {
     const cfg = await updConfig();
-    if (DEV || !cfg.automatico) return;
-    const u = await verificarAtualizacao();
+    if (DEV || (!cfg.automatico && !cfg.token)) return;
+    const u = await verificarAtualizacao();   // mesmo sem o automático, mantém a tela informada
+    if (!cfg.automatico) return;
     const hora = new Date().getHours();
     // Não repete sozinho uma versão que já falhou (o administrador pode tentar de novo pela tela).
     const est = await lerJson(join(VC_DIR, 'atualizacao-estado.json'), null);
@@ -527,6 +528,7 @@ async function cicloAtualizacao() {
   } catch (e) { console.error('Atualização automática:', e.message); }
 }
 setTimeout(cicloAtualizacao, 2 * 60_000);
+if (!DEV) setTimeout(() => updConfig().then((c) => c.token && verificarAtualizacao()), 15_000);
 setInterval(cicloAtualizacao, 60 * 60_000);
 
 async function atualizacaoAdmin(req, res, path) {
