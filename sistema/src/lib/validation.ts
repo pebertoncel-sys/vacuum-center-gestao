@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { ALL_ROLES } from './labels';
+import type { AppRole } from '@/types/domain';
 
 const required = (label: string) => `${label} é obrigatório.`;
 
@@ -48,10 +50,11 @@ export const inviteSchema = z
   .object({
     full_name: z.string().trim().min(2, 'Informe o nome completo.').max(120),
     email: emailSchema,
-    role: z.enum(['admin', 'producao', 'estoque', 'vendas', 'manutencao', 'cliente'], {
+    role: z.enum(ALL_ROLES as [AppRole, ...AppRole[]], {
       errorMap: () => ({ message: 'Selecione o setor.' }),
     }),
     customer_id: z.string().optional(),
+    is_sector_lead: z.boolean().optional(),
   })
   .refine((v) => v.role !== 'cliente' || !!v.customer_id, {
     path: ['customer_id'],

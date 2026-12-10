@@ -6,10 +6,8 @@ import { descartarFalha, enviarFila, filaFalhas, filaPendente } from '@/lib/offl
 import { useUnreadCount } from '@/lib/notifications';
 import { useToast } from '@/components/ui/Toast';
 
-interface BeforeInstallPromptEvent extends Event { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+import { appInstalado as instalado, ehIOS, useInstalarApp } from '@/lib/instalarApp';
 
-const instalado = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
-const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const lembrar = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
 const guardar = (k: string) => { try { localStorage.setItem(k, '1'); } catch { /* ok */ } };
 
@@ -20,7 +18,7 @@ export function ConnectionBar() {
   const [online, setOnline] = useState(navigator.onLine);
   const [doCache, setDoCache] = useState(false);
   const [, setVersao] = useState(0);
-  const [instalar, setInstalar] = useState<BeforeInstallPromptEvent | null>(null);
+  const app = useInstalarApp();
   const [dicaIOS, setDicaIOS] = useState(() => ehIOS() && !instalado() && !lembrar('vc-dica-ios'));
   const [podeAvisar, setPodeAvisar] = useState(() => 'Notification' in window && Notification.permission === 'default' && instalado() && !lembrar('vc-dica-avisos'));
 
@@ -39,16 +37,14 @@ export function ConnectionBar() {
     const off = () => setOnline(false);
     const cache = () => setDoCache(true);
     const fila = () => setVersao((n) => n + 1);
-    const pedir = (e: Event) => { e.preventDefault(); setInstalar(e as BeforeInstallPromptEvent); };
     window.addEventListener('online', on); window.addEventListener('offline', off);
     window.addEventListener('vc-sem-conexao', cache); window.addEventListener('vc-fila', fila);
-    window.addEventListener('beforeinstallprompt', pedir);
     const t = window.setInterval(() => { if (navigator.onLine && filaPendente().length) void enviar(); }, 20_000);
     if (navigator.onLine) void enviar();
     return () => {
       window.removeEventListener('online', on); window.removeEventListener('offline', off);
       window.removeEventListener('vc-sem-conexao', cache); window.removeEventListener('vc-fila', fila);
-      window.removeEventListener('beforeinstallprompt', pedir); window.clearInterval(t);
+      window.clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -92,14 +88,14 @@ export function ConnectionBar() {
       <button type="button" aria-label="Dispensar aviso" className="p-1" onClick={() => descartarFalha(f.id)}><X className="h-4 w-4" /></button>
     </div>,
   ));
-  if (instalar && !instalado()) {
+  if (app.disponivel) {
     faixas.push(
       <div key="inst" className="flex items-center gap-2 bg-steel-900 px-4 py-2.5 text-sm text-white">
         <Download className="h-4 w-4 shrink-0" aria-hidden />
         <span className="flex-1">Instale o Vacuum Center neste aparelho: abre em tela cheia, com ícone próprio.</span>
         <button type="button" className="rounded-lg bg-white px-3 py-1.5 font-semibold text-steel-900"
-          onClick={async () => { await instalar.prompt(); await instalar.userChoice; setInstalar(null); }}>Instalar</button>
-        <button type="button" aria-label="Agora não" className="p-1" onClick={() => setInstalar(null)}><X className="h-4 w-4" /></button>
+          onClick={() => { void app.instalar(); }}>Instalar</button>
+        <button type="button" aria-label="Agora não" className="p-1" onClick={() => app.dispensar()}><X className="h-4 w-4" /></button>
       </div>,
     );
   }

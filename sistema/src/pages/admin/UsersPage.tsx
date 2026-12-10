@@ -6,7 +6,7 @@ import type { z } from 'zod';
 import { Archive, Ban, CheckCircle2, MailPlus, RotateCcw, RefreshCw, Search, ShieldCheck, Undo2, XCircle } from 'lucide-react';
 import { callFunction, supabase, unwrap } from '@/lib/supabase';
 import { inviteSchema } from '@/lib/validation';
-import { INVITE_STATUS, ROLE_LABELS, USER_STATUS } from '@/lib/labels';
+import { ALL_ROLES, INVITE_STATUS, ROLE_LABELS, USER_STATUS } from '@/lib/labels';
 import { formatDateTime, relativeFromNow } from '@/lib/format';
 import { useAuth } from '@/auth/AuthProvider';
 import { Can } from '@/auth/guards';
@@ -70,7 +70,7 @@ export function UsersPage() {
       unwrap(
         await supabase
           .from('profiles')
-          .select('id, email, full_name, role, status, job_title, phone, customer_id, approved_at, archived_at, status_reason, status_changed_at, created_at')
+          .select('id, email, full_name, role, status, job_title, phone, customer_id, approved_at, archived_at, status_reason, status_changed_at, created_at, is_sector_lead')
           .order('full_name'),
       ) as Profile[],
   });
@@ -172,7 +172,7 @@ export function UsersPage() {
                     <p className="font-medium">{u.full_name}</p>
                     <p className="text-xs text-steel-500">{u.email}</p>
                   </td>
-                  <td className="td">{ROLE_LABELS[u.role]}</td>
+                  <td className="td">{ROLE_LABELS[u.role]}{u.is_sector_lead && ' (chefe)'}</td>
                   <td className="td">
                     <StatusBadge map={USER_STATUS} value={u.status} />
                     {u.status_reason && u.status !== 'ACTIVE' && <p className="mt-1 max-w-56 truncate text-xs text-steel-500" title={u.status_reason}>{u.status_reason}</p>}
@@ -322,7 +322,7 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         </Field>
         <Field label="Setor (papel de acesso)" error={errors.role?.message} required>
           <Select {...register('role')}>
-            {(Object.keys(ROLE_LABELS) as AppRole[]).map((r) => (
+            {ALL_ROLES.map((r) => (
               <option key={r} value={r}>
                 {ROLE_LABELS[r]}
               </option>
@@ -341,8 +341,20 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
             </Select>
           </Field>
         )}
+        {role !== 'cliente' && (
+          <label className="flex items-start gap-3">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-steel-300 text-steel-800" {...register('is_sector_lead')} />
+            <span className="text-sm">
+              <span className="font-medium text-steel-800">Chefe do setor</span>
+              <span className="block text-xs text-steel-500">Marca este usuário como chefe do setor dele.</span>
+            </span>
+          </label>
+        )}
         {role === 'admin' && (
-          <Alert tone="warning">O papel Administração concede acesso total, inclusive a usuários, auditoria e configurações.</Alert>
+          <Alert tone="warning">O papel TI concede acesso total, inclusive à parte técnica (regras de acesso, rede, atualizações).</Alert>
+        )}
+        {role === 'administracao' && (
+          <Alert tone="warning">O papel Administração vê toda a empresa, menos a parte técnica.</Alert>
         )}
       </form>
     </Modal>
@@ -355,6 +367,7 @@ function UserActionModal({ user, action, onClose }: { user: Profile; action: Use
   const copy = ACTION_COPY[action];
   const [reason, setReason] = useState('');
   const [role, setRole] = useState<AppRole>(user.role);
+  const [lead, setLead] = useState<boolean>(user.is_sector_lead);
   const [error, setError] = useState<string | null>(null);
 
   const mutation = useMutation({
@@ -364,6 +377,7 @@ function UserActionModal({ user, action, onClose }: { user: Profile; action: Use
         user_id: user.id,
         reason: reason || null,
         role: action === 'change_role' ? role : null,
+        ...(action === 'change_role' ? { is_sector_lead: role !== 'cliente' && lead } : {}),
       }),
     onSuccess: (res) => {
       toast.success(res.message);
@@ -390,7 +404,7 @@ function UserActionModal({ user, action, onClose }: { user: Profile; action: Use
           <Button
             variant={copy.danger ? 'danger' : 'primary'}
             loading={mutation.isPending}
-            disabled={reasonInvalid || (action === 'change_role' && role === user.role)}
+            disabled={reasonInvalid || (action === 'change_role' && role === user.role && lead === user.is_sector_lead)}
             onClick={() => mutation.mutate()}
           >
             {copy.confirm}
@@ -407,7 +421,7 @@ function UserActionModal({ user, action, onClose }: { user: Profile; action: Use
         {action === 'change_role' && (
           <Field label="Novo setor" hint="Usuários do portal (cliente) precisam ser convidados já vinculados a um cliente.">
             <Select value={role} onChange={(e) => setRole(e.target.value as AppRole)}>
-              {(Object.keys(ROLE_LABELS) as AppRole[])
+              {ALL_ROLES
                 .filter((r) => r !== 'cliente' || user.customer_id)
                 .map((r) => (
                   <option key={r} value={r}>
@@ -416,6 +430,15 @@ function UserActionModal({ user, action, onClose }: { user: Profile; action: Use
                 ))}
             </Select>
           </Field>
+        )}
+        {action === 'change_role' && role !== 'cliente' && (
+          <label className="flex items-start gap-3">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-steel-300 text-steel-800" checked={lead} onChange={(e) => setLead(e.target.checked)} />
+            <span className="text-sm">
+              <span className="font-medium text-steel-800">Chefe do setor</span>
+              <span className="block text-xs text-steel-500">Marca este usuário como chefe do setor dele.</span>
+            </span>
+          </label>
         )}
         {(copy.needsReason || action !== 'change_role') && (
           <Field label={copy.needsReason ? 'Motivo' : 'Observação (opcional)'} error={reason && reasonInvalid ? 'Mínimo de 5 caracteres.' : undefined} required={copy.needsReason}>

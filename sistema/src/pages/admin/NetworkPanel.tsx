@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Eye, EyeOff, Globe, Lock, LogIn, Power, RefreshCw, Smartphone, Wifi } from 'lucide-react';
+import { CheckCircle2, Copy, Download, Eye, EyeOff, Globe, Laptop, Lock, LogIn, Monitor, Power, RefreshCw, Smartphone, Tablet, Wifi } from 'lucide-react';
+import { aparelhoAtual, useInstalarApp } from '@/lib/instalarApp';
 import { supabase } from '@/lib/supabase';
 import { Badge, Card, Table } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
@@ -70,6 +71,62 @@ function Passo({ n, children }: { n: number; children: React.ReactNode }) {
       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-heat-500 text-xs font-bold text-white">{n}</span>
       <span className="pt-0.5">{children}</span>
     </li>
+  );
+}
+
+const PLATAFORMAS = [
+  { id: 'android', nome: 'Android', icone: Smartphone, passos: <>Abra o link no <b>Chrome</b> e toque em <b>Instalar</b> (na faixa do topo ou no menu <b>⋮</b> › <b>Instalar app</b>).</> },
+  { id: 'iphone', nome: 'iPhone e iPad', icone: Tablet, passos: <>Abra o link no <b>Safari</b>, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</> },
+  { id: 'windows', nome: 'Windows', icone: Monitor, passos: <>Abra no <b>Edge</b> ou <b>Chrome</b> e clique no ícone <b>Instalar</b> na barra de endereço (ou menu › <b>Aplicativos</b> › <b>Instalar</b>).</> },
+  { id: 'linux', nome: 'Linux', icone: Laptop, passos: <>Abra no <b>Chrome</b>, <b>Chromium</b> ou <b>Edge</b> e clique no ícone <b>Instalar</b> na barra de endereço.</> },
+] as const;
+
+/** Baixar o app: instala neste aparelho e mostra como instalar nos outros. */
+function BaixarApp({ publico, copiar }: { publico: string | null; copiar: (t: string) => void }) {
+  const app = useInstalarApp();
+  const toast = useToast();
+  const atual = aparelhoAtual();
+  return (
+    <Card bodyClassName="p-4 sm:p-5" className="lg:col-span-2" title={<span className="inline-flex items-center gap-2"><Download className="h-4 w-4" /> Baixar o aplicativo</span>}>
+      <div className="mb-5 flex flex-col gap-3 rounded-xl bg-steel-50 p-4 sm:flex-row sm:items-center">
+        <p className="flex-1 text-sm text-steel-700">
+          O app vem direto do sistema, sem loja: fica com ícone na tela inicial, abre em tela cheia, funciona sem internet e se atualiza sozinho.
+        </p>
+        {app.instalado ? (
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Já instalado neste aparelho</span>
+        ) : app.disponivel ? (
+          <Button icon={<Download className="h-4 w-4" />} onClick={async () => { if (await app.instalar()) toast.success('App instalado neste aparelho.'); }}>Baixar neste aparelho</Button>
+        ) : null}
+      </div>
+      <div className="grid items-start gap-6 md:grid-cols-[auto,1fr]">
+        <div className="text-center">
+          {publico ? (
+            <>
+              <img src={qr(publico)} alt="QR code para baixar o app" className="mx-auto h-48 w-48 rounded-xl border border-steel-200 bg-white p-2" />
+              <p className="mt-2 text-sm font-medium">Leia com a câmera para baixar no celular</p>
+              <div className="mt-2 flex justify-center gap-2">
+                <Button size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(publico)}>Copiar link</Button>
+                <a href={publico} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm font-medium text-heat-600 hover:bg-heat-50">Abrir</a>
+              </div>
+            </>
+          ) : (
+            <p className="max-w-[14rem] text-sm text-slate-500">Para baixar no celular, ative o <b>link público</b> no quadro “Acesso de qualquer lugar”.</p>
+          )}
+        </div>
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {PLATAFORMAS.map((p) => (
+            <li key={p.id} className={`rounded-xl border p-3 text-sm ${atual === p.id ? 'border-heat-400 bg-heat-50/60' : 'border-steel-200'}`}>
+              <p className="mb-1 flex items-center gap-2 font-semibold text-steel-900">
+                <p.icone className="h-4 w-4" /> {p.nome}
+                {atual === p.id && <Badge tone="info">Este aparelho</Badge>}
+              </p>
+              <p className="text-slate-600">{p.passos}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="mt-4 text-xs text-slate-500">A instalação exige endereço seguro (https): use o link da internet nos celulares. Neste computador também dá para instalar pelo endereço local.</p>
+    </Card>
   );
 }
 
@@ -190,6 +247,8 @@ export function NetworkPanel() {
                 );
               })()}
             </Card>
+
+            <BaixarApp publico={d.internet.publico ?? null} copiar={copiar} />
 
             <Card bodyClassName="p-4 sm:p-5"
               title={<span className="inline-flex items-center gap-2"><Wifi className="h-4 w-4" /> Hotspot deste computador</span>}

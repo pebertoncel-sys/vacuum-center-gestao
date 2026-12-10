@@ -478,7 +478,7 @@ function HistoryModal({ material, onClose }: { material: Material; onClose: () =
                           <Button size="sm" variant="ghost" icon={<Undo2 className="h-3.5 w-3.5" aria-hidden />} onClick={() => open({ type: 'reverse', mv })} aria-label={`Estornar lançamento ${mv.id}`} />
                         )}
                       </Can>
-                      <Can permission="settings.manage">
+                      <Can permission="records.manage">
                         <Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => open({ type: 'edit', mv })} aria-label={`Editar lançamento ${mv.id}`} />
                         <Button size="sm" variant="ghost" icon={<Trash2 className="h-3.5 w-3.5 text-red-600" aria-hidden />} onClick={() => open({ type: 'delete', mv })} aria-label={`Excluir lançamento ${mv.id}`} />
                       </Can>

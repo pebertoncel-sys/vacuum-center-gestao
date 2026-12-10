@@ -16,7 +16,7 @@ type Row = { id: string | number };
 /** Seleção de linhas. Só administradores veem as caixas de seleção. */
 export function useSelection<T extends { id: string | number }>(rows: T[] | undefined, deletable = true) {
   const { can } = useAuth();
-  const enabled = deletable && can('settings.manage');
+  const enabled = deletable && can('records.manage');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const list = rows ?? [];
   const ids = useMemo(() => new Set(list.map((r) => String(r.id))), [list]);

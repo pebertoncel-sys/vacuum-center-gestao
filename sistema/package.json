@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:reset": "supabase db reset",
-    "db:test": "psql \"$SUPABASE_DB_URL\" -v ON_ERROR_STOP=1 -f supabase/tests/rls_smoke.sql -f supabase/tests/modules_smoke.sql",
+    "db:test": "psql \"$SUPABASE_DB_URL\" -v ON_ERROR_STOP=1 -f supabase/tests/rls_smoke.sql -f supabase/tests/modules_smoke.sql -f supabase/tests/setores_smoke.sql",
     "db:types": "supabase gen types typescript --local > src/types/database.generated.ts",
     "functions:serve": "supabase functions serve --env-file supabase/functions/.env"
   },

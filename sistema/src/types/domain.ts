@@ -1,7 +1,19 @@
 // Tipos de domínio espelhando o schema do banco.
 // Para tipagem gerada automaticamente: `npm run db:types`.
 
-export type AppRole = 'admin' | 'producao' | 'estoque' | 'vendas' | 'manutencao' | 'cliente';
+export type AppRole =
+  | 'admin'
+  | 'administracao'
+  | 'producao'
+  | 'estoque'
+  | 'almoxarifado'
+  | 'ferramentaria'
+  | 'manutencao'
+  | 'eletricista'
+  | 'assistencia'
+  | 'vendas'
+  | 'financeiro'
+  | 'cliente';
 export type UserStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED';
 export type InviteStatus = 'PENDING' | 'SENT' | 'FAILED' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
 
@@ -37,7 +49,8 @@ export type Permission =
   | 'reports.read'
   | 'requests.read'
   | 'requests.create'
-  | 'requests.process';
+  | 'requests.process'
+  | 'records.manage';
 
 export interface MyAccess {
   profile: {
@@ -67,6 +80,7 @@ export interface Profile {
   status_reason: string | null;
   status_changed_at: string;
   created_at: string;
+  is_sector_lead: boolean;
 }
 
 export interface Invitation {

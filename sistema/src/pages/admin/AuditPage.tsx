@@ -49,7 +49,7 @@ export function AuditPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [confirm, setConfirm] = useState<'selected' | 'filter' | null>(null);
   const [exporting, setExporting] = useState(false);
-  const isAdmin = useAuth().can('settings.manage');
+  const isAdmin = useAuth().can('records.manage');
   const toast = useToast();
   const qc = useQueryClient();
 
@@ -175,7 +175,7 @@ export function AuditPage() {
           <Button size="sm" variant="secondary" icon={<Download className="h-4 w-4" aria-hidden />} loading={exporting} disabled={!total} onClick={() => void exportCsv()}>
             Exportar planilha ({total})
           </Button>
-          <Can permission="settings.manage">
+          <Can permission="records.manage">
             <Button size="sm" variant="danger" icon={<Trash2 className="h-4 w-4" aria-hidden />} disabled={!selected.size} onClick={() => { purge.reset(); setConfirm('selected'); }}>
               Excluir selecionados ({selected.size})
             </Button>

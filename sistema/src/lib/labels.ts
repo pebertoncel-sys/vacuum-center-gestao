@@ -23,13 +23,25 @@ export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'acce
 type LabelMap<K extends string> = Record<K, { label: string; tone: Tone }>;
 
 export const ROLE_LABELS: Record<AppRole, string> = {
-  admin: 'Administração',
+  admin: 'TI',
+  administracao: 'Administração',
   producao: 'Produção',
   estoque: 'Estoque e Ferramental',
-  vendas: 'Pedidos e Vendas',
+  almoxarifado: 'Almoxarifado',
+  ferramentaria: 'Ferramentaria',
   manutencao: 'Manutenção e Suporte',
+  eletricista: 'Eletricista geral',
+  assistencia: 'Assistência técnica',
+  vendas: 'Comercial',
+  financeiro: 'Financeiro',
   cliente: 'Cliente (Portal)',
 };
+
+/** Todos os papéis (setores), na ordem em que aparecem nas listas. */
+export const ALL_ROLES: AppRole[] = [
+  'admin', 'administracao', 'producao', 'estoque', 'almoxarifado', 'ferramentaria',
+  'manutencao', 'eletricista', 'assistencia', 'vendas', 'financeiro', 'cliente',
+];
 
 export const USER_STATUS: LabelMap<UserStatus> = {
   PENDING: { label: 'Aguardando aprovação', tone: 'warning' },

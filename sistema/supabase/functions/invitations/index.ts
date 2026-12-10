@@ -1,6 +1,6 @@
 // POST /functions/v1/invitations
 // Ações administrativas sobre convites (exige users.manage):
-//   { action: "create", email, full_name, role, customer_id? }
+//   { action: "create", email, full_name, role, customer_id?, is_sector_lead? }
 //   { action: "resend", invitation_id }
 //   { action: "revoke", invitation_id }
 
@@ -8,8 +8,8 @@ import { EMAIL_RE, HttpError, UUID_RE, fromDbError, handler, json, requireString
 import { admin, audit, getSetting, requirePermission } from '../_shared/supabase.ts';
 import { generateToken, sha256Hex } from '../_shared/tokens.ts';
 import { inviteEmail, sendMail } from '../_shared/mail.ts';
+import { ROLES } from '../_shared/roles.ts';
 
-const ROLES = ['admin', 'producao', 'estoque', 'vendas', 'manutencao', 'cliente'];
 
 async function deliver(inv: { id: string; email: string; full_name: string; role: string; expires_at: string }, token: string) {
   const baseUrl = await getSetting<string>('app.public_url', Deno.env.get('APP_PUBLIC_URL') ?? 'http://localhost:5173');
@@ -52,6 +52,12 @@ Deno.serve(
         p_token_hash: await sha256Hex(token),
       });
       if (error) throw fromDbError(error);
+
+      // Chefe do setor: o perfil criado no aceite do convite já nasce chefe
+      if (body.is_sector_lead === true && role !== 'cliente') {
+        const { error: leadError } = await admin.from('invitations').update({ is_sector_lead: true }).eq('id', inv.id);
+        if (leadError) throw fromDbError(leadError);
+      }
 
       const sent = await deliver(inv, token);
       await audit(actor, 'invite.create', 'invitations', inv.id, { email, role, delivered: sent.ok });

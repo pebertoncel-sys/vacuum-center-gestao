@@ -1,6 +1,6 @@
 // POST /functions/v1/admin-users  (exige users.manage)
 //   { action: "approve" | "suspend" | "reactivate" | "archive" | "restore", user_id, reason? }
-//   { action: "change_role", user_id, role, customer_id? }
+//   { action: "change_role", user_id, role, customer_id?, is_sector_lead? }
 //
 // Além de mudar o status no banco, bloqueia/desbloqueia o login no Supabase
 // Auth (ban), impedindo novos logins e a renovação de tokens.
@@ -10,10 +10,10 @@
 
 import { HttpError, UUID_RE, fromDbError, handler, json, requireString } from '../_shared/http.ts';
 import { admin, requirePermission } from '../_shared/supabase.ts';
+import { ROLES } from '../_shared/roles.ts';
 
 const BLOCKING = new Set(['suspend', 'archive']);
 const UNBLOCKING = new Set(['approve', 'reactivate', 'restore']);
-const ROLES = ['admin', 'producao', 'estoque', 'vendas', 'manutencao', 'cliente'];
 const BAN_FOREVER = '876000h'; // ~100 anos
 
 const MESSAGES: Record<string, string> = {
@@ -69,6 +69,17 @@ Deno.serve(
     }
 
     if (UNBLOCKING.has(action)) await setBan(userId, false);
+
+    // Chefe do setor: gravado depois da troca de setor (usuário do portal nunca é chefe)
+    if (action === 'change_role' && typeof body.is_sector_lead === 'boolean') {
+      const { data: led, error: leadError } = await admin.rpc('set_sector_lead', {
+        p_actor: access.profile.id,
+        p_user: userId,
+        p_lead: role === 'cliente' ? false : body.is_sector_lead,
+      });
+      if (leadError) throw fromDbError(leadError);
+      return json(req, 200, { profile: led, message: MESSAGES[action] });
+    }
 
     return json(req, 200, { profile, message: MESSAGES[action] });
   }),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, Mail, Save, Send } from 'lucide-react';
 import { callFunction, supabase, unwrap } from '@/lib/supabase';
-import { ROLE_LABELS } from '@/lib/labels';
+import { ALL_ROLES, ROLE_LABELS } from '@/lib/labels';
 import type { AppRole, SystemSetting } from '@/types/domain';
 import { Card, PageHeader, Tabs } from '@/components/ui/Data';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
@@ -193,7 +193,7 @@ function SettingsForm({ group }: { group: 'security' | 'smtp' | 'general' }) {
   );
 }
 
-const ROLES: AppRole[] = ['admin', 'producao', 'estoque', 'vendas', 'manutencao', 'cliente'];
+const ROLES: AppRole[] = ALL_ROLES;
 const LOCKED = new Set(['admin:users.manage', 'admin:users.read', 'admin:settings.manage']);
 
 function AccessMatrix() {

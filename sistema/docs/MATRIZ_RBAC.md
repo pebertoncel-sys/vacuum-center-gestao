@@ -50,3 +50,41 @@ As 12 últimas permissões vêm da migration `20261104000011_people_finance_requ
 - **Movimentações, histórico de etapas e auditoria** são somente-inserção.
 - **Colunas sensíveis** (`invitations.token_hash`, `equipment_devices.key_hash`) não têm privilégio de leitura para usuários autenticados.
 - **RPCs administrativas** (`admin_apply_user_change`, `create_invitation`, `claim_invitation`…) só podem ser executadas pelo `service_role`, ou seja, pelas Edge Functions, que antes conferem `users.manage` do chamador.
+
+## Etapa 1 dos setores (migrations `20261210000019` e `20261210000020`)
+
+- O papel `admin` continua existindo e aparece na tela como **TI**: vê e faz tudo, inclusive a parte técnica.
+- O papel novo `administracao` (**Administração**, o dono da empresa) tem todas as permissões, **menos** `settings.manage` (parte técnica: Configurações) e `portal.read`.
+- `vendas` passa a aparecer como **Comercial** (mesmas permissões).
+- Permissão nova `records.manage` — excluir registros, corrigir histórico de estoque e limpar auditoria. Fica com TI e Administração. As funções do banco aceitam `records.manage` **ou** `settings.manage`.
+- `settings.manage` passa a significar só a parte técnica e fica só com o TI.
+- Chefe do setor: coluna `profiles.is_sector_lead` (e `invitations.is_sector_lead`), marcada no convite ou em "Alterar setor/papel". Só a Edge Function `admin-users` grava, pela RPC `set_sector_lead` (exige `users.manage`, auditada como `user.set_lead`). Na Etapa 1 ainda não muda permissões.
+
+| Permissão | Administração | Almoxarifado | Ferramentaria | Eletricista geral | Assistência técnica | Financeiro |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| `dashboard.read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `users.read` / `users.manage` / `audit.read` | ✔ | | | | | |
+| `settings.manage` (parte técnica) | | | | | | |
+| `records.manage` | ✔ | | | | | |
+| `production.read` / `production.write` | ✔ | | | | | |
+| `equipment.read` | ✔ | | ✔ | ✔ | | |
+| `equipment.write` | ✔ | | | | | |
+| `inventory.read` | ✔ | ✔ | | | | |
+| `inventory.write` | ✔ | | | | | |
+| `molds.read` / `molds.write` | ✔ | | ✔ | | | |
+| `orders.read` | ✔ | | | | ✔ | |
+| `orders.write` | ✔ | | | | | |
+| `machines.read` | ✔ | | ✔ | ✔ | ✔ | |
+| `machines.write` | ✔ | | | | ✔ | |
+| `maintenance.read` | ✔ | | | ✔ | ✔ | |
+| `maintenance.write` | ✔ | | | ✔ | | |
+| `requests.read` / `requests.process` | ✔ | ✔ | | | | |
+| `requests.create` | ✔ | ✔ | ✔ | ✔ | ✔ | |
+| `employees.read` | ✔ | | | | | ✔ |
+| `employees.manage` | ✔ | | | | | |
+| `payroll.read` / `payroll.manage` | ✔ | | | | | ✔ |
+| `expenses.read` / `expenses.write` | ✔ | | | | | ✔ |
+| `costs.read` / `costs.write` | ✔ | | | | | ✔ |
+| `reports.read` | ✔ | | | | | ✔ |
+
+O TI (`admin`) ganhou apenas `records.manage`; os setores antigos (Produção, Estoque, Comercial, Manutenção, Cliente) não mudaram.
