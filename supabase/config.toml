@@ -39,6 +39,8 @@ additional_redirect_urls = [
   "http://192.168.**:5173/redefinir-senha",
   "http://10.**:5173/redefinir-senha",
   "http://172.**:5173/redefinir-senha",
+  "http://100.**:5173/redefinir-senha",
+  "https://**.ts.net/redefinir-senha",
 ]
 jwt_expiry = 900                # access token de 15 min (suspensão tem efeito rápido)
 enable_refresh_token_rotation = true

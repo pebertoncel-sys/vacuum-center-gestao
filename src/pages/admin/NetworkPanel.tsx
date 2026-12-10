@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Eye, EyeOff, Power, RefreshCw, Smartphone, Wifi } from 'lucide-react';
+import { Copy, Eye, EyeOff, Globe, Lock, LogIn, Power, RefreshCw, Smartphone, Wifi } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Badge, Card, Table } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +13,7 @@ interface Rede {
   recomendado: string | null;
   hotspot: { disponivel: boolean; estado?: string; ssid?: string; senha?: string; aparelhos?: number; maximo?: number };
   autostart: { disponivel: boolean; ativo: boolean };
+  internet: { instalado: boolean; estado?: string; loginUrl?: string | null; conta?: string | null; privado?: string | null; publico?: string | null; dns?: string | null };
   acessos: { ip: string; aparelho: string; em: string }[];
 }
 
@@ -70,6 +71,15 @@ export function NetworkPanel() {
   const hotspot = useMutation({
     mutationFn: (acao: 'ligar' | 'desligar') => api<{ message: string }>('hotspot', { acao }),
     onSuccess: (r) => { toast.success(r.message); qc.invalidateQueries({ queryKey: ['rede-local'] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const internet = useMutation({
+    mutationFn: (acao: 'entrar' | 'ligar' | 'desligar') => api<{ message?: string; link?: string }>('internet', { acao }),
+    onSuccess: (r) => {
+      if (r.link) window.open(r.link, '_blank', 'noopener');
+      if (r.message) toast.success(r.message);
+      qc.invalidateQueries({ queryKey: ['rede-local'] });
+    },
     onError: (e: Error) => toast.error(e.message),
   });
   const autostart = useMutation({
@@ -153,6 +163,57 @@ export function NetworkPanel() {
                   </div>
                   <p className="mt-3 text-sm text-slate-500">Para trocar o nome, a senha ou a banda (use 2,4 GHz), vá em Configurações do Windows → Rede e Internet → Hotspot móvel.</p>
                 </>
+              )}
+            </Card>
+
+            <Card className="lg:col-span-2" title={<span className="inline-flex items-center gap-2"><Globe className="h-4 w-4" /> Acesso de qualquer lugar (internet)</span>}
+              actions={d.internet.instalado ? <Badge tone={d.internet.estado === 'Running' ? 'success' : 'warning'}>{d.internet.estado === 'Running' ? 'Tailscale conectado' : 'Tailscale desconectado'}</Badge> : <Badge tone="neutral">Não instalado</Badge>}>
+              {!d.internet.instalado ? (
+                <Alert tone="info" title="Instale o Tailscale neste computador">
+                  Com o Tailscale (gratuito, tailscale.com), este computador vira a “nuvem” da empresa: celulares, tablets e outros computadores
+                  acessam o sistema de qualquer internet. Depois de instalar, volte aqui.
+                </Alert>
+              ) : d.internet.estado !== 'Running' ? (
+                <div className="space-y-3">
+                  <p className="text-sm text-slate-600">O Tailscale está instalado, mas este computador ainda não entrou na sua conta.</p>
+                  <Button icon={<LogIn className="h-4 w-4" />} loading={internet.isPending} onClick={() => internet.mutate('entrar')}>Entrar na conta Tailscale</Button>
+                </div>
+              ) : (
+                <div className="grid gap-6 md:grid-cols-2">
+                  <div>
+                    <p className="mb-1 flex items-center gap-2 font-medium"><Globe className="h-4 w-4" /> Link público (qualquer aparelho, sem instalar nada)</p>
+                    {d.internet.publico ? (
+                      <div className="text-center">
+                        <img src={`/__vc/qr.png?url=${encodeURIComponent(d.internet.publico)}`} alt="QR code do link público" className="mx-auto h-48 w-48" />
+                        <p className="break-all text-lg font-semibold text-steel-700">{d.internet.publico}</p>
+                        <div className="mt-2 flex justify-center gap-2">
+                          <Button size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.internet.publico!)}>Copiar link</Button>
+                          <Button size="sm" variant="danger" loading={internet.isPending}
+                            onClick={() => { if (window.confirm('Desativar o link público? Quem estiver fora da rede perde o acesso (a rede privada continua).')) internet.mutate('desligar'); }}>
+                            Desativar
+                          </Button>
+                        </div>
+                        <p className="mt-2 text-xs text-slate-500">Qualquer pessoa com o link vê a tela de login; os dados continuam protegidos por usuário e senha.</p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-sm text-slate-600">Gera um endereço https fixo que abre em qualquer celular, tablet ou computador, em qualquer internet.</p>
+                        <Button className="mt-3" icon={<Globe className="h-4 w-4" />} loading={internet.isPending} onClick={() => internet.mutate('ligar')}>Ativar link público</Button>
+                      </>
+                    )}
+                  </div>
+                  <div>
+                    <p className="mb-1 flex items-center gap-2 font-medium"><Lock className="h-4 w-4" /> Rede privada (só aparelhos autorizados)</p>
+                    <p className="text-sm text-slate-600">Instale o app <b>Tailscale</b> no aparelho e entre na mesma conta{d.internet.conta ? <> (<b>{d.internet.conta}</b>)</> : null}. Depois abra:</p>
+                    {d.internet.privado && (
+                      <div className="mt-2 text-center">
+                        <img src={`/__vc/qr.png?url=${encodeURIComponent(d.internet.privado)}`} alt="QR code da rede privada" className="mx-auto h-40 w-40" />
+                        <p className="font-mono text-steel-700">{d.internet.privado}</p>
+                        <Button size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.internet.privado!)}>Copiar</Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
             </Card>
 

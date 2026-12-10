@@ -41,10 +41,41 @@ function lanAddresses() {
   return out.sort((x, y) => Number(/wi-?fi|ethernet/i.test(y.name)) - Number(/wi-?fi|ethernet/i.test(x.name)));
 }
 /** Aceita só localhost e IPs de rede privada (protege contra DNS rebinding). */
+const isTailscaleIp = (ip) => /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip);
 function allowedHost(host = '') {
+  // Link https do Tailscale Funnel / MagicDNS (ex.: meu-pc.tail1234.ts.net), com ou sem porta.
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:\d+)?$/i.test(host)) return true;
   const m = host.match(/^(.+):(\d+)$/);
   if (!m || Number(m[2]) !== PORT) return false;
-  return ['localhost', '127.0.0.1'].includes(m[1]) || isPrivate(m[1]);
+  return ['localhost', '127.0.0.1'].includes(m[1]) || isPrivate(m[1]) || isTailscaleIp(m[1]);
+}
+
+// ---------- Tailscale: rede privada (app no aparelho) e link https público (Funnel) ----------
+const TS_EXE = [process.env.ProgramFiles && join(process.env.ProgramFiles, 'Tailscale', 'tailscale.exe'), 'tailscale']
+  .filter(Boolean).find((c) => c === 'tailscale' || existsSync(c));
+function ts(args, timeout = 15000) {
+  const r = spawnSync(TS_EXE, args, { encoding: 'utf8', timeout, windowsHide: true });
+  return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim(), error: r.error };
+}
+function tailscaleInfo() {
+  const st = ts(['status', '--json']);
+  if (st.error) return { instalado: false };
+  let j = {};
+  try { j = JSON.parse(st.out.slice(st.out.indexOf('{'))); } catch { return { instalado: true, estado: 'Desconhecido' }; }
+  const dns = (j.Self?.DNSName ?? '').replace(/\.$/, '');
+  const ip = (j.Self?.TailscaleIPs ?? []).find((a) => a.includes('.')) ?? null;
+  let funnel = false;
+  if (j.BackendState === 'Running') {
+    const f = ts(['funnel', 'status', '--json']);
+    try { const fj = JSON.parse(f.out.slice(f.out.indexOf('{'))); funnel = Object.values(fj.AllowFunnel ?? {}).some(Boolean); } catch { /* sem funnel */ }
+  }
+  return {
+    instalado: true, estado: j.BackendState ?? 'Desconhecido', loginUrl: j.AuthURL || null,
+    conta: j.CurrentTailnet?.Name ?? null,
+    privado: ip ? `http://${ip}:${PORT}` : null,
+    publico: funnel && dns ? `https://${dns}` : null,
+    dns: dns || null,
+  };
 }
 
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', mp3: 'audio/mpeg', json: 'application/json' };
@@ -150,7 +181,9 @@ async function admin(req, res) {
   if (path === '/__vc/qr.png') {
     const url = new URL(req.url, 'http://x').searchParams.get('url') ?? '';
     const m = url.match(/^http:\/\/([\d.]+):(\d+)$/);
-    if (!m || !isPrivate(m[1]) || Number(m[2]) !== PORT) return res.writeHead(400).end();
+    const okLocal = m && (isPrivate(m[1]) || isTailscaleIp(m[1])) && Number(m[2]) === PORT;
+    const okPublico = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/i.test(url);
+    if (!okLocal && !okPublico) return res.writeHead(400).end();
     const png = qrPng(url);
     return png ? res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png) : res.writeHead(404).end();
   }
@@ -171,6 +204,7 @@ async function admin(req, res) {
       enderecos: lan.map((a) => ({ url: `http://${a.address}:${PORT}`, rede: a.name, hotspot: a === hotspot })),
       recomendado: (hotspot ?? lan[0]) ? `http://${(hotspot ?? lan[0]).address}:${PORT}` : null,
       hotspot: hotspotInfo(),
+      internet: tailscaleInfo(),
       autostart: { disponivel: existsSync(LAUNCHER_VBS), ativo: existsSync(startupLink()) },
       acessos,
     });
@@ -182,6 +216,33 @@ async function admin(req, res) {
     manterHotspot = acao === 'ligar';
     const r = psFile(HOTSPOT_PS1, acao);
     return sendJson(res, r.ok ? 200 : 500, r.ok ? { message: acao === 'ligar' ? 'Hotspot ligado.' : 'Hotspot desligado.', hotspot: hotspotInfo() } : { error: 'O Windows não conseguiu alterar o hotspot.' });
+  }
+  if (path === '/__vc/internet' && req.method === 'POST') {
+    const { acao } = await readBody(req);
+    const info = tailscaleInfo();
+    if (!info.instalado) return sendJson(res, 404, { error: 'Instale o Tailscale neste computador primeiro.' });
+    if (acao === 'entrar') {
+      const r = ts(['login', '--timeout=8s'], 15000);
+      const link = (r.out.match(/https:\/\/login\.tailscale\.com\/\S+/) ?? [])[0] ?? tailscaleInfo().loginUrl;
+      return sendJson(res, 200, link ? { link, message: 'Abra o link para entrar na sua conta Tailscale.' } : { message: 'Conectado.' });
+    }
+    if (acao === 'ligar') {
+      if (info.estado !== 'Running') return sendJson(res, 400, { error: 'Entre na conta do Tailscale primeiro.' });
+      const r = ts(['funnel', '--bg', String(PORT)], 20000);
+      const link = (r.out.match(/https:\/\/login\.tailscale\.com\/\S+/) ?? [])[0];
+      if (link) return sendJson(res, 200, { link, message: 'Autorize o link público na sua conta Tailscale (abra o link) e clique de novo em Ativar.' });
+      const novo = tailscaleInfo();
+      if (novo.publico) {
+        spawnSync('docker', ['exec', `supabase_db_${PROJECT}`, 'psql', '-U', 'postgres', '-q', '-c',
+          `update public.system_settings set value = to_jsonb('${novo.publico}'::text) where key = 'app.public_url'`], { stdio: 'ignore' });
+      }
+      return sendJson(res, novo.publico ? 200 : 500, novo.publico ? { message: 'Link público ativado.', publico: novo.publico } : { error: r.out.slice(0, 300) || 'Não foi possível ativar o link público.' });
+    }
+    if (acao === 'desligar') {
+      const r = ts(['funnel', 'reset'], 20000);
+      return sendJson(res, r.ok ? 200 : 500, r.ok ? { message: 'Link público desativado. A rede privada continua funcionando.' } : { error: r.out.slice(0, 300) });
+    }
+    return sendJson(res, 400, { error: 'Ação inválida.' });
   }
   if (path === '/__vc/autostart' && req.method === 'POST') {
     const { ativo } = await readBody(req);
@@ -399,10 +460,14 @@ server.listen(PORT, '0.0.0.0', () => {
     const tag = a === hotspot ? 'HOTSPOT deste PC (recomendado)' : `rede ${a.name}`;
     console.log(`Pela rede:         http://${a.address}:${PORT}   (${tag})`);
   }
+  const internet = tailscaleInfo();
+  if (internet.publico) console.log(`Pela internet:     ${internet.publico}   (link público)`);
+  if (internet.privado) console.log(`Rede privada:      ${internet.privado}   (aparelhos com Tailscale)`);
   if (url) {
-    // Links dos convites por e-mail passam a apontar para o endereço da rede.
+    // Links dos convites por e-mail: o link público (abre em qualquer lugar) ou o endereço da rede.
+    const linkEmail = internet.publico ?? url;
     spawnSync('docker', ['exec', `supabase_db_${PROJECT}`, 'psql', '-U', 'postgres', '-q', '-c',
-      `update public.system_settings set value = to_jsonb('${url}'::text) where key = 'app.public_url'`], { stdio: 'ignore' });
+      `update public.system_settings set value = to_jsonb('${linkEmail}'::text) where key = 'app.public_url'`], { stdio: 'ignore' });
     console.log(`QR code de ${url}${hotspot ? '  (conecte antes no Wi-Fi do hotspot deste PC)' : ''}:`);
     // QR code para abrir no celular (se o Python com qrcode estiver instalado).
     spawnSync('python', ['-c', 'import qrcode,sys; q=qrcode.QRCode(border=1); q.add_data(sys.argv[1]); q.print_ascii(invert=True)', url], { stdio: 'inherit' });
