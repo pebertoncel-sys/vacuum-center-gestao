@@ -165,6 +165,48 @@ function vigiarHotspot() {
 }
 setInterval(vigiarHotspot, 60000).unref();
 
+
+// ---------- Link público (Tailscale Funnel) sempre ligado ----------
+// O Tailscale às vezes desliga o Funnel sozinho. Se o administrador ativou o link público,
+// o servidor confere a cada 3 minutos e religa sem ninguém precisar fazer nada.
+const LINK_FILE = join(resolve('.vc'), 'internet.json');
+async function lembrarLinkPublico(manter) {
+  await mkdir(resolve('.vc'), { recursive: true });
+  await writeFile(LINK_FILE, JSON.stringify({ manter_link_publico: manter, em: new Date().toISOString() }));
+}
+async function querLinkPublico() {
+  try { return JSON.parse(await readFile(LINK_FILE, 'utf8')).manter_link_publico === true; } catch { return null; }
+}
+let religandoLink = false;
+let avisouSemConta = false;
+async function vigiarLinkPublico() {
+  if (religandoLink || !TS_EXE) return;
+  const info = tailscaleInfo();
+  if (!info.instalado) return;
+  let quer = await querLinkPublico();
+  if (quer === null) {
+    // Primeira vez com esta versão: adota o estado atual (se já estava ligado, passa a manter).
+    if (info.publico) await lembrarLinkPublico(true);
+    return;
+  }
+  if (!quer || info.publico) { avisouSemConta = false; return; }
+  if (info.estado !== 'Running') {
+    if (!avisouSemConta) console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Link público fora do ar: o Tailscale está "${info.estado}" (entre na conta em Configurações › Rede e celulares).`);
+    avisouSemConta = true;
+    return;
+  }
+  religandoLink = true;
+  const p = spawn(TS_EXE, ['funnel', '--bg', String(PORT)], { windowsHide: true, stdio: 'ignore' });
+  const fim = setTimeout(() => p.kill(), 30000);
+  p.on('close', () => {
+    clearTimeout(fim); religandoLink = false;
+    const ok = !!tailscaleInfo().publico;
+    console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Link público tinha caído: ${ok ? 'religado.' : 'não consegui religar (tento de novo em 3 minutos).'}`);
+  });
+}
+setTimeout(vigiarLinkPublico, 20_000).unref();
+setInterval(vigiarLinkPublico, 3 * 60_000).unref();
+
 /** Texto padrão de QR de Wi-Fi (Android e iPhone conectam ao ler com a câmera). */
 function wifiQrText(ssid, senha) {
   const esc = (v) => String(v ?? '').replace(/([\\;,:"])/g, '\\$1');
@@ -233,6 +275,7 @@ async function admin(req, res) {
       if (link) return sendJson(res, 200, { link, message: 'Autorize o link público na sua conta Tailscale (abra o link) e clique de novo em Ativar.' });
       const novo = tailscaleInfo();
       if (novo.publico) {
+        await lembrarLinkPublico(true);
         spawnSync('docker', ['exec', `supabase_db_${PROJECT}`, 'psql', '-U', 'postgres', '-q', '-c',
           `update public.system_settings set value = to_jsonb('${novo.publico}'::text) where key = 'app.public_url'`], { stdio: 'ignore' });
       }
@@ -240,6 +283,7 @@ async function admin(req, res) {
     }
     if (acao === 'desligar') {
       const r = ts(['funnel', 'reset'], 20000);
+      if (r.ok) await lembrarLinkPublico(false);
       return sendJson(res, r.ok ? 200 : 500, r.ok ? { message: 'Link público desativado. A rede privada continua funcionando.' } : { error: r.out.slice(0, 300) });
     }
     return sendJson(res, 400, { error: 'Ação inválida.' });
