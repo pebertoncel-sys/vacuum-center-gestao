@@ -9,6 +9,6 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: { port: 5173 },
-  build: { sourcemap: false, target: 'es2022' },
+  build: { sourcemap: false, target: ['es2020', 'safari14', 'chrome87', 'firefox78', 'edge88'] },
   test: { environment: 'node', include: ['src/**/*.test.ts'] },
 });

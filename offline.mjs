@@ -56,7 +56,23 @@ function proxy(req, res) {
   req.pipe(up);
 }
 
+const seen = new Set();
+function device(ua = '') {
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad|Macintosh.*Mobile/.test(ua)) return 'iPad';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android (celular)' : 'Android (tablet)';
+  if (/Windows/.test(ua)) return 'Windows';
+  if (/Mac OS X/.test(ua)) return 'Mac';
+  if (/Linux/.test(ua)) return 'Linux';
+  return 'outro aparelho';
+}
+
 const server = createServer(async (req, res) => {
+  const ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+  if (!seen.has(ip)) {
+    seen.add(ip);
+    console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Novo acesso: ${ip} — ${device(req.headers['user-agent'])}`);
+  }
   if (!allowedHost(req.headers.host)) return res.writeHead(403).end();
   if (API_PREFIX.test(req.url ?? '')) return proxy(req, res);
   const path = (req.url ?? '/').split('?')[0];
