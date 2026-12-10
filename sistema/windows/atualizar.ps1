@@ -55,7 +55,7 @@ function Supabase([string]$argumentos) {
 Start-Sleep -Seconds 3   # deixa o servidor responder para a tela antes de ser parado
 Log "=== Atualizacao para a versao $Versao ($Data) ==="
 if (-not (Test-Path (Join-Path $Novo 'offline.mjs')) -or -not (Test-Path (Join-Path $Destino 'offline.mjs'))) { Estado 'Pastas invalidas' 'erro' 'Pacote da atualizacao incompleto.'; exit 1 }
-$projeto = ([regex]::Match((Get-Content (Join-Path $Destino 'supabase\config.toml') -Raw), 'project_id\s*=\s*"([^"]+)"')).Groups[1].Value
+$projeto = ([regex]::Match((Get-Content -Encoding UTF8 (Join-Path $Destino 'supabase\config.toml') -Raw), 'project_id\s*=\s*"([^"]+)"')).Groups[1].Value
 $db = "supabase_db_$projeto"
 
 # 1) Copia de seguranca do banco (se falhar, nao atualiza)
@@ -77,7 +77,7 @@ robocopy $Destino $anterior /MIR /XD node_modules node logs .vc .git backups .te
 if ($LASTEXITCODE -ge 8) { Estado 'Guardando a versao atual' 'erro' 'Nao foi possivel guardar a versao atual. Nada foi alterado.'; exit 1 }
 
 # Ajustes locais do config.toml (nome do projeto e portas) sao mantidos na versao nova.
-$cfgVelho = Get-Content (Join-Path $Destino 'supabase\config.toml')
+$cfgVelho = Get-Content -Encoding UTF8 (Join-Path $Destino 'supabase\config.toml')
 $textoCfgVelho = ($cfgVelho -join "`n").Trim()
 $hashLockVelho = Hash (Join-Path $Destino 'package-lock.json')
 
@@ -106,13 +106,13 @@ if (Test-Path (Join-Path $raiz 'INSTALAR.cmd')) {
 }
 Get-ChildItem (Join-Path $Destino 'windows') -File | Unblock-File -ErrorAction SilentlyContinue
 $cfgPath = Join-Path $Destino 'supabase\config.toml'
-$cfgNovo = Get-Content $cfgPath
+$cfgNovo = Get-Content -Encoding UTF8 $cfgPath
 $pv = @($cfgVelho | Select-String '^\s*(port|shadow_port)\s*=' ); $pn = @($cfgNovo | Select-String '^\s*(port|shadow_port)\s*=')
 for ($i = 0; $i -lt $cfgNovo.Count; $i++) {
     if ($cfgNovo[$i] -match '^project_id\s*=') { $cfgNovo[$i] = ($cfgVelho | Where-Object { $_ -match '^project_id\s*=' } | Select-Object -First 1) }
 }
 if ($pv.Count -eq $pn.Count) { for ($k = 0; $k -lt $pn.Count; $k++) { $cfgNovo[$pn[$k].LineNumber - 1] = $pv[$k].Line } }
-[IO.File]::WriteAllLines($cfgPath, [string[]]$cfgNovo)
+[IO.File]::WriteAllLines($cfgPath, [string[]]$cfgNovo, (New-Object Text.UTF8Encoding($false)))
 
 # 5) Componentes (so se mudaram)
 if ((Hash (Join-Path $Destino 'package-lock.json')) -ne $hashLockVelho -or -not (Test-Path $cli)) {
