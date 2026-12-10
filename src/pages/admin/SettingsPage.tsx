@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { useToast } from '@/components/ui/Toast';
 import { NetworkPanel } from './NetworkPanel';
+import { SyncPanel } from './SyncPanel';
 
 type Values = Record<string, unknown>;
 
@@ -51,7 +52,7 @@ function fromForm(type: string, v: string | boolean, min?: number, max?: number)
 }
 
 export function SettingsPage() {
-  const [tab, setTab] = useState<'security' | 'smtp' | 'general' | 'access' | 'network'>('security');
+  const [tab, setTab] = useState<'security' | 'smtp' | 'general' | 'access' | 'network' | 'sync'>('security');
   return (
     <>
       <PageHeader eyebrow="Administração" title="Configurações gerais" description="Políticas de segurança, e-mail e regras de acesso por setor. Todas as alterações são auditadas." />
@@ -64,9 +65,10 @@ export function SettingsPage() {
           { id: 'general', label: 'Geral' },
           { id: 'access', label: 'Regras de acesso' },
           { id: 'network', label: 'Rede e celulares' },
+          { id: 'sync', label: 'Sincronizar Dados' },
         ]}
       />
-      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : tab === 'network' ? <NetworkPanel /> : <SettingsForm group={tab} />}</div>
+      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : tab === 'network' ? <NetworkPanel /> : tab === 'sync' ? <SyncPanel /> : <SettingsForm group={tab} />}</div>
     </>
   );
 }

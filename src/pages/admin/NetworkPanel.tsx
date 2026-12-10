@@ -19,7 +19,7 @@ interface Rede {
 const offline = import.meta.env.MODE === 'offline';
 
 /** Chama as rotas de administração do servidor local (offline.mjs), com a sessão do usuário. */
-async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(path: string, body?: unknown): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const res = await fetch(`/__vc/${path}`, {
     method: body ? 'POST' : 'GET',

@@ -10,9 +10,11 @@ import { join, resolve } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 
-const PORT = 5173;
-const API = { host: '127.0.0.1', port: 55321 };
+const PORT = Number(process.env.VC_PORT) || 5173;
+const API = { host: '127.0.0.1', port: Number(process.env.VC_API_PORT) || 55321 };
 const CLI = './node_modules/@supabase/cli-windows-x64/bin/supabase.exe';
+// Nome do container do banco a partir do project_id (permite mais de uma instalação no mesmo PC).
+const PROJECT = (await readFile('supabase/config.toml', 'utf8').catch(() => '')).match(/^project_id\s*=\s*"([^"]+)"/m)?.[1] ?? 'vacuum-center-gestao';
 
 async function ready() {
   try { return (await fetch(`http://${API.host}:${API.port}/auth/v1/health`, { signal: AbortSignal.timeout(3000) })).status < 500; }
@@ -79,8 +81,8 @@ const LAUNCHER_VBS = join(BASE, 'iniciar-oculto.vbs');
 function sendJson(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
 }
-function readBody(req) {
-  return new Promise((ok) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > 10000) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch { ok({}); } }); });
+function readBody(req, max = 10000) {
+  return new Promise((ok) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > max) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch { ok({}); } }); });
 }
 /** Roda um comando PowerShell; argumentos chegam como $env:VC_A0, $env:VC_A1... (sem problemas de aspas/espaços). */
 function ps(script, ...args) {
@@ -191,7 +193,175 @@ async function admin(req, res) {
       : ps('Remove-Item -LiteralPath $env:VC_A0 -Force -ErrorAction SilentlyContinue', lnk);
     return sendJson(res, 200, { message: ativo ? 'O sistema vai ligar sozinho ao entrar no Windows.' : 'Inicialização automática desligada.', ativo: existsSync(lnk), ok: r.ok });
   }
+  if (path.startsWith('/__vc/sync')) return syncAdmin(req, res, path);
   return sendJson(res, 404, { error: 'Rota não encontrada.' });
+}
+
+// ---------- Sincronizar Dados (central e filiais) ----------
+// Desligada por padrão. Quando ativa, a filial envia o que mudou aqui e recebe o que as
+// outras máquinas publicaram; a central recebe e repassa. Só tabelas da Vacuum Center.
+let serviceKey = null;
+function getServiceKey() {
+  if (serviceKey) return serviceKey;
+  const r = spawnSync(CLI, ['status', '-o', 'env'], { encoding: 'utf8', timeout: 30000, windowsHide: true });
+  const m = (r.stdout ?? '').match(/^SERVICE_ROLE_KEY="?([^"\r\n]+)"?/m);
+  serviceKey = m ? m[1] : null;
+  return serviceKey;
+}
+async function rpc(fn, args = {}) {
+  const key = getServiceKey();
+  if (!key) throw new Error('Chave do banco indisponível.');
+  const r = await fetch(`http://${API.host}:${API.port}/rest/v1/rpc/${fn}`, {
+    method: 'POST', headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify(args), signal: AbortSignal.timeout(120000),
+  });
+  const txt = await r.text();
+  let data = null; try { data = txt ? JSON.parse(txt) : null; } catch { /* texto */ }
+  if (!r.ok) throw new Error(data?.message ?? `Erro do banco (${r.status}).`);
+  return data;
+}
+function tailscaleAddress() {
+  for (const list of Object.values(networkInterfaces())) for (const a of list ?? []) {
+    if (a.family === 'IPv4' && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address)) return a.address;
+  }
+  return null;
+}
+const encodeCode = (o) => 'VC1.' + Buffer.from(JSON.stringify(o)).toString('base64url');
+function decodeCode(code) {
+  const m = String(code ?? '').trim().match(/^VC1\.([A-Za-z0-9_-]+)$/);
+  if (!m) return null;
+  try { return JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')); } catch { return null; }
+}
+
+async function syncEndpoint(req, res, ip) {
+  const path = (req.url ?? '').split('?')[0];
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
+  const body = await readBody(req, 50_000_000);
+  if (!(await rpc('sync_node_check', { p_node: body.node, p_key: body.key, p_ip: ip }).catch(() => false))) {
+    return sendJson(res, 401, { error: 'Máquina não autorizada ou sincronização desligada na central.' });
+  }
+  if (path === '/__sync/push') {
+    const changes = Array.isArray(body.changes) ? body.changes.filter((c) => c.origin === body.node) : [];
+    const r = changes.length ? await rpc('sync_apply', { p_changes: changes }) : { applied: 0 };
+    return sendJson(res, 200, r);
+  }
+  if (path === '/__sync/pull') {
+    const r = await rpc('sync_changes_since', { p_after: Number(body.after) || 0, p_exclude_origin: body.node, p_limit: 500 });
+    return sendJson(res, 200, r);
+  }
+  if (path === '/__sync/ping') return sendJson(res, 200, { ok: true });
+  return sendJson(res, 404, { error: 'Rota não encontrada.' });
+}
+
+let sincronizando = false;
+async function syncOnce() {
+  if (sincronizando) return { skipped: true };
+  sincronizando = true;
+  const resumo = { sent: 0, received: 0, conflicts: 0 };
+  try {
+    const s = await rpc('sync_secret');
+    if (!s?.enabled || s.role !== 'filial' || !s.central_url) return { off: true };
+    const call = async (rota, payload) => {
+      const r = await fetch(`${s.central_url}/__sync/${rota}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ node: s.node, key: s.node_key, ...payload }), signal: AbortSignal.timeout(60000),
+      }).catch(() => { throw new Error('Central fora do alcance (sem internet, Tailscale desligado ou central desligada).'); });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error ?? `Central respondeu ${r.status}.`);
+      return j;
+    };
+    // 1) Envia o que foi feito nesta máquina.
+    let push = s.push_cursor;
+    for (let i = 0; i < 50; i++) {
+      const out = await rpc('sync_changes_since', { p_after: push, p_only_origin: s.node, p_limit: 500 });
+      const novos = out.changes.length;
+      if (novos) {
+        const r = await call('push', { changes: out.changes });
+        resumo.sent += r.applied ?? 0;
+      }
+      const avancou = out.last_seq > push;
+      push = out.last_seq;
+      await rpc('sync_record', { p_push: push, p_pull: null, p_sent: 0, p_error: null });
+      if (!out.more || !avancou) break;
+    }
+    // 2) Recebe o que as outras máquinas publicaram.
+    let pull = s.pull_cursor;
+    for (let i = 0; i < 50; i++) {
+      const inc = await call('pull', { after: pull });
+      if (inc.changes?.length) {
+        const r = await rpc('sync_apply', { p_changes: inc.changes });
+        resumo.received += r.applied ?? 0; resumo.conflicts += r.conflicts ?? 0;
+      }
+      const avancou = inc.last_seq > pull;
+      pull = Math.max(pull, inc.last_seq ?? pull);
+      await rpc('sync_record', { p_push: null, p_pull: pull, p_sent: 0, p_error: null });
+      if (!inc.more || !avancou) break;
+    }
+    await rpc('sync_record', { p_push: null, p_pull: null, p_sent: resumo.sent, p_error: null });
+    if (resumo.sent || resumo.received) {
+      console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Sincronizado: ${resumo.sent} enviado(s), ${resumo.received} recebido(s).`);
+    }
+    return resumo;
+  } catch (e) {
+    await rpc('sync_record', { p_push: null, p_pull: null, p_sent: resumo.sent, p_error: String(e.message ?? e) }).catch(() => {});
+    return { error: String(e.message ?? e) };
+  } finally {
+    sincronizando = false;
+  }
+}
+setInterval(() => { syncOnce().catch(() => {}); }, 15000).unref();
+
+async function syncAdmin(req, res, path) {
+  try {
+    if (path === '/__vc/sync' && req.method === 'GET') {
+      const [status, conflicts] = await Promise.all([rpc('sync_status'), rpc('sync_conflicts', { p_limit: 30 })]);
+      const ts = tailscaleAddress();
+      const lan = lanAddresses()[0];
+      return sendJson(res, 200, {
+        ...status, conflicts,
+        sugestao_endereco: ts ? `http://${ts}:${PORT}` : lan ? `http://${lan.address}:${PORT}` : null,
+        tailscale: ts,
+      });
+    }
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
+    const body = await readBody(req);
+    if (path === '/__vc/sync/config') {
+      const p = {};
+      if (typeof body.machine_name === 'string') p.machine_name = body.machine_name.slice(0, 60);
+      if (body.role === 'central') p.role = 'central';
+      if (body.role === 'filial') {
+        const c = decodeCode(body.code);
+        if (!c?.u || !c?.n || !c?.k) return sendJson(res, 400, { error: 'Código de conexão inválido. Copie o código inteiro gerado na central.' });
+        // Confere a central antes de salvar.
+        const ok = await fetch(`${c.u.replace(/\/$/, '')}/__sync/ping`, {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ node: c.n, key: c.k }), signal: AbortSignal.timeout(15000),
+        }).then((r) => r.status).catch(() => 0);
+        if (ok === 0) return sendJson(res, 400, { error: `Não consegui falar com a central em ${c.u}. Confira se a central está ligada, com a sincronização ativa, e se as duas máquinas estão no Tailscale.` });
+        if (ok === 401) return sendJson(res, 400, { error: 'A central recusou este código (máquina removida ou sincronização desligada na central).' });
+        Object.assign(p, { role: 'filial', node: c.n, central_url: c.u, node_key: c.k, machine_name: body.machine_name || c.m || '' });
+      }
+      if (typeof body.enabled === 'boolean') p.enabled = body.enabled;
+      const r = await rpc('sync_configure', { p });
+      if (p.enabled) setTimeout(() => syncOnce().catch(() => {}), 500);
+      return sendJson(res, 200, { ...r, message: p.enabled === true ? 'Sincronização ativada.' : p.enabled === false ? 'Sincronização desativada.' : 'Configuração salva.' });
+    }
+    if (path === '/__vc/sync/node-add') {
+      const endereco = String(body.address ?? '').trim().replace(/\/$/, '');
+      if (!/^https?:\/\/[\w.:-]+$/.test(endereco)) return sendJson(res, 400, { error: 'Informe o endereço da central, ex.: http://100.101.102.103:5173' });
+      const n = await rpc('sync_node_add', { p_name: body.name });
+      return sendJson(res, 200, { ...n, code: encodeCode({ u: endereco, n: n.node, k: n.key, m: n.name }) });
+    }
+    if (path === '/__vc/sync/node-remove') { await rpc('sync_node_remove', { p_node: body.node }); return sendJson(res, 200, { message: 'Máquina removida.' }); }
+    if (path === '/__vc/sync/resolve') { await rpc('sync_conflict_resolve', { p_id: body.id ?? null }); return sendJson(res, 200, { message: 'Marcado como resolvido.' }); }
+    if (path === '/__vc/sync/now') {
+      const r = await syncOnce();
+      if (r.error) return sendJson(res, 502, { error: r.error });
+      return sendJson(res, 200, { ...r, message: r.off ? 'Nada a fazer: esta máquina não é filial ativa.' : `Sincronizado: ${r.sent ?? 0} enviado(s), ${r.received ?? 0} recebido(s).` });
+    }
+    return sendJson(res, 404, { error: 'Rota não encontrada.' });
+  } catch (e) {
+    return sendJson(res, 400, { error: String(e.message ?? e) });
+  }
 }
 
 const server = createServer(async (req, res) => {
@@ -202,6 +372,8 @@ const server = createServer(async (req, res) => {
     acessos.unshift({ ip, aparelho: device(req.headers['user-agent']), em: new Date().toISOString() });
     acessos.length = Math.min(acessos.length, 30);
   }
+  // Troca de dados entre máquinas (pela internet/Tailscale): protegida pela chave de cada máquina.
+  if ((req.url ?? '').startsWith('/__sync/')) return syncEndpoint(req, res, ip).catch(() => sendJson(res, 500, { error: 'Falha interna.' }));
   if (!allowedHost(req.headers.host)) return res.writeHead(403).end();
   if (API_PREFIX.test(req.url ?? '')) return proxy(req, res);
   if ((req.url ?? '').startsWith('/__vc/')) return admin(req, res).catch(() => sendJson(res, 500, { error: 'Falha interna do servidor.' }));
@@ -229,7 +401,7 @@ server.listen(PORT, '0.0.0.0', () => {
   }
   if (url) {
     // Links dos convites por e-mail passam a apontar para o endereço da rede.
-    spawnSync('docker', ['exec', 'supabase_db_vacuum-center-gestao', 'psql', '-U', 'postgres', '-q', '-c',
+    spawnSync('docker', ['exec', `supabase_db_${PROJECT}`, 'psql', '-U', 'postgres', '-q', '-c',
       `update public.system_settings set value = to_jsonb('${url}'::text) where key = 'app.public_url'`], { stdio: 'ignore' });
     console.log(`QR code de ${url}${hotspot ? '  (conecte antes no Wi-Fi do hotspot deste PC)' : ''}:`);
     // QR code para abrir no celular (se o Python com qrcode estiver instalado).
