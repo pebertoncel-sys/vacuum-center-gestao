@@ -183,3 +183,27 @@ body { overscroll-behavior-y: none; }
   body { -webkit-user-select: none; user-select: none; }
   input, textarea, [contenteditable], .code, td { -webkit-user-select: text; user-select: text; }
 }
+
+/* ================= Versão de celular (reforma) ================= */
+.mobile-sheet { animation: sheet-in 300ms cubic-bezier(.2,.8,.2,1) both; }
+@media (max-width: 1023px) {
+  /* Conversa aberta ocupa a tela inteira, como nos apps de mensagem */
+  .mobile-chat {
+    position: fixed; inset: 0; z-index: 40; background: #fff;
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  }
+  .mobile-chat header { min-height: 56px; }
+  /* O título da tela já aparece na barra do topo */
+  .page-eyebrow { display: none; }
+  .page-heading h1 { font-size: 1.375rem !important; margin-top: 0; }
+  .page-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; }
+  /* Números do Painel em 2 colunas, mais compactos */
+  .dash-stats .stat-card { padding: 12px 14px; }
+  .dash-stats .stat-card > div:first-child p { font-size: 10px; line-height: 1.25; }
+  .dash-stats .stat-card > p:first-of-type { margin-top: 6px; font-size: 1.25rem !important; line-height: 1.2; overflow-wrap: normal !important; letter-spacing: -0.01em; }
+  .dash-stats .stat-card > p:last-of-type:not(:first-of-type) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; }
+  /* Toque: nada de efeito de "passar o mouse" */
+  .stat-card:hover { transform: none !important; }
+  [role=tablist] { scrollbar-width: none; }
+  [role=tablist]::-webkit-scrollbar { display: none; }
+}

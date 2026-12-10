@@ -49,9 +49,9 @@ export function Card({ title, actions, children, className, bodyClassName }: { t
   );
 }
 
-export function StatCard({ label, value, hint, tone = 'neutral', icon }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode }) {
+export function StatCard({ label, value, hint, tone = 'neutral', icon, className }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode; className?: string }) {
   return (
-    <div className="card stat-card relative overflow-hidden p-4">
+    <div className={clsx('card stat-card relative overflow-hidden p-4', className)}>
       <span className={clsx('absolute inset-y-0 left-0 w-1', dotClass[tone])} aria-hidden />
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium uppercase tracking-wide text-steel-500">{label}</p>
@@ -67,9 +67,9 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
   return (
     <div className="page-heading mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        {eyebrow && <p className="text-xs font-semibold uppercase tracking-[0.14em] text-heat-600">{eyebrow}</p>}
+        {eyebrow && <p className="page-eyebrow text-xs font-semibold uppercase tracking-[0.14em] text-heat-600">{eyebrow}</p>}
         <h1 className="mt-1 text-2xl font-semibold text-steel-900">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-steel-500">{description}</p>}
+        {description && <p className="page-desc mt-1 max-w-2xl text-sm text-steel-500">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -149,7 +149,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
           className={clsx(
-            '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors',
+            '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors',
             value === t.id ? 'border-heat-500 text-steel-900' : 'border-transparent text-steel-500 hover:text-steel-800',
           )}
         >

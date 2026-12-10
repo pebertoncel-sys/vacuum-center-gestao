@@ -1,26 +1,17 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
-import {
-  AlertTriangle, BadgeCheck, BarChart3, Bell, Boxes, Building2, Calculator, CalendarClock, ClipboardCheck, ClipboardList, Factory,
-  Gauge, LayoutDashboard, ListChecks, LogOut, Menu, MessagesSquare, Network, Package, Receipt, ScrollText, Settings, ShieldCheck, ShoppingCart,
-  Search, Star, Users, Wallet, Wrench, X, type LucideIcon,
-} from 'lucide-react';
+import { Bell, Factory, LogOut, Menu, Search, Star } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
-import { visibleNav, type IconName } from '@/lib/navigation';
+import { visibleNav } from '@/lib/navigation';
+import { ICONS } from './icons';
+import { Bolinha, MobileMenuSheet, MobileTopBar, lerFavoritos, useContadores } from './MobileNav';
 import { ROLE_LABELS } from '@/lib/labels';
 import { useUnreadCount } from '@/lib/notifications';
 import { useMensagensNaoLidas } from '@/lib/mensagens';
 import { Brand } from './Brand';
 import { ConnectionBar } from './ConnectionBar';
 
-const ICONS: Record<IconName, LucideIcon> = {
-  dashboard: LayoutDashboard, factory: Factory, gauge: Gauge, boxes: Boxes, alert: AlertTriangle,
-  wrench: Wrench, cart: ShoppingCart, users: Users, building: Building2, cog: Settings,
-  calendar: CalendarClock, shield: ShieldCheck, scroll: ScrollText, package: Package,
-  clipboard: ClipboardList, network: Network, badge: BadgeCheck, wallet: Wallet, receipt: Receipt,
-  calculator: Calculator, chart: BarChart3, tasks: ListChecks, approve: ClipboardCheck, chat: MessagesSquare,
-};
 
 function NotificationBell({ dark, onNavigate }: { dark?: boolean; onNavigate?: () => void }) {
   const unread = useUnreadCount();
@@ -162,39 +153,44 @@ function ContadorMensagens({ className }: { className?: string }) {
 
 function BottomNav({ onMenu }: { onMenu: () => void }) {
   const { access } = useAuth();
+  const cont = useContadores();
   const itens = visibleNav(access?.permissions ?? []).flatMap((s) => s.items);
-  let pins: string[] = [];
-  try { pins = JSON.parse(localStorage.getItem('vc-shortcuts:' + access?.profile.id) ?? '[]'); } catch { /* sem favoritos */ }
   const [, force] = useState(0);
   useEffect(() => { const f = () => force((n) => n + 1); window.addEventListener('vc-pins', f); return () => window.removeEventListener('vc-pins', f); }, []);
+  const pins = lerFavoritos(access?.profile.id);
   const inicio = itens.find((i) => i.path === '/');
   const resto = [...pins, ...PREFERIDOS, ...itens.map((i) => i.path)]
     .filter((p, i, a) => p !== '/' && a.indexOf(p) === i)
     .map((p) => itens.find((i) => i.path === p)).filter(Boolean).slice(0, inicio ? 3 : 4) as typeof itens;
   const lista = inicio ? [inicio, ...resto] : resto;
+  const curto = (l: string) => ({ 'Ordens de produção': 'Produção', 'Requisições': 'Requisições', 'Fichas técnicas': 'Máquinas', 'Meus relatórios': 'Relatórios' } as Record<string, string>)[l] ?? l;
   return (
-    <nav aria-label="Atalhos" className="bottom-nav fixed inset-x-0 bottom-0 z-30 border-t border-steel-200 bg-white/95 backdrop-blur lg:hidden"
+    <nav aria-label="Atalhos" className="bottom-nav fixed inset-x-0 bottom-0 z-30 border-t border-steel-200/80 bg-white/95 backdrop-blur-lg lg:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-      <ul className="mx-auto flex max-w-xl">
+      <ul className="mx-auto flex max-w-xl px-1">
         {lista.map((item) => {
           const Icon = ICONS[item.icon];
           return (
-            <li key={item.path} className="flex-1">
+            <li key={item.path} className="min-w-0 flex-1">
               <NavLink to={item.path} end={item.path === '/' || item.path === '/producao'}
-                className={({ isActive }) => clsx('flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium',
-                  isActive ? 'text-heat-600' : 'text-steel-500 active:text-steel-800')}>
-                <span className="relative">
-                  <Icon className="h-5 w-5" aria-hidden />
-                  {item.path === '/mensagens' && <ContadorMensagens className="absolute -right-3 -top-2" />}
-                </span>
-                <span className="max-w-[5.5rem] truncate">{item.label}</span>
+                className={({ isActive }) => clsx('flex h-[62px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium',
+                  isActive ? 'text-heat-700' : 'text-steel-500')}>
+                {({ isActive }) => (
+                  <>
+                    <span className={clsx('relative flex h-8 w-14 items-center justify-center rounded-full transition-colors', isActive ? 'bg-heat-100' : 'active:bg-steel-100')}>
+                      <Icon className="h-5 w-5" aria-hidden />
+                      <Bolinha n={cont[item.path]} className="absolute -top-1 right-1.5 h-[18px] min-w-[18px] text-[10px]" />
+                    </span>
+                    <span className={clsx('max-w-full truncate px-0.5', isActive && 'font-semibold')}>{curto(item.label)}</span>
+                  </>
+                )}
               </NavLink>
             </li>
           );
         })}
-        <li className="flex-1">
-          <button type="button" onClick={onMenu} className="flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-steel-500 active:text-steel-800">
-            <Menu className="h-5 w-5" aria-hidden /><span>Menu</span>
+        <li className="min-w-0 flex-1">
+          <button type="button" onClick={onMenu} className="flex h-[62px] w-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-steel-500">
+            <span className="flex h-8 w-14 items-center justify-center rounded-full active:bg-steel-100"><Menu className="h-5 w-5" aria-hidden /></span><span>Menu</span>
           </button>
         </li>
       </ul>
@@ -222,40 +218,16 @@ export function AppShell() {
         <UserBox />
       </aside>
 
-      {/* Mobile */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-steel-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden"
-        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
-        <Brand />
-        <div className="flex items-center gap-1">
-        <NotificationBell />
-        <button type="button" onClick={() => setMobileOpen(true)} className="rounded p-2 text-steel-700 hover:bg-steel-100" aria-label="Abrir menu" aria-expanded={mobileOpen}>
-          <Menu className="h-5 w-5" aria-hidden />
-        </button>
-        </div>
-      </header>
-      {mobileOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="mobile-scrim absolute inset-0 bg-steel-950/60" onClick={() => setMobileOpen(false)} aria-hidden />
-          <aside className="app-sidebar mobile-drawer absolute inset-y-0 left-0 flex w-[85vw] max-w-xs flex-col bg-steel-950"
-            style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
-            <div className="flex items-center justify-between px-5 py-5">
-              <Brand dark />
-              <button type="button" onClick={() => setMobileOpen(false)} className="rounded p-1.5 text-steel-300 hover:bg-steel-800" aria-label="Fechar menu">
-                <X className="h-5 w-5" aria-hidden />
-              </button>
-            </div>
-            <Sidebar onNavigate={() => setMobileOpen(false)} />
-            <UserBox onNavigate={() => setMobileOpen(false)} />
-          </aside>
-        </div>
-      )}
+      {/* Celular e tablet */}
+      <MobileTopBar onMenu={() => setMobileOpen(true)} />
+      {mobileOpen && <MobileMenuSheet onClose={() => setMobileOpen(false)} />}
 
       <div className="workspace-header sticky top-0 z-20 hidden h-[76px] items-center justify-between border-b border-steel-200 px-10 lg:ml-64 lg:flex">
         <div className="flex items-center gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-heat-50 text-heat-600"><Factory size={16} /></span><span className="text-xs font-medium text-steel-500">Vacuum Center <span className="mx-2 text-steel-300">/</span> Gestão industrial</span></div>
         <div className="flex items-center gap-5"><span className="text-xs capitalize text-steel-500">{new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date())}</span><NotificationBell /></div>
       </div>
       <ConnectionBar />
-      <main id="conteudo" tabIndex={-1} className="px-4 pb-28 pt-5 outline-none sm:px-6 lg:ml-64 lg:px-10 lg:py-8">
+      <main id="conteudo" tabIndex={-1} className="px-4 pb-28 pt-4 outline-none sm:px-6 lg:ml-64 lg:px-10 lg:py-8">
         <div key={location.pathname} className="route-enter mx-auto max-w-7xl">
           <Outlet />
         </div>

@@ -352,7 +352,7 @@ export function MessagesPage() {
             </ul>
           </QueryState>
         </aside>
-        <section className={`min-h-0 ${aberta ? 'flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
+        <section className={`min-h-0 ${aberta ? 'mobile-chat flex flex-col' : 'hidden lg:flex lg:flex-col'}`}>
           {atual ? <Conversa key={atual.id} conversa={atual} onVoltar={() => abrir(null)} /> : (
             <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-steel-500">
               {aberta && conversas.isLoading ? 'Carregando…' : 'Escolha uma conversa ou comece uma nova.'}

@@ -10,6 +10,7 @@ import type { EquipmentStatus, ProductionOrderRow } from '@/types/domain';
 import { Card, PageHeader, ProgressBar, StatCard, StatusBadge, Table } from '@/components/ui/Data';
 import { QueryState } from '@/components/ui/Feedback';
 import { BaixarAppPainel } from '@/components/ui/BaixarApp';
+import { AtalhosMobile } from '@/components/layout/MobileNav';
 
 interface Summary {
   production?: { open: number; in_progress: number; paused: number; late: number; done_30d: number };
@@ -42,13 +43,15 @@ export function DashboardPage() {
   const firstName = access?.profile.full_name.split(' ')[0] ?? 'equipe';
 
   return (
-    <>
+    <div className="flex flex-col lg:block">
       <PageHeader eyebrow="Painel de gestão" title={`Olá, ${firstName}.`} />
-      <BaixarAppPainel />
-      <div className="mb-6"><Showcase /></div>
+      <AtalhosMobile />
+      {/* No celular, o "baixar o app" e a vitrine de máquinas vão para o fim */}
+      <div className="order-last mt-6 lg:mt-0"><BaixarAppPainel /></div>
+      <div className="order-last mb-6 lg:order-none"><Showcase /></div>
 
       <QueryState isLoading={summary.isLoading} error={summary.error}>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="dash-stats grid grid-flow-row-dense grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {s?.production && (
             <>
               <StatCard label="OPs em aberto" value={s.production.open} hint={`${s.production.in_progress} em andamento`} tone="info" icon={<Factory className="h-4 w-4" />} />
@@ -70,7 +73,7 @@ export function DashboardPage() {
           {s?.orders && (
             <>
               <StatCard label="Pedidos em carteira" value={s.orders.open} hint={`${s.orders.ready} prontos para entrega`} tone="accent" icon={<ShoppingCart className="h-4 w-4" />} />
-              <StatCard label="Valor em carteira" value={formatCurrency(s.orders.value_open)} hint={`${s.orders.draft} rascunhos`} tone="neutral" />
+              <StatCard label="Valor em carteira" className="col-span-2 sm:col-span-1" value={formatCurrency(s.orders.value_open)} hint={`${s.orders.draft} rascunhos`} tone="neutral" />
             </>
           )}
           {s?.maintenance && (
@@ -83,10 +86,10 @@ export function DashboardPage() {
             <StatCard label="Requisições pendentes" value={s.requests.pending} hint={`${s.requests.in_flow} em separação · ${s.requests.attention} com saldo insuficiente`} tone={s.requests.attention ? 'danger' : s.requests.pending ? 'warning' : 'success'} icon={<ClipboardList className="h-4 w-4" />} />
           )}
           {s?.finance && (
-            <StatCard label="Gastos do mês" value={formatCurrency(s.finance.expenses_month)} hint={`Mês anterior: ${formatCurrency(s.finance.expenses_prev_month)}`} tone="accent" icon={<Receipt className="h-4 w-4" />} />
+            <StatCard label="Gastos do mês" className="col-span-2 sm:col-span-1" value={formatCurrency(s.finance.expenses_month)} hint={`Mês anterior: ${formatCurrency(s.finance.expenses_prev_month)}`} tone="accent" icon={<Receipt className="h-4 w-4" />} />
           )}
           {s?.costs && (
-            <StatCard label="Custo das OPs abertas" value={formatCurrency(s.costs.open_orders_cost)} hint="Materiais, mão de obra, energia e outros" tone="info" icon={<Calculator className="h-4 w-4" />} />
+            <StatCard label="Custo das OPs abertas" className="col-span-2 sm:col-span-1" value={formatCurrency(s.costs.open_orders_cost)} hint="Materiais, mão de obra, energia e outros" tone="info" icon={<Calculator className="h-4 w-4" />} />
           )}
         </div>
       </QueryState>
@@ -164,6 +167,6 @@ export function DashboardPage() {
           ))}
         </p>
       )}
-    </>
+    </div>
   );
 }

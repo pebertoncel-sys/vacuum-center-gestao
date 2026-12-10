@@ -35,9 +35,10 @@ export interface Tarefa {
 
 export interface Destinatario { id: string; full_name: string; role: AppRole; job_title: string | null; department_name: string | null; is_sector_lead: boolean }
 
-export function useTarefas() {
+export function useTarefas(enabled = true) {
   return useQuery({
     queryKey: ['tarefas'],
+    enabled,
     queryFn: async () => unwrap(await supabase.rpc('list_tasks')) as unknown as Tarefa[],
     refetchInterval: 30_000,
   });
