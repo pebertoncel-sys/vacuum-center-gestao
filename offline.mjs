@@ -86,20 +86,26 @@ const server = createServer(async (req, res) => {
 server.on('error', () => { console.error(`Porta ${PORT} indisponível. Feche a outra instância e tente novamente.`); process.exitCode = 1; });
 server.listen(PORT, '0.0.0.0', () => {
   const lan = lanAddresses();
-  const url = lan[0] ? `http://${lan[0].address}:${PORT}` : null;
+  // Hotspot Móvel do Windows usa sempre 192.168.137.1: é o endereço preferido quando ligado.
+  const hotspot = lan.find((a) => a.address.startsWith('192.168.137.'));
+  const main = hotspot ?? lan[0];
+  const url = main ? `http://${main.address}:${PORT}` : null;
   console.log('');
   console.log('=== Vacuum Center Gestão — servidor ligado ===');
-  console.log(`Neste computador:            http://localhost:${PORT}`);
+  console.log(`Neste computador:  http://localhost:${PORT}`);
+  for (const a of lan) {
+    const tag = a === hotspot ? 'HOTSPOT deste PC (recomendado)' : `rede ${a.name}`;
+    console.log(`Pela rede:         http://${a.address}:${PORT}   (${tag})`);
+  }
   if (url) {
-    console.log(`Celular, tablet e outros PCs: ${url}   (rede ${lan[0].name})`);
-    lan.slice(1).forEach((a) => console.log(`  outra rede deste PC:        http://${a.address}:${PORT}   (${a.name})`));
     // Links dos convites por e-mail passam a apontar para o endereço da rede.
     spawnSync('docker', ['exec', 'supabase_db_vacuum-center-gestao', 'psql', '-U', 'postgres', '-q', '-c',
       `update public.system_settings set value = to_jsonb('${url}'::text) where key = 'app.public_url'`], { stdio: 'ignore' });
+    console.log(`QR code de ${url}${hotspot ? '  (conecte antes no Wi-Fi do hotspot deste PC)' : ''}:`);
     // QR code para abrir no celular (se o Python com qrcode estiver instalado).
     spawnSync('python', ['-c', 'import qrcode,sys; q=qrcode.QRCode(border=1); q.add_data(sys.argv[1]); q.print_ascii(invert=True)', url], { stdio: 'inherit' });
   } else {
-    console.log('Nenhuma rede Wi-Fi/Ethernet encontrada: só este computador consegue acessar.');
+    console.log('Nenhuma rede encontrada: só este computador consegue acessar.');
   }
   console.log('Mantenha esta janela aberta enquanto o sistema estiver em uso.');
   if (!process.argv.includes('--no-browser')) spawn('explorer.exe', [`http://localhost:${PORT}`]);
