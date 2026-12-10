@@ -1,0 +1,8 @@
+# Novidades do sistema
+
+Lista das atualizações publicadas. O sistema instalado confere esta página do GitHub
+em **Configurações › Atualizações › Verificar agora**.
+
+## 10/12/2026
+- Aba **Atualizações** compara a versão do computador com a última do GitHub e mostra se está atualizado ou se vai atualizar.
+- Repositório público: a chave do GitHub passou a ser opcional.
