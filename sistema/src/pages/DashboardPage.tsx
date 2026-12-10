@@ -1,4 +1,5 @@
 import Showcase from '../../portable/Showcase';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, Boxes, Calculator, CalendarClock, ClipboardList, Factory, Gauge, Receipt, ShoppingCart, Users } from 'lucide-react';
@@ -48,7 +49,7 @@ export function DashboardPage() {
       <AtalhosMobile />
       {/* No celular, o "baixar o app" e a vitrine de máquinas vão para o fim */}
       <div className="order-last mt-6 lg:mt-0"><BaixarAppPainel /></div>
-      <div className="order-last mb-6 lg:order-none"><Showcase /></div>
+      <div className="order-last mb-6 lg:order-none"><QuandoVisivel><Showcase /></QuandoVisivel></div>
 
       <QueryState isLoading={summary.isLoading} error={summary.error}>
         <div className="dash-stats grid grid-flow-row-dense grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -169,4 +170,18 @@ export function DashboardPage() {
       )}
     </div>
   );
+}
+
+/** Só monta o conteúdo quando ele chega perto da tela (no celular a vitrine fica no fim do Painel). */
+function QuandoVisivel({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [ver, setVer] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !('IntersectionObserver' in window)) { setVer(true); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setVer(true); io.disconnect(); } }, { rootMargin: '300px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return <div ref={ref} style={ver ? undefined : { minHeight: 320 }}>{ver ? children : null}</div>;
 }

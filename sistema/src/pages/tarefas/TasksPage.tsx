@@ -208,7 +208,7 @@ export function TasksPage() {
   const alvo = params.get('t');
   const [aba, setAba] = useState<Aba>('minhas');
   const [filtro, setFiltro] = useState<Filtro>('pendentes');
-  const [nova, setNova] = useState(false);
+  const [nova, setNova] = useState(() => params.get('nova') === '1');
   const [feito, setFeito] = useState<Tarefa | null>(null);
   const [prazo, setPrazo] = useState<Tarefa | null>(null);
   const [anexar, setAnexar] = useState<Tarefa | null>(null);

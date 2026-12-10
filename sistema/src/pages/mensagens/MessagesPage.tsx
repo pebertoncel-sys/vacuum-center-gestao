@@ -290,7 +290,7 @@ function Conversa({ conversa, onVoltar }: { conversa: Conversa; onVoltar: () => 
 export function MessagesPage() {
   const [params, setParams] = useSearchParams();
   const aberta = params.get('c');
-  const [nova, setNova] = useState(false);
+  const [nova, setNova] = useState(() => params.get('nova') === '1');
   const [busca, setBusca] = useState('');
   const conversas = useQuery({
     queryKey: ['conversas'],

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { ArrowLeft, Bell, ChevronRight, LogOut, Search, Star, UserRound, X } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronRight, LogOut, Maximize, Minimize, Search, Star, UserRound, X } from 'lucide-react';
+import { alternarTelaCheia, podeTelaCheia, useTelaCheia } from '@/lib/telaCheia';
 import { useAuth } from '@/auth/AuthProvider';
 import { NAV_SECTIONS, visibleNav, type NavItem } from '@/lib/navigation';
 import { ROLE_LABELS } from '@/lib/labels';
@@ -47,7 +48,7 @@ function iniciais(nome: string) {
 }
 
 /** Barra do topo no celular: título da tela, voltar nas telas internas, avisos e o seu perfil. */
-export function MobileTopBar({ onMenu }: { onMenu: () => void }) {
+export function MobileTopBar({ onMenu, onLogo, onBusca }: { onMenu: () => void; onLogo: () => void; onBusca: () => void }) {
   const { access } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -65,9 +66,12 @@ export function MobileTopBar({ onMenu }: { onMenu: () => void }) {
       ) : inicio ? null : <span className="w-1" />}
       <div className="min-w-0 flex-1">
         {inicio
-          ? <img src="/brand/vacuum-center.svg" alt="Vacuum Center" width="573" height="103" className="h-auto w-32" />
+          ? <button type="button" onClick={onLogo} className="brand-botao block py-1" aria-label="Ver a parceria Vacuum Center e SENAI"><img src="/brand/vacuum-center.svg" alt="Vacuum Center" width="573" height="103" className="h-auto w-32" /></button>
           : <p className="truncate text-[17px] font-semibold text-steel-900">{titulo}</p>}
       </div>
+      <button type="button" onClick={onBusca} className="flex h-10 w-10 items-center justify-center rounded-full text-steel-700 active:bg-steel-100" aria-label="Buscar">
+        <Search className="h-5 w-5" />
+      </button>
       <NavLink to="/notificacoes" className="relative flex h-10 w-10 items-center justify-center rounded-full text-steel-700 active:bg-steel-100"
         aria-label={avisos ? `Notificações: ${avisos} não lidas` : 'Notificações'}>
         <Bell className="h-5 w-5" />
@@ -124,6 +128,7 @@ export function MobileMenuSheet({ onClose }: { onClose: () => void }) {
   const [busca, setBusca] = useState('');
   const [editando, setEditando] = useState(false);
   const [favs, setFavs] = useState(() => lerFavoritos(access?.profile.id));
+  const telaCheia = useTelaCheia();
   const norm = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   const grupos = norm(busca)
     ? secoes.map((s) => ({ ...s, items: s.items.filter((i) => norm(s.title + ' ' + i.label).includes(norm(busca))) })).filter((s) => s.items.length)
@@ -191,6 +196,12 @@ export function MobileMenuSheet({ onClose }: { onClose: () => void }) {
             className={clsx('flex flex-1 items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-medium', editando ? 'bg-heat-500 text-white' : 'bg-steel-100 text-steel-700')}>
             <Star className="h-4 w-4" /> {editando ? 'Pronto' : 'Atalhos da barra'}
           </button>
+          {podeTelaCheia() && (
+            <button type="button" onClick={() => void alternarTelaCheia()} aria-label={telaCheia ? 'Sair da tela cheia' : 'Tela cheia'}
+              className="flex items-center justify-center rounded-2xl bg-steel-100 px-4 py-3 text-steel-700">
+              {telaCheia ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+            </button>
+          )}
           <button type="button" onClick={() => void signOut()} className="flex items-center justify-center gap-2 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
             <LogOut className="h-4 w-4" /> Sair
           </button>

@@ -5,7 +5,7 @@ import { Brand } from './Brand';
 import { ReplayOpening } from './BrandEntrance';
 
 export function AuthLayout({ title, subtitle, children, replay }: { title: string; subtitle?: string; children: ReactNode; replay?: () => void }) {
-  return <div className="grid min-h-screen bg-white lg:grid-cols-[5fr_7fr]">
+  return <div className="grid min-h-screen bg-white lg:grid-cols-[5fr_7fr]" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
     <main className="flex flex-col justify-between gap-10 px-6 py-8 sm:px-[12%]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Brand />

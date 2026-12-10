@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -22,7 +23,8 @@ import { ListaAnexos, SeletorAnexos, type NovoAnexo } from '@/components/ui/Anex
 export function MyWorkReportsPage() {
   const { access } = useAuth();
   const reports = useWorkReports();
-  const [editing, setEditing] = useState<WorkReportRow | 'new' | null>(null);
+  const [params] = useSearchParams();
+  const [editing, setEditing] = useState<WorkReportRow | 'new' | null>(() => (params.get('novo') === '1' ? 'new' : null));
   const mine = useMemo(() => (reports.data ?? []).filter((r) => r.author_id === access?.profile.id), [reports.data, access]);
 
   return (

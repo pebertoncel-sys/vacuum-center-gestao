@@ -207,3 +207,46 @@ body { overscroll-behavior-y: none; }
   [role=tablist] { scrollbar-width: none; }
   [role=tablist]::-webkit-scrollbar { display: none; }
 }
+
+/* ================= Parceria 3D (logo) ================= */
+.parceria-3d { background: radial-gradient(120% 80% at 50% 35%, #1c3a9e 0%, #0d1c4d 55%, #070f2b 100%); animation: fade-in 220ms ease both; touch-action: none; }
+.p3d-entra { animation: reveal 520ms cubic-bezier(.2,.7,.2,1) both; }
+.p3d-palco { position: relative; width: min(88vw, 560px); perspective: 1100px; touch-action: none; user-select: none; animation: p3d-chega 700ms cubic-bezier(.2,.8,.2,1) both; }
+.p3d-peca { position: relative; display: grid; grid-template-columns: 1fr 1fr; aspect-ratio: 1.6 / 1; transform-style: preserve-3d; will-change: transform; }
+.p3d-metade { position: relative; transform-style: preserve-3d; }
+.p3d-extrusao, .p3d-camada { position: absolute; inset: 0; transform-style: preserve-3d; }
+.p3d-face { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; backface-visibility: hidden; }
+.p3d-esq .p3d-face, .p3d-esq .p3d-brilho { border-radius: 26px 0 0 26px; }
+.p3d-dir .p3d-face, .p3d-dir .p3d-brilho { border-radius: 0 26px 26px 0; }
+.p3d-brilho { position: absolute; inset: 0; pointer-events: none; transform: translateZ(0.6px); mix-blend-mode: screen; }
+.p3d-junta { position: absolute; top: 6%; bottom: 6%; left: 50%; width: 2px; margin-left: -1px; background: linear-gradient(#ffffff00, #ffffffcc, #ffffff00); transform: translateZ(1px); }
+.p3d-senai { font: 900 clamp(34px, 9vw, 64px)/1 Arial Black, Arial, sans-serif; letter-spacing: .02em; color: #fff; text-shadow: 0 2px 0 #00000030; }
+.p3d-sombra { position: absolute; left: 12%; right: 12%; bottom: -46px; height: 26px; border-radius: 50%; background: #000; opacity: .35; filter: blur(16px); }
+@keyframes p3d-chega { from { opacity: 0; transform: translateY(30px) scale(.85); } to { opacity: 1; transform: none; } }
+.brand-botao { cursor: pointer; border-radius: 10px; transition: transform 200ms ease, opacity 200ms ease; }
+.brand-botao:active { transform: scale(.97); }
+
+/* ================= Toque realista e velocidade no celular ================= */
+html { touch-action: manipulation; }   /* sem atraso de toque duplo */
+@media (hover: none) {
+  /* No toque não existe "passar o mouse": nada de efeitos que ficam presos depois do toque */
+  .vc-button:not(:disabled):hover { box-shadow: none !important; }
+  .sidebar-nav a:hover { transform: none !important; }
+  tbody tr:hover { background-color: transparent; }
+  .equipment-tile:hover img { transform: none !important; }
+  /* Resposta imediata ao toque */
+  .vc-button:not(:disabled):active, .card:is(a, button):active, .bottom-nav a:active { transform: scale(.97); transition-duration: 60ms; }
+  .responsive-table tbody > tr:active { background: #f5f7fb; }
+}
+@media (max-width: 1023px) {
+  /* Troca de tela mais rápida, sem deslizar */
+  .route-enter { animation: fade-in 140ms ease-out both !important; }
+  .route-enter .stat-card { animation: none !important; }
+  /* Desfoque é pesado em celular simples: fundo sólido no lugar */
+  .mobile-topbar, .bottom-nav { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: #fffffff7 !important; }
+  .card { transition: none; }
+  /* Puxar para atualizar */
+  .puxar { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 58px); z-index: 25; width: 40px; height: 40px; margin-left: -20px;
+    display: flex; align-items: center; justify-content: center; border-radius: 9999px; background: #fff; color: #315cdd;
+    box-shadow: 0 6px 18px -6px #23336855; pointer-events: none; }
+}

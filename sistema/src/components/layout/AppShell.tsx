@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import { Bell, Factory, LogOut, Menu, Search, Star } from 'lucide-react';
@@ -6,6 +6,11 @@ import { useAuth } from '@/auth/AuthProvider';
 import { visibleNav } from '@/lib/navigation';
 import { ICONS } from './icons';
 import { Bolinha, MobileMenuSheet, MobileTopBar, lerFavoritos, useContadores } from './MobileNav';
+import { BuscaRapida, useAtalhoBusca } from './BuscaRapida';
+import { PuxarParaAtualizar } from './PuxarParaAtualizar';
+
+// A tela 3D só é baixada quando alguém clica na logo
+const Parceria3D = lazy(() => import('./Parceria3D').then((m) => ({ default: m.Parceria3D })));
 import { ROLE_LABELS } from '@/lib/labels';
 import { useUnreadCount } from '@/lib/notifications';
 import { useMensagensNaoLidas } from '@/lib/mensagens';
@@ -200,8 +205,11 @@ function BottomNav({ onMenu }: { onMenu: () => void }) {
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [busca, setBusca] = useState(false);
+  const [parceria, setParceria] = useState(false);
   const location = useLocation();
-  useEffect(() => setMobileOpen(false), [location.pathname]);
+  useEffect(() => { setMobileOpen(false); setBusca(false); }, [location.pathname]);
+  useAtalhoBusca(useCallback(() => setBusca(true), []));
 
   return (
     <div className="min-h-screen">
@@ -211,20 +219,23 @@ export function AppShell() {
 
       {/* Desktop */}
       <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-steel-950 lg:flex">
-        <div className="px-5 py-5">
+        <button type="button" className="brand-botao mx-2 mt-2 px-3 py-3 text-left" onClick={() => setParceria(true)} title="Vacuum Center + SENAI" aria-label="Ver a parceria Vacuum Center e SENAI">
           <Brand dark />
-        </div>
+        </button>
         <Sidebar />
         <UserBox />
       </aside>
 
       {/* Celular e tablet */}
-      <MobileTopBar onMenu={() => setMobileOpen(true)} />
+      <MobileTopBar onMenu={() => setMobileOpen(true)} onLogo={() => setParceria(true)} onBusca={() => setBusca(true)} />
       {mobileOpen && <MobileMenuSheet onClose={() => setMobileOpen(false)} />}
+      {busca && <BuscaRapida onClose={() => setBusca(false)} />}
+      {parceria && <Suspense fallback={null}><Parceria3D onClose={() => setParceria(false)} /></Suspense>}
+      <PuxarParaAtualizar />
 
       <div className="workspace-header sticky top-0 z-20 hidden h-[76px] items-center justify-between border-b border-steel-200 px-10 lg:ml-64 lg:flex">
         <div className="flex items-center gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-heat-50 text-heat-600"><Factory size={16} /></span><span className="text-xs font-medium text-steel-500">Vacuum Center <span className="mx-2 text-steel-300">/</span> Gestão industrial</span></div>
-        <div className="flex items-center gap-5"><span className="text-xs capitalize text-steel-500">{new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date())}</span><NotificationBell /></div>
+        <div className="flex items-center gap-5"><button type="button" onClick={() => setBusca(true)} className="flex items-center gap-2 rounded-lg border border-steel-200 bg-white px-3 py-1.5 text-xs text-steel-500 hover:border-steel-300"><Search className="h-3.5 w-3.5" /> Buscar <kbd className="rounded bg-steel-100 px-1.5 py-0.5 text-[10px] font-semibold">Ctrl K</kbd></button><span className="text-xs capitalize text-steel-500">{new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date())}</span><NotificationBell /></div>
       </div>
       <ConnectionBar />
       <main id="conteudo" tabIndex={-1} className="px-4 pb-28 pt-4 outline-none sm:px-6 lg:ml-64 lg:px-10 lg:py-8">
