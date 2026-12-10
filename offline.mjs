@@ -105,7 +105,7 @@ function device(ua = '') {
 
 // ---------- Administração da rede (aba "Rede e celulares" em Configurações) ----------
 // Pasta com hotspot.ps1 e iniciar-oculto.vbs: ao lado do projeto (desenvolvimento) ou em scripts\ (pacote completo).
-const BASE = [resolve('..'), resolve('../scripts')].find((d) => existsSync(join(d, 'hotspot.ps1'))) ?? resolve('..');
+const BASE = [resolve('windows'), resolve('..'), resolve('../scripts')].find((d) => existsSync(join(d, 'hotspot.ps1'))) ?? resolve('..');
 const HOTSPOT_PS1 = join(BASE, 'hotspot.ps1');
 const LAUNCHER_VBS = join(BASE, 'iniciar-oculto.vbs');
 

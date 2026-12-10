@@ -1,40 +1,76 @@
-# Instalação no Windows
+# Instalação no Windows — passo a passo
 
-## Antes de começar
+Guia para instalar o **Vacuum Center Gestão** em um computador com Windows 10 ou 11 (64 bits).
+Esse computador vira o "servidor": guarda o banco de dados e serve o sistema para ele mesmo,
+para celulares, tablets e outros computadores.
 
-O repositório contém o código-fonte; ele não oferece um instalador `.exe`. O pacote offline que existe na pasta de distribuição chama-se `Vacuum-Center-Offline.zip`. Ele também não instala o Docker nem o Node.js.
+## O que você precisa
 
-Para usar esse pacote, o computador precisa de Windows, Node.js 20 ou superior e Docker Desktop. Na primeira inicialização, o Docker precisa baixar as imagens dos serviços do Supabase, então é necessária uma conexão com a internet. Depois disso, o banco local e os dados ficam no computador que está executando o sistema.
+- Windows 10 ou 11, 64 bits, com **virtualização ativada** na BIOS (quase todo PC atual já vem assim).
+- 8 GB de memória (recomendado) e uns 15 GB livres no disco.
+- Internet **na primeira instalação** (para baixar o Docker e o banco). Depois funciona sem internet.
+- Ser administrador do Windows (só para instalar o Docker Desktop).
 
-Baixe o [Node.js](https://nodejs.org/) e o [Docker Desktop para Windows](https://www.docker.com/products/docker-desktop/) somente dos sites oficiais. Instale os dois e reinicie o computador se o instalador solicitar.
+## Instalação (uma vez só)
 
-## Abrir o sistema
+1. Baixe o projeto: no GitHub, botão **Code › Download ZIP**. Extraia para uma pasta fixa,
+   por exemplo `C:\Vacuum-Center` (não rode de dentro do ZIP).
+2. Dê **dois cliques em `INSTALAR.cmd`**. Uma janela mostra cada passo:
+   - **[1/8] Node.js** e **[2/8] Docker Desktop:** se faltarem, ele pergunta se pode instalar
+     (responda `S`). Depois de instalar o Docker, **reinicie o PC**, abra o Docker Desktop uma vez,
+     aceite os termos e **dê dois cliques no `INSTALAR.cmd` de novo** — ele continua de onde parou.
+   - **[3/8] Dependências** e **[4/8] Banco de dados:** na primeira vez pode levar de 10 a 20 minutos.
+   - **[6/8] Primeiro administrador:** digite o e-mail, o nome e uma senha com pelo menos 12 caracteres.
+     Essa é a conta para entrar no sistema. As outras pessoas você convida depois, dentro do sistema.
+   - **[7/8] Atalhos:** responda `S` para o sistema ligar sozinho quando o Windows iniciar.
+3. No fim, o sistema abre no navegador: **http://localhost:5173**.
 
-1. Baixe `Vacuum-Center-Offline.zip` do local compartilhado pela empresa e extraia todos os arquivos. Não execute o sistema dentro do ZIP.
-2. Abra o Docker Desktop e aguarde até ele indicar que está em execução.
-3. Na pasta extraída, abra a pasta `vacuum-center-gestao`.
-4. Dê dois cliques em `Iniciar.cmd`. Mantenha a janela preta aberta enquanto usa o sistema.
-5. O navegador deve abrir em `http://localhost:5173`. Se não abrir, copie esse endereço para o navegador.
+Pode rodar o `INSTALAR.cmd` de novo a qualquer momento: ele não apaga dados nem cria outro administrador.
 
-Na primeira execução, aguarde o Docker concluir o download e a inicialização dos serviços. Isso pode levar alguns minutos. O computador precisa permanecer ligado, com o Docker e a janela de inicialização abertos.
+## Uso no dia a dia
 
-## Primeiro acesso de administrador
+| Atalho na Área de Trabalho | O que faz |
+|---|---|
+| **Vacuum Center** | Abre o sistema (e liga tudo, se estiver desligado) |
+| **Vacuum Center (Terminal)** | Liga tudo mostrando os comandos numa janela (bom para ver erros) |
+| **Vacuum Center - Celulares** | Mostra Wi-Fi, endereço e QR code para celulares |
+| **Vacuum Center - Desligar** | Desliga servidor e hotspot (os dados ficam salvos) |
 
-O sistema não cria uma conta de administrador automaticamente. A pessoa responsável pela implantação deve criar a primeira conta no painel local do Supabase, em `http://localhost:55323`, na área **Authentication > Users > Add user**, e marcar a confirmação automática. Depois, deve ajustar o e-mail em `scripts/bootstrap-admin.sql` e executar esse SQL no editor do painel.
+Com a opção de ligar junto com o Windows, nada precisa ser feito: um aviso aparece perto do relógio quando o sistema está pronto.
 
-Essa etapa exige acesso ao painel e edição de SQL. Combine-a com a pessoa que preparou a instalação antes de entregar o computador à dona da empresa. Os demais usuários entram por convite criado dentro do sistema.
+## Celulares, tablets e outros computadores
 
-## Se algo não funcionar
+No sistema, entre como administrador e abra **Configurações › Rede e celulares**:
 
-- **“Docker não encontrado” ou o banco não inicia:** abra o Docker Desktop, espere ficar pronto e tente novamente. O Docker Desktop não está dentro do ZIP.
-- **“Node não encontrado”:** instale o Node.js 20 ou superior e feche e reabra o terminal ou o Windows antes de tentar de novo.
-- **O navegador não abre:** confira se a janela `Iniciar.cmd` continua aberta e tente `http://localhost:5173`.
-- **Porta ocupada:** feche outra janela do Vacuum Center que esteja em execução e tente novamente.
-- **Falha no primeiro download:** confira a internet e tente iniciar novamente. Não apague pastas ou volumes do Docker; eles podem conter os dados locais.
-- **Não aparece a tela de login ou a conta não entra:** peça à pessoa responsável pela implantação para conferir a primeira conta de administrador e a inicialização do banco.
+- **Mesma rede / hotspot:** o PC liga o Hotspot Móvel do Windows. O celular lê o QR code do Wi-Fi,
+  conecta e depois lê o QR code do endereço (`http://192.168.137.1:5173`).
+- **Qualquer lugar (internet):** instale o **Tailscale** (gratuito, tailscale.com) neste PC, entre na sua conta e
+  clique em **Ativar link público**. Gera um endereço `https://...ts.net` que abre em qualquer aparelho, até no 4G.
 
-## Limites importantes
+## Várias unidades (matriz e filiais)
 
-O modo offline mantém o banco de dados naquele computador. Ele não sincroniza automaticamente informações com outros computadores. E-mail externo e recursos de catálogo online dependem de internet. Faça cópias de segurança do banco antes de trocar de computador ou reinstalar o Docker.
+Cada unidade instala o sistema com o `INSTALAR.cmd`. Depois, em **Configurações › Sincronizar Dados**:
+na **central**, ative e clique em **Adicionar máquina** para gerar um código; na **filial**, cole o código e ative.
+As filiais recebem todos os dados da central e enviam o que fazem. Use o Tailscale nas duas para ligar locais diferentes.
 
-O ZIP atual é um pacote de execução local, não um instalador de um clique. A empresa ainda precisa publicar um link de download fácil de encontrar e preparar a conta inicial antes de entregar o sistema à usuária.
+## E-mail (opcional)
+
+Para enviar convites e "esqueci minha senha" pelo Gmail: gere uma **senha de app** em
+https://myaccount.google.com/apppasswords e rode `windows\configurar-email.ps1`
+(clique com o botão direito › Executar com o PowerShell). Ajuste o e-mail remetente em `supabase\config.toml` (`[auth.email.smtp]`).
+
+## Se algo der errado
+
+- **"O Docker não respondeu":** abra o Docker Desktop, espere aparecer *Engine running* e rode o `INSTALAR.cmd` de novo.
+- **"Virtualização desativada" no Docker:** ative *Intel VT-x* / *AMD-V* (SVM) na BIOS do PC.
+- **O site não abre:** use o atalho **Vacuum Center (Terminal)** e veja a mensagem em vermelho; os registros ficam na pasta `logs`.
+- **Celular não conecta no hotspot:** use senha só com letras e números e banda 2,4 GHz em Configurações do Windows › Hotspot móvel.
+
+## Regras importantes (para pessoas e para assistentes de IA)
+
+- Os dados ficam nos volumes do Docker `supabase_db_<projeto>` e `supabase_storage_<projeto>`.
+  **Nunca rode `supabase db reset`, `npm run db:reset` nem apague esses volumes** — isso apaga tudo.
+- Para reiniciar o banco sem perder dados: `npx supabase stop` e depois `npx supabase start`.
+- A senha do e-mail fica em `supabase\.env`, que não vai para o GitHub. Não a coloque em outros arquivos.
+- Instalação sem perguntas (automação): defina `VC_ADMIN_EMAIL`, `VC_ADMIN_NOME`, `VC_ADMIN_SENHA`,
+  `VC_AUTOSTART=S` e `VC_INSTALAR_PROGRAMAS=S` antes de rodar `windows\instalar.ps1`.

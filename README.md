@@ -10,15 +10,20 @@ Painel para acompanhamento operacional da produção de termoformadoras (Vacuum 
 
 ---
 
-## Quer usar o sistema?
+## Quer usar o sistema? (Windows)
 
-O repositório contém o código-fonte, não um instalador de Windows. O pacote offline distribuído chama-se `Vacuum-Center-Offline.zip`; ele exige Node.js 20 ou superior e Docker Desktop instalados separadamente. Na primeira inicialização, o Docker baixa imagens pela internet.
+**Instalação com um duplo clique:** baixe o repositório (botão **Code › Download ZIP** ou `git clone`), extraia numa pasta e dê dois cliques em **`INSTALAR.cmd`**. Ele faz tudo, nesta ordem, mostrando cada passo:
 
-Siga o guia passo a passo em [`docs/INSTALACAO-WINDOWS.md`](docs/INSTALACAO-WINDOWS.md). Ele também explica como obter o primeiro acesso e o que fazer quando o sistema não inicia.
+1. instala o **Node.js** e o **Docker Desktop** se faltarem (pede confirmação; o Docker pede reiniciar o PC uma vez);
+2. instala as dependências e sobe o **banco de dados local** (na 1ª vez baixa ~2 GB de imagens);
+3. prepara o site, pede **e-mail, nome e senha do primeiro administrador**;
+4. cria os atalhos na Área de Trabalho e, se você quiser, liga o sistema junto com o Windows.
 
-**Importante:** o modo offline guarda os dados nesse computador e não sincroniza com outros. A primeira conta de administrador precisa ser preparada por quem instala o sistema. O ZIP não é um instalador de um clique e não instala o Docker.
+Depois: o sistema abre em `http://localhost:5173`. Celulares, tablets e outros computadores entram pela aba **Configurações › Rede e celulares** (hotspot do PC com QR code, ou link pela internet com Tailscale). Várias unidades trocam dados pela aba **Configurações › Sincronizar Dados**.
 
-Use o arquivo com nome exato `Vacuum-Center-Offline.zip` para esse modo. Os arquivos `Vacuum-Center-Portatil.zip` e `Vacuum-Center-Estudio-3D.zip` contêm páginas HTML demonstrativas; `Vacuum-Center-Android-iOS-Windows.zip` é um pacote de arquivos de aplicativo web. Eles não substituem o sistema de gestão com banco local.
+Guia completo, em linguagem simples, com solução de problemas: [`docs/INSTALACAO-WINDOWS.md`](docs/INSTALACAO-WINDOWS.md).
+
+> **Os dados não ficam no GitHub.** Uma instalação nova começa vazia. Para levar os dados de uma instalação existente, use o pacote completo (ZIP com cópia do banco) ou conecte a nova máquina como filial em **Sincronizar Dados**.
 
 ## 1. Módulos
 
@@ -87,14 +92,16 @@ Pré-requisitos: Node 20+, [Supabase CLI](https://supabase.com/docs/guides/cli),
 ```bash
 npm install
 supabase start                      # sobe Postgres, Auth, Studio e Inbucket (e-mails locais)
-supabase db reset                   # aplica migrations + seed fictício
+supabase db reset                   # SÓ em desenvolvimento: APAGA o banco e aplica migrations + seed
 cp .env.example .env.local          # cole a anon key exibida pelo `supabase start`
 cp supabase/functions/.env.example supabase/functions/.env
 npm run functions:serve             # Edge Functions (em outro terminal)
 npm run dev                         # http://localhost:5173
 ```
 
-**Primeiro administrador:** crie o usuário em Studio (http://localhost:54323) › Authentication › Add user (auto-confirmar), ajuste o e-mail em `scripts/bootstrap-admin.sql` e execute no SQL Editor. A partir daí todos os acessos são criados por convite. Em desenvolvimento, os e-mails caem no Inbucket (http://localhost:54324).
+**Em uma instalação de verdade, use o `INSTALAR.cmd`** (cria o administrador sem precisar do Studio).
+
+**Primeiro administrador (manual):** crie o usuário em Studio (http://localhost:54323) › Authentication › Add user (auto-confirmar), ajuste o e-mail em `scripts/bootstrap-admin.sql` e execute no SQL Editor. A partir daí todos os acessos são criados por convite. Em desenvolvimento, os e-mails caem no Inbucket (http://localhost:54324).
 
 > O domínio corporativo padrão é `vacuumcenter.com.br` (Configurações › Segurança). Ajuste antes de convidar.
 

@@ -9,3 +9,8 @@ supabase/functions/.env
 # backups locais de configuracao
 *.bak
 .env.local.bak
+
+# Gerados pelos scripts do Windows
+logs/
+windows/Acesso-*.png
+windows/Acesso-*.html
