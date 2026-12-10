@@ -77,7 +77,7 @@ if ($LASTEXITCODE -ge 8) { Estado 'Guardando a versao atual' 'erro' 'Nao foi pos
 
 # Ajustes locais do config.toml (nome do projeto e portas) sao mantidos na versao nova.
 $cfgVelho = Get-Content (Join-Path $Destino 'supabase\config.toml')
-$hashCfgVelho = Hash (Join-Path $Destino 'supabase\config.toml')
+$textoCfgVelho = ($cfgVelho -join "`n").Trim()
 $hashLockVelho = Hash (Join-Path $Destino 'package-lock.json')
 
 # 3) Para o servidor
@@ -120,7 +120,7 @@ if ((Hash (Join-Path $Destino 'package-lock.json')) -ne $hashLockVelho -or -not 
 }
 
 # 6) Banco: reinicia se a configuracao mudou (os dados ficam) e aplica as mudancas de estrutura
-if ((Hash $cfgPath) -ne $hashCfgVelho) {
+if ((($cfgNovo -join "`n").Trim()) -ne $textoCfgVelho) {
     Estado 'Reiniciando o banco com a nova configuracao'
     Supabase 'stop' | Out-Null
     if (-not (Supabase 'start -x imgproxy,logflare,vector,supavisor')) { Voltar 'O banco nao religou com a nova configuracao.' }
