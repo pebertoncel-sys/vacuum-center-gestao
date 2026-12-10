@@ -413,6 +413,7 @@ export interface EmployeeRow {
   job_function_id: string | null;
   job_function_name: string | null;
   hire_date: string | null;
+  is_sector_lead?: boolean;
 }
 
 export type PaymentStatus = 'PENDENTE' | 'PAGO' | 'CANCELADO';

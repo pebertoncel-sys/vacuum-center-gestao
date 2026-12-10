@@ -11,7 +11,7 @@ import { assignmentSchema } from '@/lib/validation';
 import { orNull, useDepartments, useEmployees, useJobFunctions } from '@/lib/pickers';
 import { Can } from '@/auth/guards';
 import type { EmployeeRow } from '@/types/domain';
-import { Card, PageHeader, StatusBadge, Table } from '@/components/ui/Data';
+import { Badge, Card, PageHeader, StatusBadge, Table } from '@/components/ui/Data';
 import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select } from '@/components/ui/Form';
@@ -74,10 +74,10 @@ export function EmployeesPage() {
             {rows.map((e) => (
               <tr key={e.id}>{sel.cell(e.id)}
                 <td className="td">
-                  <p className="font-medium">{e.full_name}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-medium">{e.full_name}{e.is_sector_lead && <Badge tone="accent">Chefe do setor</Badge>}</p>
                   <p className="text-xs text-steel-500">{e.email}{e.job_title ? ` · ${e.job_title}` : ''}</p>
                 </td>
-                <td className="td text-steel-600">{ROLE_LABELS[e.role]}</td>
+                <td className="td text-steel-600">{ROLE_LABELS[e.role]}{e.is_sector_lead && <span className="block text-xs font-medium text-heat-700">Chefe</span>}</td>
                 <td className="td">{e.department_name ?? <span className="text-steel-400">—</span>}</td>
                 <td className="td">{e.job_function_name ?? <span className="text-steel-400">—</span>}</td>
                 <td className="td whitespace-nowrap">{formatDate(e.hire_date)}</td>

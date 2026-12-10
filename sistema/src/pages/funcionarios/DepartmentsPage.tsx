@@ -39,6 +39,18 @@ export function DepartmentsPage() {
 
   const names = useMemo(() => new Map((departments.data ?? []).map((d) => [d.id, d.name])), [departments.data]);
   const people = useMemo(() => new Map((employees.data ?? []).map((e) => [e.id, e.full_name])), [employees.data]);
+  // Equipe de cada setor/área (chefes primeiro) para mostrar na tabela
+  const equipe = useMemo(() => {
+    const map = new Map<string, { id: string; nome: string; chefe: boolean; ativo: boolean }[]>();
+    for (const e of employees.data ?? []) {
+      if (!e.department_id) continue;
+      const l = map.get(e.department_id) ?? [];
+      l.push({ id: e.id, nome: e.full_name, chefe: !!e.is_sector_lead, ativo: e.status === 'ACTIVE' });
+      map.set(e.department_id, l);
+    }
+    for (const l of map.values()) l.sort((a, b) => Number(b.chefe) - Number(a.chefe) || a.nome.localeCompare(b.nome));
+    return map;
+  }, [employees.data]);
   const unassigned = stats.get('__none__')?.total ?? 0;
 
   const toggle = useMutation({
@@ -79,7 +91,8 @@ export function DepartmentsPage() {
                 <th className="th">Setor / área</th>
                 <th className="th">Tipo</th>
                 <th className="th">Setor superior</th>
-                <th className="th">Responsável</th>
+                <th className="th">Responsável / chefe</th>
+                <th className="th">Equipe</th>
                 <th className="th text-right">Funcionários</th>
                 <th className="th text-right">Ativos</th>
                 <th className="th">Status</th>
@@ -96,7 +109,30 @@ export function DepartmentsPage() {
                 </td>
                 <td className="td">{DEPARTMENT_KIND[d.kind]}</td>
                 <td className="td">{d.parent_id ? names.get(d.parent_id) : '—'}</td>
-                <td className="td">{d.manager_id ? people.get(d.manager_id) ?? '—' : '—'}</td>
+                <td className="td">
+                  {(() => {
+                    const chefes = (equipe.get(d.id) ?? []).filter((m) => m.chefe && m.id !== d.manager_id);
+                    const resp = d.manager_id ? people.get(d.manager_id) : null;
+                    if (!resp && !chefes.length) return <span className="text-steel-400">—</span>;
+                    return (
+                      <div className="space-y-1">
+                        {resp && <p>{resp}{equipe.get(d.id)?.some((m) => m.id === d.manager_id && m.chefe) && <> <Badge tone="accent">Chefe</Badge></>}</p>}
+                        {chefes.map((c) => <p key={c.id}>{c.nome} <Badge tone="accent">Chefe</Badge></p>)}
+                      </div>
+                    );
+                  })()}
+                </td>
+                <td className="td">
+                  {equipe.get(d.id)?.length ? (
+                    <ul className="flex max-w-xs flex-wrap gap-1">
+                      {equipe.get(d.id)!.map((m) => (
+                        <li key={m.id} className={`rounded-full px-2 py-0.5 text-xs ${m.chefe ? 'bg-heat-50 font-medium text-heat-800 ring-1 ring-heat-200' : 'bg-steel-100 text-steel-700'} ${m.ativo ? '' : 'opacity-60'}`}>
+                          {m.nome}{m.chefe ? ' · chefe' : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <span className="text-steel-400">Ninguém vinculado</span>}
+                </td>
                 <td className="td text-right tabular-nums">{stats.get(d.id)?.total ?? 0}</td>
                 <td className="td text-right tabular-nums">{stats.get(d.id)?.active ?? 0}</td>
                 <td className="td"><Badge tone={d.active ? 'success' : 'neutral'}>{d.active ? 'Ativo' : 'Inativo'}</Badge></td>
