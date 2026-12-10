@@ -1,0 +1,159 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Copy, Eye, EyeOff, Power, RefreshCw, Smartphone, Wifi } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { Badge, Card, Table } from '@/components/ui/Data';
+import { Button } from '@/components/ui/Button';
+import { Alert, QueryState } from '@/components/ui/Feedback';
+import { useToast } from '@/components/ui/Toast';
+
+interface Rede {
+  porta: number;
+  enderecos: { url: string; rede: string; hotspot: boolean }[];
+  recomendado: string | null;
+  hotspot: { disponivel: boolean; estado?: string; ssid?: string; senha?: string; aparelhos?: number; maximo?: number };
+  autostart: { disponivel: boolean; ativo: boolean };
+  acessos: { ip: string; aparelho: string; em: string }[];
+}
+
+const offline = import.meta.env.MODE === 'offline';
+
+/** Chama as rotas de administração do servidor local (offline.mjs), com a sessão do usuário. */
+async function api<T>(path: string, body?: unknown): Promise<T> {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch(`/__vc/${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      'content-type': 'application/json',
+      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+      authorization: `Bearer ${data.session?.access_token ?? ''}`,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let json: { error?: string } & T;
+  try { json = await res.json(); } catch { throw new Error('O servidor deste computador não respondeu.'); }
+  if (!res.ok) throw new Error(json.error ?? 'Não foi possível concluir a operação.');
+  return json;
+}
+
+export function NetworkPanel() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [verSenha, setVerSenha] = useState(false);
+  const q = useQuery({ queryKey: ['rede-local'], queryFn: () => api<Rede>('rede'), enabled: offline, refetchInterval: 10000 });
+
+  const hotspot = useMutation({
+    mutationFn: (acao: 'ligar' | 'desligar') => api<{ message: string }>('hotspot', { acao }),
+    onSuccess: (r) => { toast.success(r.message); qc.invalidateQueries({ queryKey: ['rede-local'] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const autostart = useMutation({
+    mutationFn: (ativo: boolean) => api<{ message: string }>('autostart', { ativo }),
+    onSuccess: (r) => { toast.success(r.message); qc.invalidateQueries({ queryKey: ['rede-local'] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  if (!offline) {
+    return <Alert tone="info" title="Disponível só na versão local">Esta aba controla o computador que guarda o banco de dados (rede local e hotspot).</Alert>;
+  }
+
+  const copiar = (t: string) => navigator.clipboard?.writeText(t).then(() => toast.success('Copiado.'), () => toast.error('Não foi possível copiar.'));
+  const neste = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+  return (
+    <QueryState isLoading={q.isLoading} error={q.error}>
+      {q.data && (() => {
+        const d = q.data;
+        const ligado = d.hotspot.estado === 'On';
+        return (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card title="Acesso pelo celular, tablet e outros computadores">
+              {d.recomendado ? (
+                <div className="text-center">
+                  <img src={`/__vc/qr.png?url=${encodeURIComponent(d.recomendado)}`} alt={`QR code de ${d.recomendado}`} className="mx-auto h-56 w-56" />
+                  <p className="mt-2 text-lg font-semibold text-steel-700 break-all">{d.recomendado}</p>
+                  <div className="mt-2 flex justify-center gap-2">
+                    <Button size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.recomendado!)}>Copiar endereço</Button>
+                    <Button size="sm" variant="ghost" icon={<RefreshCw className="h-4 w-4" />} onClick={() => q.refetch()}>Atualizar</Button>
+                  </div>
+                  <p className="mt-3 text-sm text-slate-500">Leia o QR code com a câmera ou digite o endereço no navegador. O aparelho precisa estar na rede deste computador.</p>
+                </div>
+              ) : (
+                <Alert tone="warning" title="Nenhuma rede encontrada">Ligue o hotspot ou conecte este computador a um Wi-Fi.</Alert>
+              )}
+              {d.enderecos.length > 1 && (
+                <ul className="mt-4 space-y-1 text-sm text-slate-600">
+                  {d.enderecos.map((e) => (
+                    <li key={e.url}><span className="font-mono">{e.url}</span> — {e.hotspot ? 'hotspot deste PC' : e.rede}</li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+
+            <Card
+              title={<span className="inline-flex items-center gap-2"><Wifi className="h-4 w-4" /> Hotspot deste computador</span>}
+              actions={d.hotspot.disponivel ? <Badge tone={ligado ? 'success' : 'neutral'}>{ligado ? 'Ligado' : 'Desligado'}</Badge> : undefined}
+            >
+              {!d.hotspot.disponivel ? (
+                <Alert tone="info">O controle do hotspot não está instalado neste computador.</Alert>
+              ) : (
+                <>
+                  <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-2 text-sm">
+                    <dt className="text-slate-500">Rede Wi-Fi</dt><dd className="font-medium">{d.hotspot.ssid}</dd>
+                    <dt className="text-slate-500">Senha</dt>
+                    <dd className="flex items-center gap-2">
+                      <span className="font-mono">{verSenha ? d.hotspot.senha : '••••••••'}</span>
+                      <button type="button" className="text-slate-500 hover:text-slate-800" onClick={() => setVerSenha((v) => !v)} aria-label={verSenha ? 'Ocultar senha' : 'Mostrar senha'}>
+                        {verSenha ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </dd>
+                    <dt className="text-slate-500">Aparelhos</dt><dd>{d.hotspot.aparelhos ?? 0} de {d.hotspot.maximo ?? 8}</dd>
+                  </dl>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {ligado ? (
+                      <Button variant="danger" icon={<Power className="h-4 w-4" />} loading={hotspot.isPending}
+                        onClick={() => { if (window.confirm('Desligar o hotspot? Os celulares conectados nele perdem o acesso' + (neste ? '.' : ', inclusive este aparelho.'))) hotspot.mutate('desligar'); }}>
+                        Desligar hotspot
+                      </Button>
+                    ) : (
+                      <Button icon={<Power className="h-4 w-4" />} loading={hotspot.isPending} onClick={() => hotspot.mutate('ligar')}>Ligar hotspot</Button>
+                    )}
+                  </div>
+                  <p className="mt-3 text-sm text-slate-500">Para trocar o nome, a senha ou a banda (use 2,4 GHz), vá em Configurações do Windows → Rede e Internet → Hotspot móvel.</p>
+                </>
+              )}
+            </Card>
+
+            <Card title="Ligar sozinho com o Windows">
+              {!d.autostart.disponivel ? (
+                <Alert tone="info">O inicializador automático não está instalado neste computador.</Alert>
+              ) : (
+                <label className="flex items-start gap-3">
+                  <input type="checkbox" className="mt-1 h-4 w-4" checked={d.autostart.ativo} disabled={autostart.isPending}
+                    onChange={(e) => autostart.mutate(e.target.checked)} />
+                  <span>
+                    <span className="font-medium">Ao entrar no Windows, ligar Docker, hotspot e servidor</span>
+                    <span className="block text-sm text-slate-500">Sem janela de comandos. Um aviso aparece perto do relógio quando o sistema estiver pronto.</span>
+                  </span>
+                </label>
+              )}
+            </Card>
+
+            <Card title={<span className="inline-flex items-center gap-2"><Smartphone className="h-4 w-4" /> Aparelhos que acessaram</span>}>
+              {d.acessos.length === 0 ? (
+                <p className="text-sm text-slate-500">Nenhum acesso desde que o servidor ligou.</p>
+              ) : (
+                <Table head={<tr><th>Aparelho</th><th>Endereço</th><th>Primeiro acesso</th></tr>}>
+                  {d.acessos.map((a) => (
+                    <tr key={a.ip}><td>{a.aparelho}</td><td className="font-mono">{a.ip}</td><td>{new Date(a.em).toLocaleTimeString('pt-BR')}</td></tr>
+                  ))}
+                </Table>
+              )}
+              <p className="mt-3 text-xs text-slate-500">Lista desde a última vez que o servidor foi ligado.</p>
+            </Card>
+          </div>
+        );
+      })()}
+    </QueryState>
+  );
+}

@@ -9,6 +9,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Button } from '@/components/ui/Button';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { useToast } from '@/components/ui/Toast';
+import { NetworkPanel } from './NetworkPanel';
 
 type Values = Record<string, unknown>;
 
@@ -50,7 +51,7 @@ function fromForm(type: string, v: string | boolean, min?: number, max?: number)
 }
 
 export function SettingsPage() {
-  const [tab, setTab] = useState<'security' | 'smtp' | 'general' | 'access'>('security');
+  const [tab, setTab] = useState<'security' | 'smtp' | 'general' | 'access' | 'network'>('security');
   return (
     <>
       <PageHeader eyebrow="Administração" title="Configurações gerais" description="Políticas de segurança, e-mail e regras de acesso por setor. Todas as alterações são auditadas." />
@@ -62,9 +63,10 @@ export function SettingsPage() {
           { id: 'smtp', label: 'E-mail (SMTP)' },
           { id: 'general', label: 'Geral' },
           { id: 'access', label: 'Regras de acesso' },
+          { id: 'network', label: 'Rede e celulares' },
         ]}
       />
-      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : <SettingsForm group={tab} />}</div>
+      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : tab === 'network' ? <NetworkPanel /> : <SettingsForm group={tab} />}</div>
     </>
   );
 }
