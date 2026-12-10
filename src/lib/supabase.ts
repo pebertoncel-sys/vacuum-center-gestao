@@ -1,16 +1,14 @@
 import { createClient, FunctionsFetchError, FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
 
-const url = import.meta.env.VITE_SUPABASE_URL;
+const offline = import.meta.env.MODE === 'offline';
+// Versão de rede local: o servidor (offline.mjs) repassa a API do banco pela mesma
+// origem do app, então celulares e tablets usam o endereço pelo qual abriram o sistema.
+const url = offline ? window.location.origin : import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 if (!url || !anonKey) {
   // Falha cedo e de forma clara em vez de requisições silenciosamente quebradas
   throw new Error('Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no arquivo .env.local');
-}
-
-const offline = import.meta.env.MODE === 'offline';
-if (offline && (url !== 'http://127.0.0.1:55321' || !['localhost', '127.0.0.1'].includes(location.hostname))) {
-  throw new Error('A versão offline exige o servidor e o banco locais.');
 }
 if (import.meta.env.PROD && !offline && !url.startsWith('https://')) {
   throw new Error('Em produção, VITE_SUPABASE_URL deve usar HTTPS');

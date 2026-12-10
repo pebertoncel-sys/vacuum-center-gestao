@@ -54,7 +54,7 @@ export function LoginPage() {
 
   return (
     <BrandEntrance edition="login">{replay =>
-    <AuthLayout title="Bem-vindo de volta." subtitle="Use seu e-mail corporativo para acessar o painel." replay={replay}>
+    <AuthLayout title="Bem-vindo de volta." subtitle="Use seu e-mail para acessar o painel." replay={replay}>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         {signOutReason && <Alert tone="info">{signOutReason}</Alert>}
         {notice && <Alert tone="success">{notice}</Alert>}

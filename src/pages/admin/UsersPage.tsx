@@ -317,7 +317,7 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         <Field label="Nome completo" error={errors.full_name?.message} required>
           <Input autoComplete="off" {...register('full_name')} />
         </Field>
-        <Field label="E-mail" error={errors.email?.message} hint="Funcionários: use o e-mail corporativo." required>
+        <Field label="E-mail" error={errors.email?.message} hint="Qualquer e-mail: Gmail, Outlook, Hotmail, Yahoo ou do domínio da empresa." required>
           <Input type="email" autoComplete="off" {...register('email')} />
         </Field>
         <Field label="Setor (papel de acesso)" error={errors.role?.message} required>

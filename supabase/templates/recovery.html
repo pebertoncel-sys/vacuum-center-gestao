@@ -8,7 +8,7 @@
           <h1 style="font-size: 20px; margin: 8px 0 16px">Redefinição de senha</h1>
           <p>Recebemos uma solicitação para redefinir a senha da sua conta.</p>
           <p style="margin: 24px 0">
-            <a href="{{ .SiteURL }}/redefinir-senha?token_hash={{ .TokenHash }}&type=recovery"
+            <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery"
                style="background: #1e3a5f; color: #fff; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: bold">
               Criar nova senha
             </a>

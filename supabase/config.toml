@@ -32,7 +32,14 @@ port = 55324
 [auth]
 enabled = true
 site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173/redefinir-senha"]
+# Rede local: celulares e tablets abrem o app pelo IP deste PC (192.168.x.x, 10.x.x.x, 172.16-31.x.x).
+additional_redirect_urls = [
+  "http://localhost:5173/redefinir-senha",
+  "http://127.0.0.1:5173/redefinir-senha",
+  "http://192.168.**:5173/redefinir-senha",
+  "http://10.**:5173/redefinir-senha",
+  "http://172.**:5173/redefinir-senha",
+]
 jwt_expiry = 900                # access token de 15 min (suspensão tem efeito rápido)
 enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
