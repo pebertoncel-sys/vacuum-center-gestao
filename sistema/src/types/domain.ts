@@ -56,7 +56,8 @@ export type Permission =
   | 'work_reports.create'
   | 'work_reports.review'
   | 'work_reports.review_all'
-  | 'messages.use';
+  | 'messages.use'
+  | 'storage.manage';
 
 export interface MyAccess {
   profile: {

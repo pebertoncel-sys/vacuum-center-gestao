@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { visibleNav, type IconName } from '@/lib/navigation';
 import { ROLE_LABELS } from '@/lib/labels';
 import { useUnreadCount } from '@/lib/notifications';
+import { useMensagensNaoLidas } from '@/lib/mensagens';
 import { Brand } from './Brand';
 import { ConnectionBar } from './ConnectionBar';
 
@@ -102,6 +103,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                       <>
                         <Icon className={clsx('h-4 w-4', isActive ? 'text-heat-400' : 'text-steel-400 group-hover:text-steel-200')} aria-hidden />
                         {item.label}
+                        {item.path === '/mensagens' && <ContadorMensagens className="ml-auto" />}
                       </>
                     )}
                   </NavLink>
@@ -149,6 +151,15 @@ function UserBox({ onNavigate }: { onNavigate?: () => void }) {
 
 /** Barra inferior do celular/tablet: Início, os favoritos (ou as áreas mais usadas) e Menu. */
 const PREFERIDOS = ['/mensagens', '/tarefas', '/pedidos', '/producao', '/estoque/materiais', '/estoque/requisicoes', '/manutencao/maquinas', '/funcionarios', '/portal', '/notificacoes'];
+function ContadorMensagens({ className }: { className?: string }) {
+  const n = useMensagensNaoLidas().data ?? 0;
+  if (!n) return null;
+  return (
+    <span className={clsx('flex h-5 min-w-5 items-center justify-center rounded-full bg-heat-500 px-1.5 text-[11px] font-bold text-white', className)}
+      aria-label={`${n} mensagem(ns) não lida(s)`}>{n > 99 ? '99+' : n}</span>
+  );
+}
+
 function BottomNav({ onMenu }: { onMenu: () => void }) {
   const { access } = useAuth();
   const itens = visibleNav(access?.permissions ?? []).flatMap((s) => s.items);
@@ -172,7 +183,10 @@ function BottomNav({ onMenu }: { onMenu: () => void }) {
               <NavLink to={item.path} end={item.path === '/' || item.path === '/producao'}
                 className={({ isActive }) => clsx('flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium',
                   isActive ? 'text-heat-600' : 'text-steel-500 active:text-steel-800')}>
-                <Icon className="h-5 w-5" aria-hidden />
+                <span className="relative">
+                  <Icon className="h-5 w-5" aria-hidden />
+                  {item.path === '/mensagens' && <ContadorMensagens className="absolute -right-3 -top-2" />}
+                </span>
                 <span className="max-w-[5.5rem] truncate">{item.label}</span>
               </NavLink>
             </li>

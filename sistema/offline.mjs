@@ -4,7 +4,7 @@
 // A API do banco é repassada pela mesma porta (/auth, /rest, /functions, /storage),
 // então só a porta 5173 precisa ficar acessível na rede.
 import { createServer, request } from 'node:http';
-import { readFile, writeFile, mkdir, rm, readdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, readdir, stat, statfs } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { networkInterfaces } from 'node:os';
@@ -127,18 +127,27 @@ function psFile(file, ...args) {
   const r = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file, ...args], { encoding: 'utf8', timeout: 90000, windowsHide: true });
   return { ok: r.status === 0, out: (r.stdout ?? '').trim() };
 }
-/** Só administradores (permissão settings.manage), conferido no banco com a sessão do próprio usuário. */
-async function isAdmin(req) {
+/** Acesso do usuário da requisição, conferido no banco com a sessão dele. */
+async function acessoDe(req) {
   const auth = req.headers.authorization; const apikey = req.headers.apikey;
-  if (!auth || !apikey) return false;
+  if (!auth || !apikey) return null;
   try {
     const r = await fetch(`http://${API.host}:${API.port}/rest/v1/rpc/get_my_access`, {
       method: 'POST', headers: { authorization: auth, apikey, 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000),
     });
-    if (!r.ok) return false;
+    if (!r.ok) return null;
     const a = await r.json();
-    return a?.profile?.status === 'ACTIVE' && Array.isArray(a?.permissions) && a.permissions.includes('settings.manage');
-  } catch { return false; }
+    return a?.profile?.status === 'ACTIVE' && Array.isArray(a?.permissions) ? a : null;
+  } catch { return null; }
+}
+/** Só administradores (permissão settings.manage). */
+async function isAdmin(req) {
+  return !!(await acessoDe(req))?.permissions.includes('settings.manage');
+}
+/** Só o TI: perfil administrador com a permissão storage.manage. */
+async function isTI(req) {
+  const a = await acessoDe(req);
+  return !!a && a.profile?.role === 'admin' && a.permissions.includes('storage.manage');
 }
 function startupLink() {
   const r = ps("[Environment]::GetFolderPath('Startup')");
@@ -305,6 +314,10 @@ async function admin(req, res) {
       ? ps(`$s=New-Object -ComObject WScript.Shell; $l=$s.CreateShortcut($env:VC_A0); $l.TargetPath="$env:WINDIR\\System32\\wscript.exe"; $l.Arguments='"'+$env:VC_A1+'"'; $l.WorkingDirectory=$env:VC_A2; $l.Description='Liga Docker, hotspot e servidor do Vacuum Center ao entrar no Windows'; $l.IconLocation="$env:WINDIR\\System32\\shell32.dll,13"; $l.Save()`, lnk, LAUNCHER_VBS, BASE)
       : ps('Remove-Item -LiteralPath $env:VC_A0 -Force -ErrorAction SilentlyContinue', lnk);
     return sendJson(res, 200, { message: ativo ? 'O sistema vai ligar sozinho ao entrar no Windows.' : 'Inicialização automática desligada.', ativo: existsSync(lnk), ok: r.ok });
+  }
+  if (path.startsWith('/__vc/armazenamento')) {
+    if (!(await isTI(req))) return sendJson(res, 403, { error: 'Apenas o TI pode ver e limpar o armazenamento.' });
+    return armazenamentoAdmin(req, res, path);
   }
   if (path.startsWith('/__vc/sync')) return syncAdmin(req, res, path);
   if (path.startsWith('/__vc/atualizacao')) return atualizacaoAdmin(req, res, path);
@@ -609,6 +622,92 @@ async function cicloAtualizacao() {
 setTimeout(cicloAtualizacao, 2 * 60_000);
 setTimeout(() => verificarAtualizacao(), 15_000);
 setInterval(cicloAtualizacao, 60 * 60_000);
+
+// ---------- Armazenamento (aba "Armazenamento" em Configurações, só TI) ----------
+const BACKUPS_DIR = resolve('..', 'backups');
+const MANTER_BACKUPS = 5;
+/** "12.98GB" -> bytes */
+function bytesDe(t) {
+  const m = String(t ?? '').match(/([\d.]+)\s*([kKMGT]?B)/);
+  if (!m) return 0;
+  return Math.round(Number(m[1]) * ({ B: 1, kB: 1e3, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12 }[m[2]] ?? 1));
+}
+function docker(args, timeout = 60000) {
+  const r = spawnSync('docker', args, { encoding: 'utf8', timeout, windowsHide: true });
+  return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
+}
+/** Imagens antigas do Supabase que nenhum container usa (sobras de atualizações). Não mexe em imagens de outros programas. */
+function imagensAntigas() {
+  const usadas = new Set();
+  const ids = docker(['ps', '-aq']).out.split(/\s+/).filter(Boolean);
+  if (ids.length) docker(['inspect', '--format', '{{.Image}}', ...ids]).out.split(/\r?\n/).forEach((x) => usadas.add(x.trim()));
+  return docker(['images', '--no-trunc', '--format', '{{.ID}}\t{{.Repository}}:{{.Tag}}\t{{.Size}}']).out.split(/\r?\n/)
+    .map((l) => l.split('\t')).filter((c) => c.length === 3)
+    .map(([id, nome, tam]) => ({ id, nome, bytes: bytesDe(tam) }))
+    .filter((i) => i.nome.startsWith('public.ecr.aws/supabase/') && !usadas.has(i.id));
+}
+async function listarBackups() {
+  try {
+    const nomes = (await readdir(BACKUPS_DIR)).filter((n) => n.endsWith('.sql'));
+    const itens = await Promise.all(nomes.map(async (n) => { const st = await stat(join(BACKUPS_DIR, n)); return { nome: n, bytes: st.size, em: st.mtime.toISOString() }; }));
+    return itens.sort((a, b) => b.em.localeCompare(a.em));
+  } catch { return []; }
+}
+async function discoDocker() {
+  const pasta = join(process.env.LOCALAPPDATA ?? '', 'Docker', 'wsl');
+  let total = 0;
+  for (const sub of ['disk', 'main', 'data']) {
+    try { for (const n of await readdir(join(pasta, sub))) if (/\.vhdx$/i.test(n)) total += (await stat(join(pasta, sub, n))).size; } catch { /* não existe */ }
+  }
+  return total || null;
+}
+async function armazenamentoAdmin(req, res, path) {
+  try {
+    if (path === '/__vc/armazenamento' && req.method === 'GET') {
+      let disco = null;
+      try {
+        const f = await statfs(resolve('.').slice(0, 3));
+        disco = { unidade: resolve('.').slice(0, 2), total: f.blocks * f.bsize, livre: f.bavail * f.bsize };
+      } catch { /* sem informação */ }
+      const df = docker(['system', 'df', '--format', '{{json .}}']);
+      const tipos = df.ok ? df.out.split(/\r?\n/).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
+      const de = (t) => tipos.find((x) => x.Type === t);
+      const antigas = df.ok ? imagensAntigas() : [];
+      const backups = await listarBackups();
+      return sendJson(res, 200, {
+        disco,
+        docker: df.ok ? {
+          arquivo_disco: await discoDocker(),
+          imagens: bytesDe(de('Images')?.Size), volumes: bytesDe(de('Local Volumes')?.Size),
+          cache: bytesDe(de('Build Cache')?.Size), containers: bytesDe(de('Containers')?.Size),
+          imagens_antigas: { quantidade: antigas.length, bytes: antigas.reduce((s, i) => s + i.bytes, 0), nomes: antigas.map((i) => i.nome) },
+        } : null,
+        backups: { quantidade: backups.length, bytes: backups.reduce((s, b) => s + b.bytes, 0), manter: MANTER_BACKUPS, itens: backups.slice(0, 50) },
+      });
+    }
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
+    const { acao } = await readBody(req);
+    if (acao === 'imagens') {
+      let ok = 0; let liberado = 0;
+      for (const i of imagensAntigas()) { if (docker(['rmi', i.id], 180000).ok) { ok += 1; liberado += i.bytes; } }
+      console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Armazenamento: ${ok} imagem(ns) antiga(s) do Docker removida(s).`);
+      return sendJson(res, 200, { message: ok ? `${ok} versão(ões) antiga(s) removida(s) (~${(liberado / 1e9).toFixed(1)} GB).` : 'Nada para remover.' });
+    }
+    if (acao === 'cache') {
+      const r = docker(['builder', 'prune', '-f'], 180000);
+      return sendJson(res, r.ok ? 200 : 500, r.ok ? { message: 'Cache do Docker limpo.' } : { error: 'Não consegui limpar o cache do Docker.' });
+    }
+    if (acao === 'backups') {
+      const antigos = (await listarBackups()).slice(MANTER_BACKUPS);
+      for (const b of antigos) await rm(join(BACKUPS_DIR, b.nome), { force: true });
+      console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Armazenamento: ${antigos.length} backup(s) antigo(s) apagado(s).`);
+      return sendJson(res, 200, { message: antigos.length ? `${antigos.length} backup(s) antigo(s) apagado(s). Os ${MANTER_BACKUPS} mais recentes foram mantidos.` : 'Nada para apagar.' });
+    }
+    return sendJson(res, 400, { error: 'Ação inválida.' });
+  } catch (e) {
+    return sendJson(res, 500, { error: e?.message ?? 'Falha ao ler o armazenamento.' });
+  }
+}
 
 async function atualizacaoAdmin(req, res, path) {
   try {

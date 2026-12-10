@@ -12,6 +12,8 @@ import { useToast } from '@/components/ui/Toast';
 import { NetworkPanel } from './NetworkPanel';
 import { SyncPanel } from './SyncPanel';
 import { UpdatesPanel } from './UpdatesPanel';
+import { StoragePanel } from './StoragePanel';
+import { useAuth } from '@/auth/AuthProvider';
 
 type Values = Record<string, unknown>;
 
@@ -53,7 +55,10 @@ function fromForm(type: string, v: string | boolean, min?: number, max?: number)
 }
 
 export function SettingsPage() {
-  const [tab, setTab] = useState<'security' | 'smtp' | 'general' | 'access' | 'network' | 'sync' | 'updates'>('security');
+  const { access } = useAuth();
+  // Armazenamento: só o TI (perfil administrador com storage.manage)
+  const ti = access?.profile.role === 'admin' && !!access?.permissions.includes('storage.manage');
+  const [tab, setTab] = useState<'security' | 'smtp' | 'general' | 'access' | 'network' | 'sync' | 'updates' | 'storage'>('security');
   return (
     <>
       <PageHeader eyebrow="Administração" title="Configurações gerais" description="Políticas de segurança, e-mail e regras de acesso por setor. Todas as alterações são auditadas." />
@@ -68,9 +73,10 @@ export function SettingsPage() {
           { id: 'network', label: 'Rede e celulares' },
           { id: 'sync', label: 'Sincronizar Dados' },
           { id: 'updates', label: 'Atualizações' },
+          ...(ti ? [{ id: 'storage' as const, label: 'Armazenamento' }] : []),
         ]}
       />
-      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : tab === 'network' ? <NetworkPanel /> : tab === 'sync' ? <SyncPanel /> : tab === 'updates' ? <UpdatesPanel /> : <SettingsForm group={tab} />}</div>
+      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : tab === 'network' ? <NetworkPanel /> : tab === 'sync' ? <SyncPanel /> : tab === 'updates' ? <UpdatesPanel /> : tab === 'storage' ? (ti ? <StoragePanel /> : null) : <SettingsForm group={tab} />}</div>
     </>
   );
 }

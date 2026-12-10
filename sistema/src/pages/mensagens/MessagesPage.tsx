@@ -11,6 +11,7 @@ import { Input, Textarea } from '@/components/ui/Form';
 import { QueryState } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
+import { useAuth } from '@/auth/AuthProvider';
 import { ListaAnexos, SeletorAnexos, subirArquivo, type AnexoSalvo, type NovoAnexo } from '@/components/ui/Anexos';
 
 const GERAL = '00000000-0000-4000-8000-000000000001';
@@ -91,53 +92,134 @@ function NovaConversa({ onAbrir, onClose }: { onAbrir: (id: string) => void; onC
   );
 }
 
+type MsgTela = Mensagem & { enviando?: boolean };
+const PAGINA = 50;
+
+function rotuloDia(iso: string) {
+  const d = new Date(iso); const hoje = new Date(); const ontem = new Date(); ontem.setDate(hoje.getDate() - 1);
+  if (d.toDateString() === hoje.toDateString()) return 'Hoje';
+  if (d.toDateString() === ontem.toDateString()) return 'Ontem';
+  return d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+}
+const juntar = (a: MsgTela[], b: MsgTela[]) => {
+  const m = new Map<string, MsgTela>();
+  [...a, ...b].forEach((x) => m.set(x.id, x));
+  return [...m.values()].sort((x, y) => x.created_at.localeCompare(y.created_at));
+};
+
 function Conversa({ conversa, onVoltar }: { conversa: Conversa; onVoltar: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
+  const { access } = useAuth();
   const [texto, setTexto] = useState('');
   const [anexos, setAnexos] = useState<NovoAnexo[]>([]);
-  const fim = useRef<HTMLDivElement>(null);
-  const msgs = useQuery({
-    queryKey: ['mensagens', conversa.id],
-    queryFn: async () => unwrap(await supabase.rpc('list_messages', { p_conv: conversa.id, p_limit: 300 })) as unknown as Mensagem[],
-    refetchInterval: 4000,
-  });
-  const ultima = msgs.data?.[msgs.data.length - 1]?.id;
+  const [msgs, setMsgs] = useState<MsgTela[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState<string | null>(null);
+  const [temMais, setTemMais] = useState(false);
+  const [buscandoAntigas, setBuscandoAntigas] = useState(false);
+  const lista = useRef<HTMLDivElement>(null);
+  const colado = useRef(true);   // está vendo o fim da conversa?
+  const ultimaHora = useRef<string | null>(null);
 
-  // Rola para o fim e marca como lida quando chegam mensagens
-  useEffect(() => {
-    fim.current?.scrollIntoView({ block: 'end' });
-    if (!msgs.data) return;
+  const buscar = async (args: { p_after?: string; p_before?: string }) =>
+    unwrap(await supabase.rpc('list_messages', { p_conv: conversa.id, p_limit: PAGINA, ...args })) as unknown as Mensagem[];
+  const marcarLida = () => {
     void supabase.rpc('mark_conversation_read', { p_conv: conversa.id }).then(() => {
       void qc.invalidateQueries({ queryKey: ['conversas'] });
       void qc.invalidateQueries({ queryKey: ['notifications'] });
     });
-  }, [ultima, conversa.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  const rolarFim = () => requestAnimationFrame(() => { const el = lista.current; if (el) el.scrollTop = el.scrollHeight; });
+
+  // Primeira carga: só as últimas 50
+  useEffect(() => {
+    let vivo = true;
+    buscar({}).then((r) => {
+      if (!vivo) return;
+      setMsgs(r); setTemMais(r.length >= PAGINA); setCarregando(false);
+      ultimaHora.current = r[r.length - 1]?.created_at ?? null;
+      rolarFim(); marcarLida();
+    }).catch((e: Error) => { if (vivo) { setErro(e.message); setCarregando(false); } });
+    return () => { vivo = false; };
+  }, [conversa.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Depois: a cada 3 s pede só as mensagens novas (pausa com a tela escondida)
+  const novas = async () => {
+    if (document.hidden || carregando) return;
+    try {
+      const r = await buscar(ultimaHora.current ? { p_after: ultimaHora.current } : {});
+      if (!r.length) return;
+      ultimaHora.current = r[r.length - 1].created_at;
+      setMsgs((a) => juntar(a.filter((m) => !m.enviando || !r.some((n) => n.mine && n.body === m.body)), r));
+      if (colado.current) rolarFim();
+      if (r.some((m) => !m.mine)) marcarLida();
+    } catch { /* tenta de novo no próximo ciclo */ }
+  };
+  useEffect(() => {
+    const t = window.setInterval(() => void novas(), 3000);
+    const v = () => { if (!document.hidden) void novas(); };
+    document.addEventListener('visibilitychange', v);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', v); };
+  }, [conversa.id, carregando]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const antigas = async () => {
+    const el = lista.current; const alturaAntes = el?.scrollHeight ?? 0;
+    setBuscandoAntigas(true);
+    try {
+      const r = await buscar({ p_before: msgs.find((m) => !m.enviando)?.created_at });
+      setMsgs((a) => juntar(r, a)); setTemMais(r.length >= PAGINA);
+      requestAnimationFrame(() => { if (el) el.scrollTop = el.scrollHeight - alturaAntes; });
+    } catch (e) { toast.error((e as Error).message); }
+    setBuscandoAntigas(false);
+  };
 
   const enviar = useMutation({
-    mutationFn: async () => {
-      const links = anexos.filter((a) => a.tipo === 'link').map((a) => (a.tipo === 'link' ? { url: a.url, name: a.nome } : null));
-      const arquivos = anexos.flatMap((a) => (a.tipo === 'arquivo' ? [a.file] : []));
-      const id = unwrap(await supabase.rpc('send_message', { p_conv: conversa.id, p_body: texto.trim(), p_links: links, p_files: arquivos.length })) as unknown as string;
-      const falhas: string[] = [];
-      for (const f of arquivos) {
+    mutationFn: async ({ corpo, itens }: { corpo: string; itens: NovoAnexo[] }) => {
+      const links = itens.flatMap((a) => (a.tipo === 'link' ? [{ url: a.url, name: a.nome }] : []));
+      const arquivos = itens.flatMap((a) => (a.tipo === 'arquivo' ? [a.file] : []));
+      const id = unwrap(await supabase.rpc('send_message', { p_conv: conversa.id, p_body: corpo, p_links: links, p_files: arquivos.length })) as unknown as string;
+      // Arquivos sobem em paralelo
+      const falhas = (await Promise.all(arquivos.map(async (f) => {
         const path = await subirArquivo('mensagens', conversa.id, f);
-        const { error } = path
-          ? await supabase.rpc('add_message_attachment', { p_message: id, p_path: path, p_name: f.name, p_mime: f.type || null, p_size: f.size })
-          : { error: new Error('falhou') };
-        if (error) falhas.push(f.name);
-      }
-      return falhas;
+        if (!path) return f.name;
+        const { error } = await supabase.rpc('add_message_attachment', { p_message: id, p_path: path, p_name: f.name, p_mime: f.type || null, p_size: f.size });
+        return error ? f.name : null;
+      }))).filter(Boolean) as string[];
+      return { falhas, temArquivo: arquivos.length > 0 };
     },
-    onSuccess: (falhas) => {
-      setTexto(''); setAnexos([]);
+    onMutate: ({ corpo, itens }) => {
+      // Mostra na hora, antes de o servidor responder
+      const tmp: MsgTela = {
+        id: `tmp-${Date.now()}`, body: corpo, created_at: new Date().toISOString(), mine: true, enviando: true,
+        sender: { id: access?.profile.id ?? '', name: access?.profile.full_name ?? '', role: (access?.profile.role ?? 'admin') as AppRole, job_title: null, is_sector_lead: false },
+        attachments: itens.map((a, i) => (a.tipo === 'link'
+          ? { id: `tmp-l${i}`, kind: 'link' as const, url: a.url, name: a.nome || a.url }
+          : { id: `tmp-a${i}`, kind: 'link' as const, url: null, name: `📎 ${a.file.name} (enviando…)` })),
+      };
+      setMsgs((a) => [...a, tmp]); setTexto(''); setAnexos([]); colado.current = true; rolarFim();
+      return { tmp: tmp.id };
+    },
+    onSuccess: async ({ falhas, temArquivo }, _v, ctx) => {
       if (falhas.length) toast.error(`Não foi possível anexar: ${falhas.join(', ')}`);
-      void qc.invalidateQueries({ queryKey: ['mensagens', conversa.id] });
+      // Arquivos chegam depois da mensagem: recarrega o fim para trazer tudo junto
+      const r = await buscar({}).catch(() => null);
+      if (r) {
+        ultimaHora.current = r[r.length - 1]?.created_at ?? ultimaHora.current;
+        setMsgs((a) => juntar(a.filter((m) => m.id !== ctx?.tmp && !(temArquivo && r.some((n) => n.id === m.id))), r));
+        rolarFim();
+      }
       void qc.invalidateQueries({ queryKey: ['conversas'] });
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error, v, ctx) => {
+      setMsgs((a) => a.filter((m) => m.id !== ctx?.tmp));
+      setTexto(v.corpo); setAnexos(v.itens);
+      toast.error(e.message);
+    },
   });
-  const pode = (texto.trim().length > 0 || anexos.length > 0) && !enviar.isPending && (conversa.kind === 'GERAL' || conversa.other?.active !== false);
+  const ativo = conversa.kind === 'GERAL' || conversa.other?.active !== false;
+  const pode = (texto.trim().length > 0 || anexos.length > 0) && ativo;
+  const mandar = () => { if (pode) enviar.mutate({ corpo: texto.trim(), itens: anexos }); };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -152,35 +234,51 @@ function Conversa({ conversa, onVoltar }: { conversa: Conversa; onVoltar: () => 
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-steel-50/60 px-3 py-4">
-        <QueryState isLoading={msgs.isLoading} error={msgs.error} isEmpty={!msgs.data?.length} emptyTitle="Nenhuma mensagem ainda. Diga olá!">
-          {msgs.data?.map((m) => (
-            <div key={m.id} className={`flex ${m.mine ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm sm:max-w-[70%] ${m.mine ? 'rounded-br-sm bg-steel-800 text-white' : 'rounded-bl-sm bg-white text-steel-900'}`}>
-                {!m.mine && conversa.kind === 'GERAL' && (
-                  <p className="mb-0.5 text-xs font-semibold text-heat-700">{m.sender.name}<span className="font-normal text-steel-500"> · {ROLE_LABELS[m.sender.role]}</span></p>
-                )}
-                {m.body && <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>}
-                <ListaAnexos bucket="mensagens" itens={m.attachments} claro={m.mine} />
-                <p className={`mt-1 text-right text-[11px] ${m.mine ? 'text-white/60' : 'text-steel-400'}`}>{hora(m.created_at)}</p>
-              </div>
+      <div ref={lista} className="min-h-0 flex-1 overflow-y-auto bg-steel-50/60 px-3 py-4"
+        onScroll={(e) => { const el = e.currentTarget; colado.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
+        <QueryState isLoading={carregando} error={erro ? new Error(erro) : null} isEmpty={!msgs.length} emptyTitle="Nenhuma mensagem ainda. Diga olá!">
+          {temMais && (
+            <div className="mb-3 text-center">
+              <Button size="sm" variant="secondary" loading={buscandoAntigas} onClick={() => void antigas()}>Ver mensagens anteriores</Button>
             </div>
-          ))}
+          )}
+          <div className="space-y-2">
+            {msgs.map((m, i) => {
+              const novoDia = i === 0 || new Date(msgs[i - 1].created_at).toDateString() !== new Date(m.created_at).toDateString();
+              const mesmoAutor = !novoDia && i > 0 && msgs[i - 1].sender.id === m.sender.id;
+              return (
+                <div key={m.id}>
+                  {novoDia && (
+                    <p className="my-3 text-center"><span className="rounded-full bg-white px-3 py-1 text-xs font-medium capitalize text-steel-500 shadow-sm">{rotuloDia(m.created_at)}</span></p>
+                  )}
+                  <div className={`flex ${m.mine ? 'justify-end' : 'justify-start'} ${mesmoAutor ? '' : 'pt-1'}`}>
+                    <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm sm:max-w-[70%] ${m.mine ? 'rounded-br-sm bg-steel-800 text-white' : 'rounded-bl-sm bg-white text-steel-900'} ${m.enviando ? 'opacity-70' : ''}`}>
+                      {!m.mine && conversa.kind === 'GERAL' && !mesmoAutor && (
+                        <p className="mb-0.5 text-xs font-semibold text-heat-700">{m.sender.name}<span className="font-normal text-steel-500"> · {ROLE_LABELS[m.sender.role]}</span></p>
+                      )}
+                      {m.body && <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>}
+                      <ListaAnexos bucket="mensagens" itens={m.attachments} claro={m.mine} />
+                      <p className={`mt-1 text-right text-[11px] ${m.mine ? 'text-white/60' : 'text-steel-400'}`}>
+                        {m.enviando ? 'enviando…' : new Date(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </QueryState>
-        <div ref={fim} />
       </div>
 
-      <form className="border-t border-steel-100 p-2 sm:p-3" onSubmit={(e) => { e.preventDefault(); if (pode) enviar.mutate(); }}>
-        {conversa.kind === 'DIRETA' && conversa.other?.active === false && (
-          <p className="mb-2 text-xs text-steel-500">Esta pessoa não está mais ativa no sistema.</p>
-        )}
+      <form className="border-t border-steel-100 p-2 sm:p-3" onSubmit={(e) => { e.preventDefault(); mandar(); }}>
+        {!ativo && <p className="mb-2 text-xs text-steel-500">Esta pessoa não está mais ativa no sistema.</p>}
         <SeletorAnexos value={anexos} onChange={setAnexos} compacto />
         <div className="mt-2 flex items-end gap-2">
           <Textarea rows={1} value={texto} maxLength={4000} placeholder="Escreva uma mensagem…" aria-label="Mensagem"
             className="max-h-40 min-h-[2.75rem] flex-1 resize-none"
-            onChange={(e) => setTexto(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); if (pode) enviar.mutate(); } }} />
-          <Button type="submit" icon={<Send className="h-4 w-4" />} loading={enviar.isPending} disabled={!pode} aria-label="Enviar">
+            onChange={(e) => { setTexto(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`; }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); mandar(); } }} />
+          <Button type="submit" icon={<Send className="h-4 w-4" />} disabled={!pode} aria-label="Enviar">
             <span className="hidden sm:inline">Enviar</span>
           </Button>
         </div>
@@ -197,7 +295,7 @@ export function MessagesPage() {
   const conversas = useQuery({
     queryKey: ['conversas'],
     queryFn: async () => unwrap(await supabase.rpc('list_conversations')) as unknown as Conversa[],
-    refetchInterval: 10_000,
+    refetchInterval: 8_000,
   });
   const abrir = (id: string | null) => setParams(id ? { c: id } : {}, { replace: false });
   const atual = useMemo(() => conversas.data?.find((c) => c.id === aberta) ?? null, [conversas.data, aberta]);
