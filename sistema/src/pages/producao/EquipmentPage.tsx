@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Activity, ClipboardPen, Info } from 'lucide-react';
+import { Activity, ClipboardPen, Info, Pencil, Plus, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatNumber, relativeFromNow } from '@/lib/format';
 import { EQUIPMENT_STATUS } from '@/lib/labels';
@@ -27,6 +27,9 @@ export function EquipmentPage() {
   const [hours, setHours] = useState(24);
   const [selected, setSelected] = useState<string | null>(null);
   const [readingFor, setReadingFor] = useState<EquipmentOverview | null>(null);
+  const [editando, setEditando] = useState<EquipmentOverview | 'novo' | null>(null);
+  const [excluindo, setExcluindo] = useState<EquipmentOverview | null>(null);
+  const { can } = useAuth();
 
   const overview = useQuery({
     queryKey: ['equipment-overview', hours],
@@ -63,13 +66,18 @@ export function EquipmentPage() {
         title="Monitoramento de equipamentos"
         description="Termoformadoras e seladoras de blister: status, ritmo e qualidade no período."
         actions={
-          <div className="flex rounded-md border border-steel-300 bg-white p-0.5" role="group" aria-label="Janela de tempo">
-            {WINDOWS.map((w) => (
-              <button key={w.hours} type="button" aria-pressed={hours === w.hours} onClick={() => setHours(w.hours)} className={`rounded px-3 py-1 text-sm ${hours === w.hours ? 'bg-steel-800 text-white' : 'text-steel-600 hover:bg-steel-100'}`}>
-                {w.label}
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="flex rounded-md border border-steel-300 bg-white p-0.5" role="group" aria-label="Janela de tempo">
+              {WINDOWS.map((w) => (
+                <button key={w.hours} type="button" aria-pressed={hours === w.hours} onClick={() => setHours(w.hours)} className={`rounded px-3 py-1 text-sm ${hours === w.hours ? 'bg-steel-800 text-white' : 'text-steel-600 hover:bg-steel-100'}`}>
+                  {w.label}
+                </button>
+              ))}
+            </div>
+            {can('equipment.write') && (
+              <Button icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setEditando('novo')}>Novo equipamento</Button>
+            )}
+          </>
         }
       />
 
@@ -116,9 +124,13 @@ export function EquipmentPage() {
           title={`${current.tag} — ${current.name}`}
           actions={
             <Can permission="equipment.write">
-              <Button size="sm" variant="secondary" icon={<ClipboardPen className="h-3.5 w-3.5" aria-hidden />} onClick={() => setReadingFor(current)}>
-                Lançar leitura
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="secondary" icon={<ClipboardPen className="h-3.5 w-3.5" aria-hidden />} onClick={() => setReadingFor(current)}>
+                  Lançar leitura
+                </Button>
+                <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditando(current)}>Editar</Button>
+                <Button size="sm" variant="secondary" icon={<Trash2 className="h-3.5 w-3.5 text-red-600" aria-hidden />} onClick={() => setExcluindo(current)}>Excluir</Button>
+              </div>
             </Can>
           }
         >
@@ -145,6 +157,8 @@ export function EquipmentPage() {
       )}
 
       {readingFor && <ReadingModal equipment={readingFor} onClose={() => setReadingFor(null)} />}
+      {editando && <EquipamentoModal equipamento={editando === 'novo' ? null : editando} onClose={() => setEditando(null)} onSalvo={(id) => setSelected(id)} />}
+      {excluindo && <ExcluirModal equipamento={excluindo} onClose={() => setExcluindo(null)} onExcluido={() => setSelected(null)} />}
     </>
   );
 }
@@ -221,6 +235,133 @@ function ReadingModal({ equipment, onClose }: { equipment: EquipmentOverview; on
         <Field label="Peças produzidas"><Input type="number" min={0} {...register('units_produced')} /></Field>
         <Field label="Peças refugadas"><Input type="number" min={0} {...register('units_rejected')} /></Field>
       </form>
+    </Modal>
+  );
+}
+
+type EquipamentoForm = { tag: string; name: string; kind: 'TERMOFORMADORA' | 'SELADORA_BLISTER'; location: string; status: EquipmentStatus; machine_model_id: string };
+
+function EquipamentoModal({ equipamento, onClose, onSalvo }: { equipamento: EquipmentOverview | null; onClose: () => void; onSalvo: (id: string) => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const modelos = useQuery({
+    queryKey: ['machine-models-lista'],
+    queryFn: async () => unwrap(await supabase.from('machine_models').select('id, code, name').eq('active', true).order('name')) as { id: string; code: string; name: string }[],
+  });
+  const atual = useQuery({
+    queryKey: ['equipment-row', equipamento?.equipment_id],
+    enabled: !!equipamento,
+    queryFn: async () => unwrap(await supabase.from('equipment').select('machine_model_id').eq('id', equipamento!.equipment_id).single()) as { machine_model_id: string | null },
+  });
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<EquipamentoForm>({
+    defaultValues: {
+      tag: equipamento?.tag ?? '', name: equipamento?.name ?? '', kind: (equipamento?.kind as EquipamentoForm['kind']) ?? 'TERMOFORMADORA',
+      location: equipamento?.location ?? '', status: equipamento?.status ?? 'OFFLINE', machine_model_id: '',
+    },
+  });
+  const [carregou, setCarregou] = useState(false);
+  if (equipamento && atual.data && !carregou) {
+    setCarregou(true);
+    reset({ tag: equipamento.tag, name: equipamento.name, kind: equipamento.kind as EquipamentoForm['kind'], location: equipamento.location ?? '', status: equipamento.status, machine_model_id: atual.data.machine_model_id ?? '' });
+  }
+
+  const salvar = useMutation({
+    mutationFn: async (f: EquipamentoForm) => {
+      const dados = {
+        tag: f.tag.trim().toUpperCase(), name: f.name.trim(), kind: f.kind, location: f.location.trim() || null,
+        status: f.status, machine_model_id: f.machine_model_id || null,
+      };
+      const r = equipamento
+        ? await supabase.from('equipment').update(dados).eq('id', equipamento.equipment_id).select('id').single()
+        : await supabase.from('equipment').insert(dados).select('id').single();
+      if (r.error) {
+        if (r.error.code === '23505') throw new Error(`Já existe um equipamento com o código ${dados.tag}.`);
+        throw new Error(r.error.message);
+      }
+      return (r.data as { id: string }).id;
+    },
+    onSuccess: (id) => {
+      toast.success(equipamento ? 'Equipamento atualizado.' : 'Equipamento cadastrado.');
+      void qc.invalidateQueries({ queryKey: ['equipment-overview'] });
+      onSalvo(id);
+      onClose();
+    },
+  });
+
+  return (
+    <Modal open onClose={onClose} title={equipamento ? 'Editar equipamento' : 'Novo equipamento'}
+      description="Termoformadora ou seladora de blister acompanhada nesta tela."
+      footer={<>
+        <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+        <Button type="submit" form="equipamento-form" loading={salvar.isPending}>{equipamento ? 'Salvar' : 'Cadastrar'}</Button>
+      </>}>
+      <form id="equipamento-form" className="grid gap-4 sm:grid-cols-2" noValidate onSubmit={handleSubmit((f) => salvar.mutate(f))}>
+        {salvar.error && <Alert tone="error" className="sm:col-span-2">{salvar.error.message}</Alert>}
+        <Field label="Código" required hint="Letras, números e hífen. Ex.: TF-03" error={errors.tag?.message}>
+          <Input className="uppercase" maxLength={20} autoCapitalize="characters"
+            {...register('tag', { required: 'Informe o código', pattern: { value: /^[A-Za-z0-9-]{2,20}$/, message: 'Use 2 a 20 letras, números ou hífen' } })} />
+        </Field>
+        <Field label="Tipo" required>
+          <Select {...register('kind')}>
+            <option value="TERMOFORMADORA">Termoformadora</option>
+            <option value="SELADORA_BLISTER">Seladora de blister</option>
+          </Select>
+        </Field>
+        <Field label="Nome" required className="sm:col-span-2" error={errors.name?.message}>
+          <Input maxLength={120} placeholder="Ex.: Termoformadora linha 3" {...register('name', { required: 'Informe o nome', validate: (v) => v.trim().length >= 2 || 'Nome muito curto' })} />
+        </Field>
+        <Field label="Local" className="sm:col-span-2">
+          <Input maxLength={120} placeholder="Ex.: Galpão A — Try-out" {...register('location')} />
+        </Field>
+        <Field label="Status">
+          <Select {...register('status')}>
+            {(Object.keys(EQUIPMENT_STATUS) as EquipmentStatus[]).map((s) => <option key={s} value={s}>{EQUIPMENT_STATUS[s].label}</option>)}
+          </Select>
+        </Field>
+        <Field label="Modelo da máquina (opcional)">
+          <Select {...register('machine_model_id')}>
+            <option value="">Nenhum</option>
+            {(modelos.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.code} — {m.name}</option>)}
+          </Select>
+        </Field>
+      </form>
+    </Modal>
+  );
+}
+
+function ExcluirModal({ equipamento, onClose, onExcluido }: { equipamento: EquipmentOverview; onClose: () => void; onExcluido: () => void }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const leituras = useQuery({
+    queryKey: ['equipment-readings-count', equipamento.equipment_id],
+    queryFn: async () => {
+      const { count, error } = await supabase.from('equipment_readings').select('id', { count: 'exact', head: true }).eq('equipment_id', equipamento.equipment_id);
+      if (error) throw error;
+      return count ?? 0;
+    },
+  });
+  const excluir = useMutation({
+    mutationFn: async () => unwrap(await supabase.rpc('delete_equipment', { p_id: equipamento.equipment_id })),
+    onSuccess: () => {
+      toast.success('Equipamento excluído.');
+      void qc.invalidateQueries({ queryKey: ['equipment-overview'] });
+      onExcluido();
+      onClose();
+    },
+  });
+  return (
+    <Modal open onClose={onClose} title="Excluir equipamento" description={`${equipamento.tag} — ${equipamento.name}`}
+      footer={<>
+        <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+        <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} loading={excluir.isPending} onClick={() => excluir.mutate()}>Excluir</Button>
+      </>}>
+      <div className="space-y-3">
+        {excluir.error && <Alert tone="error">{excluir.error.message}</Alert>}
+        <Alert tone="warning" title="Isto não pode ser desfeito">
+          O equipamento sai da lista{leituras.data ? <> e as suas <strong>{leituras.data}</strong> leitura(s) registradas também são apagadas</> : null}.
+          Se ele só está parado, prefira <strong>Editar</strong> e mudar o status.
+        </Alert>
+      </div>
     </Modal>
   );
 }
