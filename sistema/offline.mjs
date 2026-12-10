@@ -491,9 +491,9 @@ async function salvarUpdConfig(c) {
 }
 async function versaoInstalada() {
   if (DEV) {
-    const r = spawnSync('git', ['-C', resolve('..'), 'log', '-1', '--format=%H|%cI'], { encoding: 'utf8', windowsHide: true });
-    const [sha, data] = (r.stdout ?? '').trim().split('|');
-    return { sha: sha || null, data: data || null };
+    const r = spawnSync('git', ['-C', resolve('..'), 'log', '-1', '--format=%H|%cI|%s'], { encoding: 'utf8', windowsHide: true });
+    const [sha, data, ...msg] = (r.stdout ?? '').trim().split('|');
+    return { sha: sha || null, data: data || null, mensagem: msg.join('|') || null };
   }
   const v = await lerJson(join(VC_DIR, 'versao.json'), {});
   return { sha: v.sha || null, data: v.data || null, atualizado_em: v.atualizado_em || null };
@@ -517,7 +517,20 @@ async function verificarAtualizacao() {
     if (!r.ok) throw new Error(`O GitHub respondeu com erro (${r.status}).`);
     const c = await r.json();
     const inst = await versaoInstalada();
-    upd.ultima = { em, sha: c.sha, data: c.commit?.committer?.date ?? null, mensagem: (c.commit?.message ?? '').split('\n')[0], nova: c.sha !== inst.sha, erro: null };
+    let nova = c.sha !== inst.sha, atras = nova ? null : 0, pendentes = [];
+    if (nova && inst.sha) {
+      // Compara a versão deste computador com a do GitHub: quantas atualizações faltam e quais são.
+      const cmp = await fetch(`${UPD_API}/repos/${UPD_CFG.repositorio}/compare/${inst.sha}...${c.sha}`,
+        { headers: ghHeaders(cfg.token), signal: AbortSignal.timeout(20000) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (cmp?.status === 'behind' || cmp?.status === 'identical') { nova = false; atras = 0; }   // este computador já está à frente
+      else if (cmp) {
+        atras = cmp.ahead_by ?? null;
+        pendentes = (cmp.commits ?? []).slice(-20).reverse().map((x) => ({
+          sha: x.sha, data: x.commit?.committer?.date ?? null, mensagem: (x.commit?.message ?? '').split('\n')[0],
+        }));
+      }
+    }
+    upd.ultima = { em, sha: c.sha, data: c.commit?.committer?.date ?? null, mensagem: (c.commit?.message ?? '').split('\n')[0], nova, atras, pendentes, erro: null };
   } catch (e) {
     const semRede = e?.name === 'TimeoutError' || /fetch failed|ENOTFOUND|EAI_AGAIN|ECONN/i.test(String(e?.cause?.code ?? e?.message));
     upd.ultima = { ...(upd.ultima ?? {}), em, erro: semRede ? 'Sem internet no momento. O sistema tenta de novo sozinho.' : e.message };
@@ -604,7 +617,17 @@ async function atualizacaoAdmin(req, res, path) {
     }
     if (path === '/__vc/atualizacao/verificar') {
       const u = await verificarAtualizacao();
-      return sendJson(res, 200, { message: u?.erro ? u.erro : u?.nova ? 'Há uma versão nova disponível.' : 'O sistema já está na versão mais nova.' });
+      if (u?.erro) return sendJson(res, 200, { message: u.erro });
+      if (!u?.nova) return sendJson(res, 200, { message: 'Atualizado: este computador já tem a última versão do GitHub.' });
+      const cfg = await updConfig();
+      const est = await lerJson(join(VC_DIR, 'atualizacao-estado.json'), null);
+      const falhou = est?.situacao === 'erro' && est?.versao === u.sha;
+      if (!DEV && cfg.automatico && !falhou && (cfg.horario !== 'madrugada' || new Date().getHours() < 6)) {
+        setTimeout(() => aplicarAtualizacao().catch((e) => console.error('Atualização automática:', e.message)), 1500);
+        return sendJson(res, 200, { atualizando: true, message: 'Versão nova encontrada: o sistema vai atualizar agora (fica fora do ar 1 ou 2 minutos).' });
+      }
+      return sendJson(res, 200, { message: DEV ? 'Há uma versão nova no GitHub (neste computador, use git pull).'
+        : cfg.automatico && !falhou ? 'Versão nova encontrada: vai atualizar sozinho de madrugada.' : 'Há uma versão nova: clique em "Atualizar agora".' });
     }
     if (path === '/__vc/atualizacao/aplicar') {
       await aplicarAtualizacao();

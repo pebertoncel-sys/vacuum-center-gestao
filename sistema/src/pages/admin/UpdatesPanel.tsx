@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CloudDownload, KeyRound, RefreshCw } from 'lucide-react';
+import { ArrowUpCircle, CheckCircle2, CloudDownload, KeyRound, RefreshCw } from 'lucide-react';
 import { Badge, Card } from '@/components/ui/Data';
 import { Field, Input, Select } from '@/components/ui/Form';
 import { Button } from '@/components/ui/Button';
@@ -10,8 +10,11 @@ import { api } from './NetworkPanel';
 
 interface Atualizacao {
   repositorio: string | null; ramo: string; desenvolvimento: boolean;
-  instalada: { sha: string | null; data: string | null; atualizado_em?: string | null };
-  ultima: { em: string; sha?: string; data?: string | null; mensagem?: string; nova?: boolean; erro: string | null } | null;
+  instalada: { sha: string | null; data: string | null; mensagem?: string | null; atualizado_em?: string | null };
+  ultima: {
+    em: string; sha?: string; data?: string | null; mensagem?: string; nova?: boolean; erro: string | null;
+    atras?: number | null; pendentes?: { sha: string; data: string | null; mensagem: string }[];
+  } | null;
   verificando: boolean; automatico: boolean; horario: 'sempre' | 'madrugada'; tem_chave: boolean;
   estado: { etapa: string; situacao: 'andamento' | 'concluida' | 'erro'; erro?: string | null; versao?: string; em: string } | null;
 }
@@ -33,7 +36,10 @@ export function UpdatesPanel() {
   const done = (r: { message?: string }) => { if (r.message) toast.success(r.message); qc.invalidateQueries({ queryKey: ['atualizacao'] }); };
   const fail = (e: Error) => toast.error(e.message);
   const config = useMutation({ mutationFn: (b: Record<string, unknown>) => api<{ message: string }>('atualizacao/config', b), onSuccess: (r) => { setToken(''); done(r); }, onError: fail });
-  const verificar = useMutation({ mutationFn: () => api<{ message: string }>('atualizacao/verificar', {}), onSuccess: done, onError: fail });
+  const verificar = useMutation({
+    mutationFn: () => api<{ message: string; atualizando?: boolean }>('atualizacao/verificar', {}),
+    onSuccess: (r) => { if (r.atualizando) { setEsperando(true); setTimeout(() => setEsperando(false), 10 * 60_000); } done(r); }, onError: fail,
+  });
   const aplicar = useMutation({
     mutationFn: () => api<{ message: string }>('atualizacao/aplicar', {}),
     onSuccess: (r) => { setEsperando(true); setTimeout(() => setEsperando(false), 10 * 60_000); done(r); }, onError: fail,
@@ -66,21 +72,60 @@ export function UpdatesPanel() {
 
           <Card title={<span className="inline-flex items-center gap-2"><CloudDownload className="h-4 w-4" /> Versão do sistema</span>}
             actions={<Button size="sm" variant="secondary" icon={<RefreshCw className="h-4 w-4" />} loading={verificar.isPending} onClick={() => verificar.mutate()}>Verificar agora</Button>}>
+            {d.ultima?.sha && !d.ultima.erro && (
+              d.ultima.nova ? (
+                <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <ArrowUpCircle className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+                  <div>
+                    <p className="font-semibold text-amber-900">
+                      Há versão nova no GitHub{d.ultima.atras ? ` — ${d.ultima.atras} ${d.ultima.atras === 1 ? 'atualização' : 'atualizações'} para instalar` : ''}
+                    </p>
+                    <p className="text-sm text-amber-900/80">
+                      {d.desenvolvimento ? 'Neste computador de desenvolvimento, traga com "git pull".'
+                        : andamento ? 'Atualizando agora…'
+                        : d.automatico ? (d.horario === 'madrugada' ? 'Vai atualizar sozinho de madrugada (entre 0h e 6h).' : 'Vai atualizar sozinho na próxima verificação (ou clique em "Atualizar agora").')
+                        : 'Vai atualizar quando você clicar em "Atualizar agora" (ou ligue a atualização automática abaixo).'}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="mb-4 flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                  <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
+                  <div>
+                    <p className="font-semibold text-emerald-900">Atualizado</p>
+                    <p className="text-sm text-emerald-900/80">Este computador já tem a última versão publicada no GitHub.</p>
+                  </div>
+                </div>
+              )
+            )}
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-slate-500">Instalada neste computador</dt>
+              <div className="rounded-lg border border-slate-200 p-3">
+                <dt className="text-slate-500">Versão deste computador</dt>
                 <dd className="font-medium">{d.instalada.sha ? `${curto(d.instalada.sha)} — ${quando(d.instalada.data)}` : 'Desconhecida (instalada pelo ZIP; a primeira atualização registra a versão)'}</dd>
+                {(d.instalada.mensagem || (d.ultima?.sha && d.ultima.sha === d.instalada.sha && d.ultima.mensagem)) && (
+                  <dd className="text-slate-500">{d.instalada.mensagem || d.ultima?.mensagem}</dd>
+                )}
               </div>
-              <div>
-                <dt className="text-slate-500">Mais nova no GitHub ({d.repositorio ?? '—'})</dt>
+              <div className="rounded-lg border border-slate-200 p-3">
+                <dt className="text-slate-500">Última atualização no GitHub</dt>
                 <dd className="font-medium">
-                  {d.ultima?.sha ? <>{curto(d.ultima.sha)} — {quando(d.ultima.data)} {d.ultima.nova ? <Badge tone="warning">nova</Badge> : <Badge tone="success">em dia</Badge>}</> : d.desenvolvimento ? '—' : 'Ainda não verificado — clique em "Verificar agora"'}
+                  {d.ultima?.sha ? <>{curto(d.ultima.sha)} — {quando(d.ultima.data)} {d.ultima.nova ? <Badge tone="warning">nova</Badge> : <Badge tone="success">igual</Badge>}</> : 'Ainda não verificado — clique em "Verificar agora"'}
                 </dd>
                 {d.ultima?.mensagem && <dd className="text-slate-500">{d.ultima.mensagem}</dd>}
               </div>
             </dl>
+            {d.ultima?.nova && (d.ultima.pendentes?.length ?? 0) > 0 && (
+              <div className="mt-3 text-sm">
+                <p className="font-medium">O que vai chegar:</p>
+                <ul className="mt-1 space-y-1">
+                  {d.ultima.pendentes!.map((p) => (
+                    <li key={p.sha} className="flex gap-2"><code className="text-slate-500">{curto(p.sha)}</code><span>{p.mensagem}</span><span className="ml-auto whitespace-nowrap text-slate-400">{quando(p.data)}</span></li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {d.ultima?.erro && <Alert tone="warning" className="mt-3">{d.ultima.erro}</Alert>}
-            <p className="mt-3 text-xs text-slate-500">Última verificação: {quando(d.ultima?.em)}. Com internet, o sistema confere sozinho a cada hora.</p>
+            <p className="mt-3 text-xs text-slate-500">Última verificação: {quando(d.ultima?.em)}. Com internet, o sistema confere sozinho a cada hora. Repositório: {d.repositorio ?? '—'}.</p>
             {d.ultima?.nova && !d.desenvolvimento && (
               <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
                 <p className="text-sm">Antes de atualizar, o sistema faz uma cópia de segurança dos dados. Se algo der errado, ele volta sozinho para a versão atual.</p>
