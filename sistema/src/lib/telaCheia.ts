@@ -8,11 +8,8 @@ export function emTelaCheia() {
     || (navigator as unknown as { standalone?: boolean }).standalone === true;
 }
 
-/** Está aberto como app instalado (o app já abre em tela cheia)? */
-export const appInstaladoTela = () => window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-
-/** O navegador deixa entrar em tela cheia? (Android/computador sim; iPhone só instalando o app.) */
-export const podeTelaCheia = () => typeof document.documentElement.requestFullscreen === 'function' && !appInstaladoTela();
+/** O navegador deixa entrar em tela cheia? (Android e computador sim, no navegador e no app instalado; iPhone não.) */
+export const podeTelaCheia = () => typeof document.documentElement.requestFullscreen === 'function' && document.fullscreenEnabled !== false;
 
 export async function alternarTelaCheia() {
   try {
@@ -47,7 +44,7 @@ export function definirTelaCheiaAuto(ligar: boolean) {
 }
 
 export function iniciarTelaCheiaAutomatica() {
-  if (!podeTelaCheia()) return;   // app instalado já abre em tela cheia; iPhone não permite
+  if (!podeTelaCheia()) return;   // iPhone não permite
   const entrar = () => {
     if (!ehCelular() || !telaCheiaAutoLigada() || document.fullscreenElement) return;
     document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});

@@ -1,6 +1,6 @@
 // Vacuum Center - service worker: deixa o app instalável e abrindo mesmo sem internet.
 // Telas e arquivos do app ficam guardados no aparelho. Os dados do banco são guardados pelo próprio app (src/lib/offline.ts).
-const APP = 'vc-app-v2';
+const APP = 'vc-app-v3';
 const BASE = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/brand/vacuum-center.svg'];
 
 self.addEventListener('install', (e) => {

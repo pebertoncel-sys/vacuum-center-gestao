@@ -2,9 +2,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
+import { temaSenaiPlugin } from './temaSenai.mjs';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [temaSenaiPlugin(fileURLToPath(new URL('.', import.meta.url))), react()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

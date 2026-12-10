@@ -242,3 +242,57 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
 /* Aviso que desce do topo */
 .aviso-ao-vivo > div { animation: aviso-desce 320ms cubic-bezier(.2,.9,.3,1.2) both; }
 @keyframes aviso-desce { from { opacity: 0; transform: translateY(-120%); } to { opacity: 1; transform: none; } }
+
+/* ================= Interruptor de tema (Vacuum ↔ SENAI) ================= */
+.tema-toggle { position: relative; width: 58px; height: 32px; flex-shrink: 0; border-radius: 9999px; padding: 0; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; outline-offset: 3px; }
+.tema-toggle-fundo { position: absolute; inset: 0; border-radius: inherit; overflow: hidden;
+  background: linear-gradient(135deg, #5b86ff, #002fa7); box-shadow: inset 0 1px 3px #00000040;
+  transition: background 450ms ease, box-shadow 450ms ease; }
+.tema-toggle-fundo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, #1a1a1a, #000); opacity: 0; transition: opacity 450ms ease; }
+.tema-toggle.is-senai .tema-toggle-fundo { box-shadow: inset 0 0 0 1.5px #e30613, 0 0 14px -4px #e30613; }
+.tema-toggle.is-senai .tema-toggle-fundo::after { opacity: 1; }
+.tema-toggle-sol, .tema-toggle-lua { position: absolute; top: 9px; width: 14px; height: 14px; z-index: 1; transition: opacity 350ms ease, transform 450ms cubic-bezier(.34,1.56,.64,1); }
+.tema-toggle-sol { right: 9px; color: #ffffffcc; }
+.tema-toggle-lua { left: 9px; color: #e30613; opacity: 0; transform: rotate(-60deg) scale(.4); }
+.tema-toggle.is-senai .tema-toggle-sol { opacity: 0; transform: rotate(60deg) scale(.4); }
+.tema-toggle.is-senai .tema-toggle-lua { opacity: 1; transform: none; }
+.tema-toggle-bola { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 9999px; z-index: 2;
+  display: flex; align-items: center; justify-content: center; background: #fff; box-shadow: 0 2px 6px #0000004d;
+  transition: transform 500ms cubic-bezier(.34,1.56,.64,1), background 450ms ease; }
+.tema-toggle.is-senai .tema-toggle-bola { transform: translateX(26px); background: #e30613; }
+.tema-toggle:active .tema-toggle-bola { width: 30px; }
+.tema-toggle.is-senai:active .tema-toggle-bola { transform: translateX(22px); }
+.tema-toggle-icone-sol, .tema-toggle-icone-lua { position: absolute; width: 15px; height: 15px; transition: opacity 300ms ease, transform 500ms cubic-bezier(.34,1.56,.64,1); }
+.tema-toggle-icone-sol { color: #f5a400; }
+.tema-toggle-icone-lua { color: #fff; opacity: 0; transform: rotate(-90deg) scale(.3); }
+.tema-toggle.is-senai .tema-toggle-icone-sol { opacity: 0; transform: rotate(90deg) scale(.3); }
+.tema-toggle.is-senai .tema-toggle-icone-lua { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .tema-toggle * { transition: none !important; } }
+
+/* Troca de tema suave (navegadores sem a animação de círculo) */
+.tema-trocando, .tema-trocando * { transition: background-color 400ms ease, color 400ms ease, border-color 400ms ease !important; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* ================= Tema SENAI: partes com cor fixa ================= */
+.tema-senai { color-scheme: dark; }
+.tema-senai body { background: #0a0a0b; color: #f5f5f5; }
+.tema-senai .card { background-color: #141416; border-color: #26262a; box-shadow: none; }
+.tema-senai .input { background-color: #0f0f11; border-color: #2f2f35; color: #f5f5f5; }
+.tema-senai .input:focus { border-color: #e30613; --tw-ring-color: rgba(227,6,19,.25); }
+.tema-senai .label, .tema-senai .td { color: #e4e4e7; }
+.tema-senai .th { color: #a1a1aa; }
+.tema-senai .code { color: #d4d4d8; }
+.tema-senai .app-sidebar { background: linear-gradient(175deg, #161618, #000 75%); border-right: 1px solid #1f1f23; }
+.tema-senai .app-sidebar .text-steel-400 { color: #a1a1aa; }
+.tema-senai .sidebar-nav a[aria-current=page] { background: #e30613; color: #fff; }
+.tema-senai .workspace-header { background: #0a0a0bd9; }
+.tema-senai .view-switch button { border-color: #3f3f46; }
+.tema-senai .view-switch [aria-pressed=true], .tema-senai .vc-button.bg-steel-800:not(:disabled) { background: #e30613; color: #fff; }
+.tema-senai .vc-button.bg-steel-800:not(:disabled):hover { background: #b8000f; }
+.tema-senai .mobile-topbar, .tema-senai .bottom-nav { background: #0c0c0df5 !important; border-color: #1f1f23 !important; }
+.tema-senai .marca-logo { filter: brightness(0) invert(1); }
+.tema-senai .parceria-3d { background: radial-gradient(120% 80% at 50% 35%, #3a0007 0%, #12030a 55%, #000 100%); }
+.tema-senai dialog { background-color: #141416; color: #f5f5f5; }
+.tema-senai .responsive-table tbody > tr:active { background: #1c1c1f; }
+.tema-senai ::selection { background: #e3061366; }

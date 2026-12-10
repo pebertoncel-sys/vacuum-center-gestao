@@ -6,6 +6,7 @@ import App from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import { ToastProvider } from './components/ui/Toast';
 import './index.css';
+import './tema-senai.css';
 import { iniciarTelaCheiaAutomatica } from '@/lib/telaCheia';
 
 const queryClient = new QueryClient({

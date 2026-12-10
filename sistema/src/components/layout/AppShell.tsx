@@ -9,6 +9,7 @@ import { Bolinha, MobileMenuSheet, MobileTopBar, lerFavoritos, useContadores } f
 import { BuscaRapida, useAtalhoBusca } from './BuscaRapida';
 import { PuxarParaAtualizar } from './PuxarParaAtualizar';
 import { AvisoAoVivo } from './AvisoAoVivo';
+import { TemaToggle } from './TemaToggle';
 
 // A tela 3D só é baixada quando alguém clica na logo
 const Parceria3D = lazy(() => import('./Parceria3D').then((m) => ({ default: m.Parceria3D })));
@@ -237,7 +238,7 @@ export function AppShell() {
 
       <div className="workspace-header sticky top-0 z-20 hidden h-[76px] items-center justify-between border-b border-steel-200 px-10 lg:ml-64 lg:flex">
         <div className="flex items-center gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-heat-50 text-heat-600"><Factory size={16} /></span><span className="text-xs font-medium text-steel-500">Vacuum Center <span className="mx-2 text-steel-300">/</span> Gestão industrial</span></div>
-        <div className="flex items-center gap-5"><button type="button" onClick={() => setBusca(true)} className="flex items-center gap-2 rounded-lg border border-steel-200 bg-white px-3 py-1.5 text-xs text-steel-500 hover:border-steel-300"><Search className="h-3.5 w-3.5" /> Buscar <kbd className="rounded bg-steel-100 px-1.5 py-0.5 text-[10px] font-semibold">Ctrl K</kbd></button><span className="text-xs capitalize text-steel-500">{new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date())}</span><NotificationBell /></div>
+        <div className="flex items-center gap-5"><button type="button" onClick={() => setBusca(true)} className="flex items-center gap-2 rounded-lg border border-steel-200 bg-white px-3 py-1.5 text-xs text-steel-500 hover:border-steel-300"><Search className="h-3.5 w-3.5" /> Buscar <kbd className="rounded bg-steel-100 px-1.5 py-0.5 text-[10px] font-semibold">Ctrl K</kbd></button><span className="text-xs capitalize text-steel-500">{new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date())}</span><NotificationBell /><TemaToggle /><PerfilBotao /></div>
       </div>
       <ConnectionBar />
       <main id="conteudo" tabIndex={-1} className="px-4 pb-28 pt-4 outline-none sm:px-6 lg:ml-64 lg:px-10 lg:py-8">
@@ -247,5 +248,18 @@ export function AppShell() {
       </main>
       <BottomNav onMenu={() => setMobileOpen(true)} />
     </div>
+  );
+}
+
+/** Ícone do perfil no topo (computador): iniciais, leva para "Meu perfil". */
+function PerfilBotao() {
+  const { access } = useAuth();
+  const nome = access?.profile.full_name ?? '';
+  const ini = nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
+  return (
+    <NavLink to="/perfil" aria-label="Meu perfil" title={nome || 'Meu perfil'}
+      className="flex h-9 w-9 items-center justify-center rounded-full bg-heat-500 text-xs font-bold text-white transition hover:scale-105">
+      {ini || 'EU'}
+    </NavLink>
   );
 }

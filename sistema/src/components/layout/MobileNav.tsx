@@ -5,6 +5,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import { ArrowLeft, Bell, ChevronRight, LogOut, Maximize, Minimize, Search, Star, UserRound, X } from 'lucide-react';
 import { definirTelaCheiaAuto, podeTelaCheia, useTelaCheia } from '@/lib/telaCheia';
+import { TemaToggle } from './TemaToggle';
 import { useAuth } from '@/auth/AuthProvider';
 import { NAV_SECTIONS, visibleNav, type NavItem } from '@/lib/navigation';
 import { ROLE_LABELS } from '@/lib/labels';
@@ -66,7 +67,7 @@ export function MobileTopBar({ onMenu, onLogo, onBusca }: { onMenu: () => void; 
       ) : inicio ? null : <span className="w-1" />}
       <div className="min-w-0 flex-1">
         {inicio
-          ? <button type="button" onClick={onLogo} className="brand-botao block py-1" aria-label="Ver a parceria Vacuum Center e SENAI"><img src="/brand/vacuum-center.svg" alt="Vacuum Center" width="573" height="103" className="h-auto w-32" /></button>
+          ? <button type="button" onClick={onLogo} className="brand-botao block py-1" aria-label="Ver a parceria Vacuum Center e SENAI"><img src="/brand/vacuum-center.svg" alt="Vacuum Center" width="573" height="103" className="marca-logo h-auto w-32" /></button>
           : <p className="truncate text-[17px] font-semibold text-steel-900">{titulo}</p>}
       </div>
       <button type="button" onClick={onBusca} className="flex h-10 w-10 items-center justify-center rounded-full text-steel-700 active:bg-steel-100" aria-label="Buscar">
@@ -77,6 +78,7 @@ export function MobileTopBar({ onMenu, onLogo, onBusca }: { onMenu: () => void; 
         <Bell className="h-5 w-5" />
         <Bolinha n={avisos} className="absolute right-0.5 top-0.5 h-[18px] min-w-[18px] text-[10px]" />
       </NavLink>
+      <TemaToggle />
       <button type="button" onClick={onMenu} aria-label="Abrir menu"
         className="flex h-9 w-9 items-center justify-center rounded-full bg-heat-500 text-xs font-bold text-white active:scale-95">
         {access ? iniciais(access.profile.full_name) : <UserRound className="h-4 w-4" />}
