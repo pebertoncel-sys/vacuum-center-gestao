@@ -50,7 +50,9 @@ export type Permission =
   | 'requests.read'
   | 'requests.create'
   | 'requests.process'
-  | 'records.manage';
+  | 'records.manage'
+  | 'tasks.read'
+  | 'tasks.assign';
 
 export interface MyAccess {
   profile: {

@@ -6,7 +6,7 @@ import type { Permission } from '@/types/domain';
 export type IconName =
   | 'dashboard' | 'factory' | 'gauge' | 'boxes' | 'alert' | 'wrench' | 'cart'
   | 'users' | 'building' | 'cog' | 'calendar' | 'shield' | 'scroll' | 'package'
-  | 'clipboard' | 'network' | 'badge' | 'wallet' | 'receipt' | 'calculator' | 'chart';
+  | 'clipboard' | 'network' | 'badge' | 'wallet' | 'receipt' | 'calculator' | 'chart' | 'tasks';
 
 export interface NavItem {
   path: string;
@@ -22,7 +22,10 @@ export interface NavSection {
 export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Geral',
-    items: [{ path: '/', label: 'Painel', icon: 'dashboard', permission: 'dashboard.read' }],
+    items: [
+      { path: '/', label: 'Painel', icon: 'dashboard', permission: 'dashboard.read' },
+      { path: '/tarefas', label: 'Tarefas', icon: 'tasks', permission: 'tasks.read' },
+    ],
   },
   {
     title: 'Produção',

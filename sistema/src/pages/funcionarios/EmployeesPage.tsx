@@ -3,7 +3,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { Pencil, Search } from 'lucide-react';
+import { ListPlus, Pencil, Search } from 'lucide-react';
+import { useAuth } from '@/auth/AuthProvider';
+import { NovaTarefaModal } from '@/pages/tarefas/NovaTarefa';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
 import { ROLE_LABELS, USER_STATUS } from '@/lib/labels';
@@ -25,6 +27,11 @@ export function EmployeesPage() {
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('');
   const [editing, setEditing] = useState<EmployeeRow | null>(null);
+  const [tarefaPara, setTarefaPara] = useState<string | null>(null);
+  const { access, can } = useAuth();
+  const meuSetor = access?.profile.role;
+  const podeTarefa = (e: EmployeeRow) =>
+    can('tasks.assign') && e.status === 'ACTIVE' && (meuSetor === 'admin' || meuSetor === 'administracao' || e.role === meuSetor);
 
   const rows = useMemo(() => {
     const t = search.trim().toLowerCase();
@@ -83,9 +90,14 @@ export function EmployeesPage() {
                 <td className="td whitespace-nowrap">{formatDate(e.hire_date)}</td>
                 <td className="td"><StatusBadge map={USER_STATUS} value={e.status} /></td>
                 <td className="td text-right">
-                  <Can permission="employees.manage">
-                    <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(e)}>Vínculo</Button>
-                  </Can>
+                  <div className="flex flex-wrap justify-end gap-1">
+                    {podeTarefa(e) && (
+                      <Button size="sm" icon={<ListPlus className="h-3.5 w-3.5" aria-hidden />} onClick={() => setTarefaPara(e.id)}>Tarefa</Button>
+                    )}
+                    <Can permission="employees.manage">
+                      <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(e)}>Vínculo</Button>
+                    </Can>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -93,6 +105,7 @@ export function EmployeesPage() {
         </QueryState>
       </Card>
       {editing && <AssignmentModal employee={editing} onClose={() => setEditing(null)} />}
+      {tarefaPara && <NovaTarefaModal para={tarefaPara} onClose={() => setTarefaPara(null)} />}
     </>
   );
 }
