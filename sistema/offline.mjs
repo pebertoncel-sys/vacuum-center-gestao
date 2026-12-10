@@ -537,12 +537,33 @@ async function verificarAtualizacao() {
   } finally { upd.verificando = false; }
   return upd.ultima;
 }
+const psq = (v) => `'${String(v).replace(/'/g, "''")}'`;
+function iniciarAtualizador(comandoBase) {
+  // Roda o atualizador fora deste processo (ele para este servidor e o religa depois).
+  // "cmd start" sobrevive ao fim do servidor; os argumentos vão codificados (caminhos com espaço/acentos).
+  const nodeArgs = process.argv.slice(1).map((a) => a.replace(/^.*[\\/]offline\.mjs$/, 'offline.mjs')).join(' ');
+  const comando = `${comandoBase} -ServidorPid ${process.pid} -NodeExe ${psq(process.execPath)} -NodeArgs ${psq(nodeArgs)} -Porta ${PORT}`;
+  const codificado = Buffer.from(comando, 'utf16le').toString('base64');
+  spawn('cmd.exe', ['/c', 'start', '""', '/b', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', codificado],
+    { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
 async function aplicarAtualizacao() {
-  if (DEV) throw new Error('Este computador usa a pasta de desenvolvimento (git). Atualize com "git pull".');
   if (upd.aplicando) throw new Error('Uma atualização já está em andamento.');
   const u = await verificarAtualizacao();
   if (!u?.sha || u.erro) throw new Error(u?.erro ?? 'Não foi possível consultar o GitHub.');
   upd.aplicando = true;
+  if (DEV) {
+    // Pasta do repositório (git): traz a versão nova com git, sem apagar trabalho local.
+    try {
+      const script = resolve('windows', 'atualizar-git.ps1');
+      if (!existsSync(script)) throw new Error('O atualizador (atualizar-git.ps1) não está nesta pasta.');
+      await mkdir(VC_DIR, { recursive: true });
+      await writeFile(join(VC_DIR, 'atualizacao-estado.json'), JSON.stringify({ etapa: 'Iniciando a atualização', situacao: 'andamento', versao: u.sha, em: new Date().toISOString() }));
+      iniciarAtualizador(`& ${psq(script)} -Destino ${psq(resolve('.'))} -Versao ${psq(u.sha)} -Ramo ${psq(UPD_CFG.ramo || 'main')}`);
+      console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Atualizando (git) para ${u.sha.slice(0, 7)}: o servidor vai reiniciar.`);
+      return;
+    } catch (e) { upd.aplicando = false; throw e; }
+  }
   try {
     const cfg = await updConfig();
     const pasta = join(VC_DIR, 'download');
@@ -561,20 +582,13 @@ async function aplicarAtualizacao() {
     await writeFile(join(VC_DIR, 'atualizacao-estado.json'), JSON.stringify({ etapa: 'Iniciando a atualização', situacao: 'andamento', versao: u.sha, em: new Date().toISOString() }));
     // Roda o atualizador da versão NOVA fora deste processo (ele para este servidor e o religa depois).
     // "cmd start" sobrevive ao fim do servidor; os argumentos vão codificados (caminhos com espaço/acentos).
-    const q = (v) => `'${String(v).replace(/'/g, "''")}'`;
-    const nodeArgs = process.argv.slice(1).map((a) => a.replace(/^.*[\\/]offline\.mjs$/, 'offline.mjs')).join(' ');
-    const comando = `& ${q(script)} -Novo ${q(novo)} -Destino ${q(resolve('.'))} -Versao ${q(u.sha)} -Data ${q(u.data ?? '')}`
-      + ` -ServidorPid ${process.pid} -NodeExe ${q(process.execPath)} -NodeArgs ${q(nodeArgs)} -Porta ${PORT}`;
-    const codificado = Buffer.from(comando, 'utf16le').toString('base64');
-    spawn('cmd.exe', ['/c', 'start', '""', '/b', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', codificado],
-      { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    iniciarAtualizador(`& ${psq(script)} -Novo ${psq(novo)} -Destino ${psq(resolve('.'))} -Versao ${psq(u.sha)} -Data ${psq(u.data ?? '')}`);
     console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Atualizando para ${u.sha.slice(0, 7)}: o servidor vai reiniciar.`);
   } catch (e) { upd.aplicando = false; throw e; }
 }
 async function cicloAtualizacao() {
   try {
     const cfg = await updConfig();
-    if (DEV) return;
     const u = await verificarAtualizacao();   // mesmo sem o automático, mantém a tela informada
     if (!cfg.automatico) return;
     const hora = new Date().getHours();
@@ -585,7 +599,7 @@ async function cicloAtualizacao() {
   } catch (e) { console.error('Atualização automática:', e.message); }
 }
 setTimeout(cicloAtualizacao, 2 * 60_000);
-if (!DEV) setTimeout(() => verificarAtualizacao(), 15_000);
+setTimeout(() => verificarAtualizacao(), 15_000);
 setInterval(cicloAtualizacao, 60 * 60_000);
 
 async function atualizacaoAdmin(req, res, path) {
@@ -622,12 +636,11 @@ async function atualizacaoAdmin(req, res, path) {
       const cfg = await updConfig();
       const est = await lerJson(join(VC_DIR, 'atualizacao-estado.json'), null);
       const falhou = est?.situacao === 'erro' && est?.versao === u.sha;
-      if (!DEV && cfg.automatico && !falhou && (cfg.horario !== 'madrugada' || new Date().getHours() < 6)) {
+      if (cfg.automatico && !falhou && (cfg.horario !== 'madrugada' || new Date().getHours() < 6)) {
         setTimeout(() => aplicarAtualizacao().catch((e) => console.error('Atualização automática:', e.message)), 1500);
         return sendJson(res, 200, { atualizando: true, message: 'Versão nova encontrada: o sistema vai atualizar agora (fica fora do ar 1 ou 2 minutos).' });
       }
-      return sendJson(res, 200, { message: DEV ? 'Há uma versão nova no GitHub (neste computador, use git pull).'
-        : cfg.automatico && !falhou ? 'Versão nova encontrada: vai atualizar sozinho de madrugada.' : 'Há uma versão nova: clique em "Atualizar agora".' });
+      return sendJson(res, 200, { message: cfg.automatico && !falhou ? 'Versão nova encontrada: vai atualizar sozinho de madrugada.' : 'Há uma versão nova: clique em "Atualizar agora".' });
     }
     if (path === '/__vc/atualizacao/aplicar') {
       await aplicarAtualizacao();

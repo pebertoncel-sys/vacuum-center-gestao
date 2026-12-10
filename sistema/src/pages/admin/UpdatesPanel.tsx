@@ -65,8 +65,8 @@ export function UpdatesPanel() {
             <Alert tone="success" title="Sistema atualizado">Versão {curto(d.instalada.sha)} instalada em {quando(d.estado.em)}.</Alert>
           )}
           {d.desenvolvimento && (
-            <Alert tone="warning" title="Computador de desenvolvimento">
-              Este computador roda o sistema direto da pasta do repositório (git). Aqui a atualização é feita com <code>git pull</code>; nos computadores instalados pelo INSTALAR ela é automática.
+            <Alert tone="info" title="Pasta do repositório (git)">
+              Este computador roda o sistema direto da pasta do repositório. A atualização traz a versão nova do GitHub com o git e só acontece se não houver alterações locais ainda não enviadas.
             </Alert>
           )}
 
@@ -81,8 +81,7 @@ export function UpdatesPanel() {
                       Há versão nova no GitHub{d.ultima.atras ? ` — ${d.ultima.atras} ${d.ultima.atras === 1 ? 'atualização' : 'atualizações'} para instalar` : ''}
                     </p>
                     <p className="text-sm text-amber-900/80">
-                      {d.desenvolvimento ? 'Neste computador de desenvolvimento, traga com "git pull".'
-                        : andamento ? 'Atualizando agora…'
+                      {andamento ? 'Atualizando agora…'
                         : d.automatico ? (d.horario === 'madrugada' ? 'Vai atualizar sozinho de madrugada (entre 0h e 6h).' : 'Vai atualizar sozinho na próxima verificação (ou clique em "Atualizar agora").')
                         : 'Vai atualizar quando você clicar em "Atualizar agora" (ou ligue a atualização automática abaixo).'}
                     </p>
@@ -126,7 +125,7 @@ export function UpdatesPanel() {
             )}
             {d.ultima?.erro && <Alert tone="warning" className="mt-3">{d.ultima.erro}</Alert>}
             <p className="mt-3 text-xs text-slate-500">Última verificação: {quando(d.ultima?.em)}. Com internet, o sistema confere sozinho a cada hora. Repositório: {d.repositorio ?? '—'}.</p>
-            {d.ultima?.nova && !d.desenvolvimento && (
+            {d.ultima?.nova && (
               <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3">
                 <p className="text-sm">Antes de atualizar, o sistema faz uma cópia de segurança dos dados. Se algo der errado, ele volta sozinho para a versão atual.</p>
                 <Button className="mt-3" variant="accent" loading={aplicar.isPending} disabled={andamento}
@@ -139,7 +138,7 @@ export function UpdatesPanel() {
 
           <Card title="Atualizar automaticamente">
             <label className="flex items-start gap-3">
-              <input type="checkbox" className="mt-1 h-4 w-4" checked={d.automatico} disabled={config.isPending || d.desenvolvimento}
+              <input type="checkbox" className="mt-1 h-4 w-4" checked={d.automatico} disabled={config.isPending}
                 onChange={(e) => config.mutate({ automatico: e.target.checked })} />
               <span>
                 <span className="font-medium">Quando houver versão nova no GitHub, instalar sozinho</span>
