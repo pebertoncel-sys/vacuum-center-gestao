@@ -80,7 +80,7 @@ $envFile = Join-Path $proj 'supabase\.env'
 if (-not (Test-Path $envFile)) {
     [IO.File]::WriteAllText($envFile, "# Senha de app do Gmail. Preencha com windows\configurar-email.ps1`r`nSMTP_PASSWORD=nao-configurada`r`n")
 }
-Supabase start -x 'imgproxy,logflare,vector,supavisor'
+Supabase start -x 'imgproxy,logflare,vector,supavisor' | Where-Object { $_ -notmatch '^\s*\{' -and $_ -notmatch 'KEY|SECRET' }
 if ($LASTEXITCODE -ne 0) { Falha 'O banco nao iniciou. Veja as mensagens acima (Docker ligado? internet na 1a vez?).' }
 $st = (Supabase status -o env) -join "`n"
 $anon = ([regex]::Match($st, 'ANON_KEY="?([^"\r\n]+)')).Groups[1].Value
