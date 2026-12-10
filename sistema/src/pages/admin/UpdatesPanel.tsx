@@ -109,10 +109,10 @@ export function UpdatesPanel() {
             </Field>
           </Card>
 
-          <Card title={<span className="inline-flex items-center gap-2"><KeyRound className="h-4 w-4" /> Chave de acesso ao GitHub</span>}>
+          <Card title={<span className="inline-flex items-center gap-2"><KeyRound className="h-4 w-4" /> Chave de acesso ao GitHub (opcional)</span>}>
             <p className="text-sm">
-              {d.tem_chave ? <Badge tone="success">Chave cadastrada</Badge> : <Badge tone="warning">Sem chave</Badge>}{' '}
-              O repositório é privado, então este computador precisa de uma chave <b>só de leitura</b> para baixar as versões novas. Ela fica guardada só aqui e nunca aparece na tela.
+              {d.tem_chave ? <Badge tone="success">Chave cadastrada</Badge> : <Badge tone="success">Não precisa</Badge>}{' '}
+              O repositório é <b>público</b>, então as atualizações funcionam sem chave. Só cadastre uma se um dia o repositório voltar a ser privado. Ela fica guardada só aqui e nunca aparece na tela.
             </p>
             <details className="mt-3 text-sm">
               <summary className="cursor-pointer font-medium">Como criar a chave (feito uma vez, pelo dono do repositório)</summary>

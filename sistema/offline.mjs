@@ -513,7 +513,7 @@ async function verificarAtualizacao() {
     const r = await fetch(`${UPD_API}/repos/${UPD_CFG.repositorio}/commits/${encodeURIComponent(UPD_CFG.ramo || 'main')}`,
       { headers: ghHeaders(cfg.token), signal: AbortSignal.timeout(20000) });
     if (r.status === 401) throw new Error('A chave do GitHub é inválida ou venceu. Cadastre uma nova.');
-    if (r.status === 404 || r.status === 403) throw new Error(cfg.token ? 'A chave do GitHub não tem acesso a este repositório.' : 'O repositório é privado: cadastre a chave do GitHub abaixo.');
+    if (r.status === 404 || r.status === 403) throw new Error(cfg.token ? 'A chave do GitHub não tem acesso a este repositório.' : 'Não encontrei o repositório no GitHub (ele pode ter ficado privado): confira o endereço ou cadastre a chave do GitHub abaixo.');
     if (!r.ok) throw new Error(`O GitHub respondeu com erro (${r.status}).`);
     const c = await r.json();
     const inst = await versaoInstalada();
@@ -561,7 +561,7 @@ async function aplicarAtualizacao() {
 async function cicloAtualizacao() {
   try {
     const cfg = await updConfig();
-    if (DEV || (!cfg.automatico && !cfg.token)) return;
+    if (DEV) return;
     const u = await verificarAtualizacao();   // mesmo sem o automático, mantém a tela informada
     if (!cfg.automatico) return;
     const hora = new Date().getHours();
@@ -572,7 +572,7 @@ async function cicloAtualizacao() {
   } catch (e) { console.error('Atualização automática:', e.message); }
 }
 setTimeout(cicloAtualizacao, 2 * 60_000);
-if (!DEV) setTimeout(() => updConfig().then((c) => c.token && verificarAtualizacao()), 15_000);
+if (!DEV) setTimeout(() => verificarAtualizacao(), 15_000);
 setInterval(cicloAtualizacao, 60 * 60_000);
 
 async function atualizacaoAdmin(req, res, path) {
