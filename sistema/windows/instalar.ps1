@@ -178,9 +178,10 @@ $envFile = Join-Path $proj 'supabase\.env'
 if (-not (Test-Path $envFile)) {
     [IO.File]::WriteAllText($envFile, "# Senha de app do Gmail. Preencha com sistema\windows\configurar-email.ps1`r`nSMTP_PASSWORD=nao-configurada`r`n")
 }
-Supabase start -x 'imgproxy,logflare,vector,supavisor' 2>&1 | Where-Object { "$_" -notmatch '^\s*\{' -and "$_" -notmatch 'KEY|SECRET|recommend|getting-started' }
+# cmd junta as mensagens de aviso (stderr) como texto comum, para nao aparecerem em vermelho como se fossem erro
+cmd.exe /c "`"$cli`" start -x imgproxy,logflare,vector,supavisor 2>&1" | Where-Object { "$_" -notmatch '^\s*\{' -and "$_" -notmatch 'KEY|SECRET|recommend|getting-started|WARN|deprecated' }
 if ($LASTEXITCODE -ne 0) { Falha 'O banco de dados nao iniciou. Veja as mensagens acima (o Docker esta ligado? tem internet?).' }
-$st = (Supabase status -o env 2>$null) -join "`n"
+$st = (cmd.exe /c "`"$cli`" status -o env 2>nul") -join "`n"
 $anon = ([regex]::Match($st, 'ANON_KEY="?([^"\r\n]+)')).Groups[1].Value
 $service = ([regex]::Match($st, 'SERVICE_ROLE_KEY="?([^"\r\n]+)')).Groups[1].Value
 $apiUrl = ([regex]::Match($st, 'API_URL="?([^"\r\n]+)')).Groups[1].Value
