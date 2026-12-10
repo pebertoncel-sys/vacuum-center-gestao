@@ -30,3 +30,28 @@ export function useTelaCheia() {
   }, []);
   return ativa;
 }
+
+// ---------------- Tela cheia automática no celular ----------------
+// Como nas plataformas de streaming: no celular o app ocupa a tela toda, sem barras do navegador
+// nem do sistema. Para sair, arrasta de baixo para cima e toca em "Início" (ou usa o gesto de voltar).
+// O navegador só permite entrar em tela cheia depois de um toque, então entra no primeiro toque
+// (e volta sozinho no próximo toque se a pessoa sair). Dá para desligar no Menu.
+const CHAVE = 'vc-tela-cheia';
+export const telaCheiaAutoLigada = () => localStorage.getItem(CHAVE) !== 'nao';
+export const ehCelular = () => window.matchMedia('(pointer: coarse) and (max-width: 1023px)').matches;
+
+export function definirTelaCheiaAuto(ligar: boolean) {
+  localStorage.setItem(CHAVE, ligar ? 'sim' : 'nao');
+  if (ligar && !document.fullscreenElement) void alternarTelaCheia();
+  if (!ligar && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+}
+
+export function iniciarTelaCheiaAutomatica() {
+  if (!podeTelaCheia()) return;   // app instalado já abre em tela cheia; iPhone não permite
+  const entrar = () => {
+    if (!ehCelular() || !telaCheiaAutoLigada() || document.fullscreenElement) return;
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  };
+  document.addEventListener('click', entrar, true);
+  document.addEventListener('touchend', entrar, true);
+}

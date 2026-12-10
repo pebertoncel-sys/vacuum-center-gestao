@@ -6,6 +6,7 @@ import App from './App';
 import { AuthProvider } from './auth/AuthProvider';
 import { ToastProvider } from './components/ui/Toast';
 import './index.css';
+import { iniciarTelaCheiaAutomatica } from '@/lib/telaCheia';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,6 +33,8 @@ createRoot(document.getElementById('root')!).render(
 );
 
 // App instalável e abrindo sem internet (só em endereço seguro: https ou localhost).
+iniciarTelaCheiaAutomatica();
+
 if ('serviceWorker' in navigator && window.isSecureContext && import.meta.env.PROD) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }

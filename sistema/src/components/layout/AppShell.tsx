@@ -8,6 +8,7 @@ import { ICONS } from './icons';
 import { Bolinha, MobileMenuSheet, MobileTopBar, lerFavoritos, useContadores } from './MobileNav';
 import { BuscaRapida, useAtalhoBusca } from './BuscaRapida';
 import { PuxarParaAtualizar } from './PuxarParaAtualizar';
+import { AvisoAoVivo } from './AvisoAoVivo';
 
 // A tela 3D só é baixada quando alguém clica na logo
 const Parceria3D = lazy(() => import('./Parceria3D').then((m) => ({ default: m.Parceria3D })));
@@ -232,6 +233,7 @@ export function AppShell() {
       {busca && <BuscaRapida onClose={() => setBusca(false)} />}
       {parceria && <Suspense fallback={null}><Parceria3D onClose={() => setParceria(false)} /></Suspense>}
       <PuxarParaAtualizar />
+      <AvisoAoVivo />
 
       <div className="workspace-header sticky top-0 z-20 hidden h-[76px] items-center justify-between border-b border-steel-200 px-10 lg:ml-64 lg:flex">
         <div className="flex items-center gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-heat-50 text-heat-600"><Factory size={16} /></span><span className="text-xs font-medium text-steel-500">Vacuum Center <span className="mx-2 text-steel-300">/</span> Gestão industrial</span></div>

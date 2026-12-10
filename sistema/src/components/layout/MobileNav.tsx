@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
 import { ArrowLeft, Bell, ChevronRight, LogOut, Maximize, Minimize, Search, Star, UserRound, X } from 'lucide-react';
-import { alternarTelaCheia, podeTelaCheia, useTelaCheia } from '@/lib/telaCheia';
+import { definirTelaCheiaAuto, podeTelaCheia, useTelaCheia } from '@/lib/telaCheia';
 import { useAuth } from '@/auth/AuthProvider';
 import { NAV_SECTIONS, visibleNav, type NavItem } from '@/lib/navigation';
 import { ROLE_LABELS } from '@/lib/labels';
@@ -197,7 +197,8 @@ export function MobileMenuSheet({ onClose }: { onClose: () => void }) {
             <Star className="h-4 w-4" /> {editando ? 'Pronto' : 'Atalhos da barra'}
           </button>
           {podeTelaCheia() && (
-            <button type="button" onClick={() => void alternarTelaCheia()} aria-label={telaCheia ? 'Sair da tela cheia' : 'Tela cheia'}
+            <button type="button" onClick={() => definirTelaCheiaAuto(!telaCheia)} aria-label={telaCheia ? 'Desligar tela cheia' : 'Ligar tela cheia'}
+              title={telaCheia ? 'Desligar tela cheia' : 'Ligar tela cheia'}
               className="flex items-center justify-center rounded-2xl bg-steel-100 px-4 py-3 text-steel-700">
               {telaCheia ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>

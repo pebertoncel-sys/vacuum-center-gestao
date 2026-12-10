@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Hash, MessageSquarePlus, Search, Send } from 'lucide-react';
+import { ArrowLeft, Hash, MessageSquarePlus, Search, Send, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { ROLE_LABELS } from '@/lib/labels';
 import type { AppRole } from '@/types/domain';
@@ -110,7 +110,10 @@ const juntar = (a: MsgTela[], b: MsgTela[]) => {
 function Conversa({ conversa, onVoltar }: { conversa: Conversa; onVoltar: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
-  const { access } = useAuth();
+  const { access, can } = useAuth();
+  const souTI = access?.profile.role === 'admin' && can('storage.manage');
+  const [apagar, setApagar] = useState<MsgTela | null>(null);
+  const [tocada, setTocada] = useState<string | null>(null);   // celular: mensagem tocada mostra "Apagar"
   const [texto, setTexto] = useState('');
   const [anexos, setAnexos] = useState<NovoAnexo[]>([]);
   const [msgs, setMsgs] = useState<MsgTela[]>([]);
@@ -156,8 +159,19 @@ function Conversa({ conversa, onVoltar }: { conversa: Conversa; onVoltar: () => 
       if (r.some((m) => !m.mine)) marcarLida();
     } catch { /* tenta de novo no próximo ciclo */ }
   };
+  // A cada ~10 s confere se alguma mensagem da tela foi apagada (por quem mandou ou pelo TI)
+  const ciclo = useRef(0);
+  const conferirApagadas = async () => {
+    const ids = msgs.filter((m) => !m.enviando).map((m) => m.id);
+    if (!ids.length) return;
+    const { data, error } = await supabase.rpc('existing_message_ids', { p_conv: conversa.id, p_ids: ids });
+    if (error || !Array.isArray(data)) return;
+    const vivas = new Set(data as string[]);
+    if (vivas.size < ids.length) setMsgs((a) => a.filter((m) => m.enviando || vivas.has(m.id)));
+  };
+  const conferirRef = useRef(conferirApagadas); conferirRef.current = conferirApagadas;
   useEffect(() => {
-    const t = window.setInterval(() => void novas(), 3000);
+    const t = window.setInterval(() => { void novas(); if (++ciclo.current % 3 === 0 && !document.hidden) void conferirRef.current(); }, 3000);
     const v = () => { if (!document.hidden) void novas(); };
     document.addEventListener('visibilitychange', v);
     return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', v); };
@@ -217,6 +231,20 @@ function Conversa({ conversa, onVoltar }: { conversa: Conversa; onVoltar: () => 
       toast.error(e.message);
     },
   });
+  const apagarMsg = useMutation({
+    mutationFn: async (m: MsgTela) => {
+      const paths = (unwrap(await supabase.rpc('delete_message', { p_id: m.id })) ?? []) as unknown as string[];
+      if (paths.length) await supabase.storage.from('mensagens').remove(paths);   // arquivos somem de vez
+      return m.id;
+    },
+    onSuccess: (id) => {
+      setMsgs((a) => a.filter((x) => x.id !== id)); setApagar(null); setTocada(null);
+      toast.success('Mensagem apagada para todos.');
+      void qc.invalidateQueries({ queryKey: ['conversas'] });
+      void qc.invalidateQueries({ queryKey: ['notifications'] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
   const ativo = conversa.kind === 'GERAL' || conversa.other?.active !== false;
   const pode = (texto.trim().length > 0 || anexos.length > 0) && ativo;
   const mandar = () => { if (pode) enviar.mutate({ corpo: texto.trim(), itens: anexos }); };
@@ -251,8 +279,15 @@ function Conversa({ conversa, onVoltar }: { conversa: Conversa; onVoltar: () => 
                   {novoDia && (
                     <p className="my-3 text-center"><span className="rounded-full bg-white px-3 py-1 text-xs font-medium capitalize text-steel-500 shadow-sm">{rotuloDia(m.created_at)}</span></p>
                   )}
-                  <div className={`flex ${m.mine ? 'justify-end' : 'justify-start'} ${mesmoAutor ? '' : 'pt-1'}`}>
-                    <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm sm:max-w-[70%] ${m.mine ? 'rounded-br-sm bg-steel-800 text-white' : 'rounded-bl-sm bg-white text-steel-900'} ${m.enviando ? 'opacity-70' : ''}`}>
+                  <div className={`group flex items-center gap-1 ${m.mine ? 'justify-end' : 'justify-start'} ${mesmoAutor ? '' : 'pt-1'}`}>
+                    {(m.mine || souTI) && !m.enviando && (
+                      <button type="button" onClick={() => setApagar(m)} aria-label="Apagar mensagem" title="Apagar mensagem"
+                        className={`${m.mine ? 'order-first' : 'order-last'} ${tocada === m.id ? 'flex' : 'hidden'} h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-red-600 shadow-sm lg:group-hover:flex`}>
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                    <div onClick={() => { if ((m.mine || souTI) && !m.enviando) setTocada((t) => (t === m.id ? null : m.id)); }}
+                      className={`max-w-[80%] rounded-2xl px-3 py-2 shadow-sm sm:max-w-[70%] ${m.mine ? 'rounded-br-sm bg-steel-800 text-white' : 'rounded-bl-sm bg-white text-steel-900'} ${m.enviando ? 'opacity-70' : ''}`}>
                       {!m.mine && conversa.kind === 'GERAL' && !mesmoAutor && (
                         <p className="mb-0.5 text-xs font-semibold text-heat-700">{m.sender.name}<span className="font-normal text-steel-500"> · {ROLE_LABELS[m.sender.role]}</span></p>
                       )}
@@ -269,6 +304,19 @@ function Conversa({ conversa, onVoltar }: { conversa: Conversa; onVoltar: () => 
           </div>
         </QueryState>
       </div>
+
+      {apagar && (
+        <Modal open onClose={() => setApagar(null)} title="Apagar mensagem?" description="Ela some para todos, junto com os anexos. Não dá para desfazer.">
+          <div className="rounded-xl bg-steel-50 p-3 text-sm text-steel-700">
+            {apagar.body ? <p className="line-clamp-4 whitespace-pre-wrap break-words">{apagar.body}</p> : <p className="italic text-steel-500">(só anexos)</p>}
+            {apagar.attachments.length > 0 && <p className="mt-1 text-xs text-steel-500">{apagar.attachments.length} anexo(s)</p>}
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setApagar(null)}>Cancelar</Button>
+            <Button variant="danger" icon={<Trash2 className="h-4 w-4" />} loading={apagarMsg.isPending} onClick={() => apagarMsg.mutate(apagar)}>Apagar para todos</Button>
+          </div>
+        </Modal>
+      )}
 
       <form className="border-t border-steel-100 p-2 sm:p-3" onSubmit={(e) => { e.preventDefault(); mandar(); }}>
         {!ativo && <p className="mb-2 text-xs text-steel-500">Esta pessoa não está mais ativa no sistema.</p>}

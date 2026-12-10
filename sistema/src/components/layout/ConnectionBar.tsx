@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { BellRing, CloudOff, Download, RefreshCw, Share, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { descartarFalha, enviarFila, filaFalhas, filaPendente } from '@/lib/offline';
-import { useUnreadCount } from '@/lib/notifications';
 import { useToast } from '@/components/ui/Toast';
 
 import { appInstalado as instalado, ehIOS, useInstalarApp } from '@/lib/instalarApp';
@@ -48,21 +47,6 @@ export function ConnectionBar() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Aviso no celular quando chega notificação nova (com o app instalado e permissão dada).
-  const unread = useUnreadCount();
-  const anterior = useRef<number | null>(null);
-  useEffect(() => {
-    const n = unread.data;
-    if (n === undefined) return;
-    if (anterior.current !== null && n > anterior.current && 'Notification' in window && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
-      const titulo = 'Vacuum Center';
-      const corpo = n - anterior.current === 1 ? 'Você tem uma notificação nova.' : `Você tem ${n - anterior.current} notificações novas.`;
-      navigator.serviceWorker?.getRegistration().then((reg) => reg?.showNotification(titulo, { body: corpo, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'vc-notificacoes', data: { url: '/notificacoes' } }))
-        .catch(() => { try { new Notification(titulo, { body: corpo, icon: '/icons/icon-192.png' }); } catch { /* sem suporte */ } });
-    }
-    anterior.current = n;
-  }, [unread.data]);
 
   const faixas: JSX.Element[] = [];
   if (!online || doCache) {
