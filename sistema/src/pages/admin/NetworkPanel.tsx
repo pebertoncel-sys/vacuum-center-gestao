@@ -47,7 +47,7 @@ function WifiQr({ chave }: { chave: string }) {
     (async () => {
       try {
         const { data } = await supabase.auth.getSession();
-        const r = await fetch('/__vc/wifi-qr.png', {
+        const r = await fetch('/__vc/wifi-qr.svg', {
           headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, authorization: `Bearer ${data.session?.access_token ?? ''}` },
         });
         if (!r.ok) throw new Error();
@@ -58,14 +58,26 @@ function WifiQr({ chave }: { chave: string }) {
     return () => { vivo = false; if (url) URL.revokeObjectURL(url); };
   }, [chave]);
   if (erro) return <p className="text-sm text-slate-500">Não foi possível gerar o QR code do Wi-Fi.</p>;
-  if (!src) return <div className="mx-auto h-48 w-48 animate-pulse rounded bg-slate-100" />;
-  return <img src={src} alt="QR code para conectar no Wi-Fi do hotspot" className="mx-auto h-48 w-48" />;
+  if (!src) return <div className="mx-auto h-52 w-52 animate-pulse rounded bg-slate-100" />;
+  return <img src={src} alt="QR code para conectar no Wi-Fi do hotspot" className="mx-auto h-52 w-52 rounded-lg bg-white" />;
+}
+
+const qr = (url: string) => `/__vc/qr.svg?url=${encodeURIComponent(url)}`;
+
+function Passo({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <li className="flex gap-3 text-left text-sm">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-heat-500 text-xs font-bold text-white">{n}</span>
+      <span className="pt-0.5">{children}</span>
+    </li>
+  );
 }
 
 export function NetworkPanel() {
   const qc = useQueryClient();
   const toast = useToast();
   const [verSenha, setVerSenha] = useState(false);
+  const [modo, setModo] = useState<'internet' | 'local' | null>(null);
   const q = useQuery({ queryKey: ['rede-local'], queryFn: () => api<Rede>('rede'), enabled: offline, refetchInterval: 10000 });
 
   const hotspot = useMutation({
@@ -102,30 +114,84 @@ export function NetworkPanel() {
         const ligado = d.hotspot.estado === 'On';
         return (
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="Acesso pelo celular, tablet e outros computadores">
-              {d.recomendado ? (
-                <div className="text-center">
-                  <img src={`/__vc/qr.png?url=${encodeURIComponent(d.recomendado)}`} alt={`QR code de ${d.recomendado}`} className="mx-auto h-56 w-56" />
-                  <p className="mt-2 text-lg font-semibold text-steel-700 break-all">{d.recomendado}</p>
-                  <div className="mt-2 flex justify-center gap-2">
-                    <Button size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.recomendado!)}>Copiar endereço</Button>
-                    <Button size="sm" variant="ghost" icon={<RefreshCw className="h-4 w-4" />} onClick={() => q.refetch()}>Atualizar</Button>
-                  </div>
-                  <p className="mt-3 text-sm text-slate-500">Leia o QR code com a câmera ou digite o endereço no navegador. O aparelho precisa estar na rede deste computador.</p>
-                </div>
-              ) : (
-                <Alert tone="warning" title="Nenhuma rede encontrada">Ligue o hotspot ou conecte este computador a um Wi-Fi.</Alert>
-              )}
-              {d.enderecos.length > 1 && (
-                <ul className="mt-4 space-y-1 text-sm text-slate-600">
-                  {d.enderecos.map((e) => (
-                    <li key={e.url}><span className="font-mono">{e.url}</span> — {e.hotspot ? 'hotspot deste PC' : e.rede}</li>
-                  ))}
-                </ul>
-              )}
+            <Card bodyClassName="p-4 sm:p-5" className="lg:col-span-2" title={<span className="inline-flex items-center gap-2"><Smartphone className="h-4 w-4" /> Conectar um celular ou tablet</span>}
+              actions={<Button size="sm" variant="ghost" icon={<RefreshCw className="h-4 w-4" />} onClick={() => q.refetch()}>Atualizar</Button>}>
+              {(() => {
+                const publico = d.internet.publico ?? null;
+                const m = modo ?? (publico ? 'internet' : 'local');
+                const local = d.recomendado;
+                return (
+                  <>
+                    <div role="tablist" className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-steel-100 p-1 text-sm font-medium">
+                      <button type="button" role="tab" aria-selected={m === 'internet'} onClick={() => setModo('internet')}
+                        className={`rounded-lg px-3 py-2.5 ${m === 'internet' ? 'bg-white text-steel-900 shadow-sm' : 'text-steel-500'}`}>
+                        <Globe className="mr-1.5 inline h-4 w-4" />Pela internet {publico && <span className="hidden sm:inline">(recomendado)</span>}
+                      </button>
+                      <button type="button" role="tab" aria-selected={m === 'local'} onClick={() => setModo('local')}
+                        className={`rounded-lg px-3 py-2.5 ${m === 'local' ? 'bg-white text-steel-900 shadow-sm' : 'text-steel-500'}`}>
+                        <Wifi className="mr-1.5 inline h-4 w-4" />Pela rede local
+                      </button>
+                    </div>
+
+                    {m === 'internet' ? (
+                      publico ? (
+                        <div className="grid items-center gap-6 md:grid-cols-[auto,1fr]">
+                          <div className="text-center">
+                            <img src={qr(publico)} alt={`QR code de ${publico}`} className="mx-auto h-64 w-64 rounded-xl border border-steel-200 bg-white p-2" />
+                            <p className="mt-2 break-all font-semibold text-steel-700">{publico}</p>
+                            <Button className="mt-2" size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(publico)}>Copiar link</Button>
+                          </div>
+                          <div>
+                            <ol className="space-y-3">
+                              <Passo n={1}>Abra a <b>câmera</b> do celular (iPhone ou Android) e aponte para o QR code.</Passo>
+                              <Passo n={2}>Toque no link que aparecer. Funciona em <b>qualquer Wi-Fi ou no 4G/5G</b>, sem precisar entrar em rede nenhuma.</Passo>
+                              <Passo n={3}>Entre com seu e-mail e senha.</Passo>
+                              <Passo n={4}>Instale como app: no <b>Android</b>, toque em <b>Instalar</b> na faixa do topo; no <b>iPhone</b>, toque em <b>Compartilhar</b> › <b>Adicionar à Tela de Início</b>.</Passo>
+                            </ol>
+                            <p className="mt-4 text-xs text-slate-500">Só este link instala o app e permite usar sem internet (exige endereço seguro https). Quem tem o link vê só a tela de login.</p>
+                          </div>
+                        </div>
+                      ) : (
+                        <Alert tone="info" title="Link da internet desligado">
+                          Ative o <b>link público</b> no quadro “Acesso de qualquer lugar” abaixo. Com ele, o celular conecta por qualquer rede e pode instalar o app.
+                        </Alert>
+                      )
+                    ) : local ? (
+                      <div className="grid gap-6 md:grid-cols-2">
+                        {ligado && (
+                          <div className="rounded-xl border border-steel-200 p-4 text-center">
+                            <p className="mb-2 font-medium">1. Entrar no Wi-Fi “{d.hotspot.ssid}”</p>
+                            <WifiQr chave={`${d.hotspot.ssid}|${d.hotspot.senha}`} />
+                            <p className="mt-2 text-xs text-slate-500">Aponte a câmera e toque em <b>Conectar</b>. No iPhone, se não aparecer, entre em Ajustes › Wi-Fi e escolha a rede.</p>
+                          </div>
+                        )}
+                        <div className="rounded-xl border border-steel-200 p-4 text-center">
+                          <p className="mb-2 font-medium">{ligado ? '2. Abrir o sistema' : 'Abrir o sistema'}</p>
+                          <img src={qr(local)} alt={`QR code de ${local}`} className="mx-auto h-52 w-52 rounded-lg bg-white" />
+                          <p className="mt-2 break-all font-semibold text-steel-700">{local}</p>
+                          <Button className="mt-2" size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(local)}>Copiar endereço</Button>
+                          <p className="mt-2 text-xs text-slate-500">
+                            {ligado ? 'Depois de entrar no Wi-Fi, leia este QR.' : 'O celular precisa estar no mesmo Wi-Fi deste computador.'} Pela rede local o sistema abre no navegador, mas não instala como app.
+                          </p>
+                        </div>
+                        {d.enderecos.length > 1 && (
+                          <ul className="space-y-1 text-sm text-slate-600 md:col-span-2">
+                            {d.enderecos.map((e) => (
+                              <li key={e.url}><span className="font-mono">{e.url}</span> — {e.hotspot ? 'hotspot deste PC' : e.rede}</li>
+                            ))}
+                            <li className="text-xs text-slate-500">Redes de empresa ou de visitantes costumam bloquear um aparelho de falar com outro: nesse caso use o hotspot ou o link da internet.</li>
+                          </ul>
+                        )}
+                      </div>
+                    ) : (
+                      <Alert tone="warning" title="Nenhuma rede encontrada">Ligue o hotspot ou conecte este computador a um Wi-Fi.</Alert>
+                    )}
+                  </>
+                );
+              })()}
             </Card>
 
-            <Card
+            <Card bodyClassName="p-4 sm:p-5"
               title={<span className="inline-flex items-center gap-2"><Wifi className="h-4 w-4" /> Hotspot deste computador</span>}
               actions={d.hotspot.disponivel ? <Badge tone={ligado ? 'success' : 'neutral'}>{ligado ? 'Ligado' : 'Desligado'}</Badge> : undefined}
             >
@@ -144,13 +210,6 @@ export function NetworkPanel() {
                     </dd>
                     <dt className="text-slate-500">Aparelhos</dt><dd>{d.hotspot.aparelhos ?? 0} de {d.hotspot.maximo ?? 8}</dd>
                   </dl>
-                  {ligado && (
-                    <div className="mt-4 rounded-lg border border-slate-200 p-3 text-center">
-                      <p className="text-sm font-medium">Passo 1: conectar no Wi-Fi</p>
-                      <WifiQr chave={`${d.hotspot.ssid}|${d.hotspot.senha}`} />
-                      <p className="text-xs text-slate-500">Aponte a câmera do celular (iPhone ou Android) e toque em “Conectar”. Depois leia o QR do endereço.</p>
-                    </div>
-                  )}
                   <div className="mt-4 flex flex-wrap gap-2">
                     {ligado ? (
                       <Button variant="danger" icon={<Power className="h-4 w-4" />} loading={hotspot.isPending}
@@ -161,12 +220,12 @@ export function NetworkPanel() {
                       <Button icon={<Power className="h-4 w-4" />} loading={hotspot.isPending} onClick={() => hotspot.mutate('ligar')}>Ligar hotspot</Button>
                     )}
                   </div>
-                  <p className="mt-3 text-sm text-slate-500">Para trocar o nome, a senha ou a banda (use 2,4 GHz), vá em Configurações do Windows → Rede e Internet → Hotspot móvel.</p>
+                  <p className="mt-3 text-sm text-slate-500">O QR do Wi-Fi fica no quadro “Conectar um celular”, em <b>Pela rede local</b>. Para trocar o nome, a senha ou a banda (use 2,4 GHz), ou para o hotspot <b>não desligar sozinho</b> (desative “Economia de energia”), vá em Configurações do Windows → Rede e Internet → Hotspot móvel.</p>
                 </>
               )}
             </Card>
 
-            <Card className="lg:col-span-2" title={<span className="inline-flex items-center gap-2"><Globe className="h-4 w-4" /> Acesso de qualquer lugar (internet)</span>}
+            <Card bodyClassName="p-4 sm:p-5" className="lg:col-span-2" title={<span className="inline-flex items-center gap-2"><Globe className="h-4 w-4" /> Acesso de qualquer lugar (internet)</span>}
               actions={d.internet.instalado ? <Badge tone={d.internet.estado === 'Running' ? 'success' : 'warning'}>{d.internet.estado === 'Running' ? 'Tailscale conectado' : 'Tailscale desconectado'}</Badge> : <Badge tone="neutral">Não instalado</Badge>}>
               {!d.internet.instalado ? (
                 <Alert tone="info" title="Instale o Tailscale neste computador">
@@ -184,7 +243,7 @@ export function NetworkPanel() {
                     <p className="mb-1 flex items-center gap-2 font-medium"><Globe className="h-4 w-4" /> Link público (qualquer aparelho, sem instalar nada)</p>
                     {d.internet.publico ? (
                       <div className="text-center">
-                        <img src={`/__vc/qr.png?url=${encodeURIComponent(d.internet.publico)}`} alt="QR code do link público" className="mx-auto h-48 w-48" />
+                        <img src={qr(d.internet.publico)} alt="QR code do link público" className="mx-auto h-48 w-48" />
                         <p className="break-all text-lg font-semibold text-steel-700">{d.internet.publico}</p>
                         <div className="mt-2 flex justify-center gap-2">
                           <Button size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.internet.publico!)}>Copiar link</Button>
@@ -207,7 +266,7 @@ export function NetworkPanel() {
                     <p className="text-sm text-slate-600">Instale o app <b>Tailscale</b> no aparelho e entre na mesma conta{d.internet.conta ? <> (<b>{d.internet.conta}</b>)</> : null}. Depois abra:</p>
                     {d.internet.privado && (
                       <div className="mt-2 text-center">
-                        <img src={`/__vc/qr.png?url=${encodeURIComponent(d.internet.privado)}`} alt="QR code da rede privada" className="mx-auto h-40 w-40" />
+                        <img src={qr(d.internet.privado)} alt="QR code da rede privada" className="mx-auto h-40 w-40" />
                         <p className="font-mono text-steel-700">{d.internet.privado}</p>
                         <Button size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.internet.privado!)}>Copiar</Button>
                       </div>
@@ -217,7 +276,7 @@ export function NetworkPanel() {
               )}
             </Card>
 
-            <Card title="Ligar sozinho com o Windows">
+            <Card bodyClassName="p-4 sm:p-5" title="Ligar sozinho com o Windows">
               {!d.autostart.disponivel ? (
                 <Alert tone="info">O inicializador automático não está instalado neste computador.</Alert>
               ) : (
@@ -232,13 +291,13 @@ export function NetworkPanel() {
               )}
             </Card>
 
-            <Card title={<span className="inline-flex items-center gap-2"><Smartphone className="h-4 w-4" /> Aparelhos que acessaram</span>}>
+            <Card bodyClassName="p-4 sm:p-5" title={<span className="inline-flex items-center gap-2"><Smartphone className="h-4 w-4" /> Aparelhos que acessaram</span>}>
               {d.acessos.length === 0 ? (
                 <p className="text-sm text-slate-500">Nenhum acesso desde que o servidor ligou.</p>
               ) : (
-                <Table head={<tr><th>Aparelho</th><th>Endereço</th><th>Primeiro acesso</th></tr>}>
+                <Table head={<><th className="th">Aparelho</th><th className="th">Endereço</th><th className="th">Primeiro acesso</th></>}>
                   {d.acessos.map((a) => (
-                    <tr key={a.ip}><td>{a.aparelho}</td><td className="font-mono">{a.ip}</td><td>{new Date(a.em).toLocaleTimeString('pt-BR')}</td></tr>
+                    <tr key={a.ip}><td className="td">{a.aparelho}</td><td className="td font-mono">{a.ip}</td><td className="td">{new Date(a.em).toLocaleTimeString('pt-BR')}</td></tr>
                   ))}
                 </Table>
               )}

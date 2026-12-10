@@ -9,3 +9,4 @@ em **Configurações › Atualizações › Verificar agora**.
 - Atualização automática passa a funcionar também no computador que roda direto da pasta do repositório (git).
 - Teste: atualização automática conferida (publicada só no GitHub e instalada sozinha).
 - App instalável no iPhone, Android, Windows e Linux; listas em cartões e barra inferior no celular; uso sem internet com envio automático depois; ligar/WhatsApp/compartilhar e leitor de etiquetas.
+- QR codes gerados pelo próprio sistema (sem Python); QR principal pelo link da internet, com passo a passo para iPhone e Android.

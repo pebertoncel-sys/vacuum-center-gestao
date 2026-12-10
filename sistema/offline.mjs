@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
+import { qrSvg, qrTerminal } from './qr.mjs';
 
 const PORT = Number(process.env.VC_PORT) || 5173;
 const API = { host: '127.0.0.1', port: Number(process.env.VC_API_PORT) || 55321 };
@@ -212,31 +213,32 @@ function wifiQrText(ssid, senha) {
   const esc = (v) => String(v ?? '').replace(/([\\;,:"])/g, '\\$1');
   return `WIFI:T:WPA;S:${esc(ssid)};P:${esc(senha)};;`;
 }
-function qrPng(url) {
-  const r = spawnSync('python', ['-c', 'import qrcode,sys,io; b=io.BytesIO(); qrcode.make(sys.argv[1], border=2, box_size=10).save(b, format="PNG"); sys.stdout.buffer.write(b.getvalue())', url], { timeout: 20000, windowsHide: true });
-  return r.status === 0 && r.stdout?.length ? r.stdout : null;
+/** QR code em SVG, gerado aqui mesmo (sem Python nem internet). */
+function qrImagem(texto) {
+  try { return Buffer.from(qrSvg(texto)); } catch { return null; }
 }
+const SVG = { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' };
 
 async function admin(req, res) {
   const path = (req.url ?? '').split('?')[0];
   // QR code (imagem pública: só codifica endereços desta rede)
-  if (path === '/__vc/qr.png') {
+  if (path === '/__vc/qr.png' || path === '/__vc/qr.svg') {
     const url = new URL(req.url, 'http://x').searchParams.get('url') ?? '';
     const m = url.match(/^http:\/\/([\d.]+):(\d+)$/);
     const okLocal = m && (isPrivate(m[1]) || isTailscaleIp(m[1])) && Number(m[2]) === PORT;
     const okPublico = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/i.test(url);
     if (!okLocal && !okPublico) return res.writeHead(400).end();
-    const png = qrPng(url);
-    return png ? res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png) : res.writeHead(404).end();
+    const img = qrImagem(url);
+    return img ? res.writeHead(200, SVG).end(img) : res.writeHead(500).end();
   }
   if (!(await isAdmin(req))) return sendJson(res, 403, { error: 'Apenas administradores podem ver e alterar a rede.' });
 
   // QR do Wi-Fi do hotspot: contém a senha, por isso só para administradores.
-  if (path === '/__vc/wifi-qr.png' && req.method === 'GET') {
+  if ((path === '/__vc/wifi-qr.png' || path === '/__vc/wifi-qr.svg') && req.method === 'GET') {
     const h = hotspotInfo();
     if (!h.ssid) return sendJson(res, 404, { error: 'Hotspot não disponível neste computador.' });
-    const png = qrPng(wifiQrText(h.ssid, h.senha));
-    return png ? res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png) : sendJson(res, 500, { error: 'Não foi possível gerar o QR code (Python com qrcode).' });
+    const img = qrImagem(wifiQrText(h.ssid, h.senha));
+    return img ? res.writeHead(200, SVG).end(img) : sendJson(res, 500, { error: 'Não foi possível gerar o QR code do Wi-Fi.' });
   }
   if (path === '/__vc/rede' && req.method === 'GET') {
     const lan = lanAddresses();
@@ -696,9 +698,10 @@ server.listen(PORT, '0.0.0.0', () => {
     const linkEmail = internet.publico ?? url;
     spawnSync('docker', ['exec', `supabase_db_${PROJECT}`, 'psql', '-U', 'postgres', '-q', '-c',
       `update public.system_settings set value = to_jsonb('${linkEmail}'::text) where key = 'app.public_url'`], { stdio: 'ignore' });
-    console.log(`QR code de ${url}${hotspot ? '  (conecte antes no Wi-Fi do hotspot deste PC)' : ''}:`);
-    // QR code para abrir no celular (se o Python com qrcode estiver instalado).
-    spawnSync('python', ['-c', 'import qrcode,sys; q=qrcode.QRCode(border=1); q.add_data(sys.argv[1]); q.print_ascii(invert=True)', url], { stdio: 'inherit' });
+    // QR code para abrir no celular: o link da internet quando existe (funciona em qualquer rede e instala o app).
+    const qrUrl = internet.publico ?? url;
+    console.log(`QR code de ${qrUrl}${!internet.publico && hotspot ? '  (conecte antes no Wi-Fi do hotspot deste PC)' : ''}:`);
+    try { console.log(qrTerminal(qrUrl)); } catch { /* terminal sem suporte */ }
   } else {
     console.log('Nenhuma rede encontrada: só este computador consegue acessar.');
   }
