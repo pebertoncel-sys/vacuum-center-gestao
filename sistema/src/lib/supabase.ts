@@ -1,3 +1,4 @@
+import { fetchComOffline } from './offline';
 import { createClient, FunctionsFetchError, FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
 
 const offline = import.meta.env.MODE === 'offline';
@@ -22,6 +23,7 @@ export const supabase = createClient(url, anonKey, {
     flowType: 'pkce',
     storageKey: 'vc-gestao-auth',
   },
+  global: { fetch: fetchComOffline },
 });
 
 /** Traduz erros do banco para mensagens claras em pt-BR. */

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ScanButton } from '@/components/ui/Mobile';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -71,6 +72,7 @@ export function MaterialsPage() {
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-steel-400" aria-hidden />
             <Input type="search" className="pl-9" placeholder="Buscar por SKU ou descrição" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar materiais" />
           </div>
+          <ScanButton onRead={(v) => setSearch(v)} label="Ler etiqueta" />
           <Select className="w-56" value={category} onChange={(e) => setCategory(e.target.value as MaterialCategory | '')} aria-label="Categoria">
             <option value="">Todas as categorias</option>
             {(Object.keys(MATERIAL_CATEGORY) as MaterialCategory[]).map((c) => <option key={c} value={c}>{MATERIAL_CATEGORY[c]}</option>)}

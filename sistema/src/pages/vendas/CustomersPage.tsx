@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ContactLinks } from '@/components/ui/Mobile';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -40,7 +41,7 @@ export function CustomersPage() {
               <tr key={c.id}>{sel.cell(c.id)}
                 <td className="td"><p className="font-medium">{c.name}</p>{c.trade_name && <p className="text-xs text-steel-500">{c.trade_name}</p>}</td>
                 <td className="td code">{formatCnpj(c.cnpj)}</td>
-                <td className="td text-steel-600"><p>{c.email ?? '—'}</p><p className="text-xs">{c.phone}</p></td>
+                <td className="td text-steel-600"><div className="flex flex-wrap items-center justify-end gap-3 sm:justify-start"><div><p>{c.email ?? '—'}</p><p className="text-xs">{c.phone}</p></div><ContactLinks phone={c.phone} email={c.email} nome={c.name} /></div></td>
                 <td className="td text-steel-600">{c.city ? `${c.city}/${c.state ?? ''}` : '—'}</td>
                 <td className="td text-right"><Can permission="orders.write"><Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(c)}>Editar</Button></Can></td>
               </tr>

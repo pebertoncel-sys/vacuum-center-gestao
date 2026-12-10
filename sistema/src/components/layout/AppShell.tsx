@@ -11,6 +11,7 @@ import { visibleNav, type IconName } from '@/lib/navigation';
 import { ROLE_LABELS } from '@/lib/labels';
 import { useUnreadCount } from '@/lib/notifications';
 import { Brand } from './Brand';
+import { ConnectionBar } from './ConnectionBar';
 
 const ICONS: Record<IconName, LucideIcon> = {
   dashboard: LayoutDashboard, factory: Factory, gauge: Gauge, boxes: Boxes, alert: AlertTriangle,
@@ -146,6 +147,47 @@ function UserBox({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+/** Barra inferior do celular/tablet: Início, os favoritos (ou as áreas mais usadas) e Menu. */
+const PREFERIDOS = ['/pedidos', '/producao', '/estoque/materiais', '/estoque/requisicoes', '/manutencao/maquinas', '/funcionarios', '/portal', '/notificacoes'];
+function BottomNav({ onMenu }: { onMenu: () => void }) {
+  const { access } = useAuth();
+  const itens = visibleNav(access?.permissions ?? []).flatMap((s) => s.items);
+  let pins: string[] = [];
+  try { pins = JSON.parse(localStorage.getItem('vc-shortcuts:' + access?.profile.id) ?? '[]'); } catch { /* sem favoritos */ }
+  const [, force] = useState(0);
+  useEffect(() => { const f = () => force((n) => n + 1); window.addEventListener('vc-pins', f); return () => window.removeEventListener('vc-pins', f); }, []);
+  const inicio = itens.find((i) => i.path === '/');
+  const resto = [...pins, ...PREFERIDOS, ...itens.map((i) => i.path)]
+    .filter((p, i, a) => p !== '/' && a.indexOf(p) === i)
+    .map((p) => itens.find((i) => i.path === p)).filter(Boolean).slice(0, inicio ? 3 : 4) as typeof itens;
+  const lista = inicio ? [inicio, ...resto] : resto;
+  return (
+    <nav aria-label="Atalhos" className="bottom-nav fixed inset-x-0 bottom-0 z-30 border-t border-steel-200 bg-white/95 backdrop-blur lg:hidden"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <ul className="mx-auto flex max-w-xl">
+        {lista.map((item) => {
+          const Icon = ICONS[item.icon];
+          return (
+            <li key={item.path} className="flex-1">
+              <NavLink to={item.path} end={item.path === '/' || item.path === '/producao'}
+                className={({ isActive }) => clsx('flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium',
+                  isActive ? 'text-heat-600' : 'text-steel-500 active:text-steel-800')}>
+                <Icon className="h-5 w-5" aria-hidden />
+                <span className="max-w-[5.5rem] truncate">{item.label}</span>
+              </NavLink>
+            </li>
+          );
+        })}
+        <li className="flex-1">
+          <button type="button" onClick={onMenu} className="flex h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-medium text-steel-500 active:text-steel-800">
+            <Menu className="h-5 w-5" aria-hidden /><span>Menu</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -167,7 +209,8 @@ export function AppShell() {
       </aside>
 
       {/* Mobile */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-steel-200 bg-white px-4 py-3 lg:hidden">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-steel-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden"
+        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
         <Brand />
         <div className="flex items-center gap-1">
         <NotificationBell />
@@ -179,7 +222,8 @@ export function AppShell() {
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="mobile-scrim absolute inset-0 bg-steel-950/60" onClick={() => setMobileOpen(false)} aria-hidden />
-          <aside className="app-sidebar mobile-drawer absolute inset-y-0 left-0 flex w-72 flex-col bg-steel-950">
+          <aside className="app-sidebar mobile-drawer absolute inset-y-0 left-0 flex w-[85vw] max-w-xs flex-col bg-steel-950"
+            style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
             <div className="flex items-center justify-between px-5 py-5">
               <Brand dark />
               <button type="button" onClick={() => setMobileOpen(false)} className="rounded p-1.5 text-steel-300 hover:bg-steel-800" aria-label="Fechar menu">
@@ -196,11 +240,13 @@ export function AppShell() {
         <div className="flex items-center gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-heat-50 text-heat-600"><Factory size={16} /></span><span className="text-xs font-medium text-steel-500">Vacuum Center <span className="mx-2 text-steel-300">/</span> Gestão industrial</span></div>
         <div className="flex items-center gap-5"><span className="text-xs capitalize text-steel-500">{new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date())}</span><NotificationBell /></div>
       </div>
-      <main id="conteudo" tabIndex={-1} className="px-4 py-6 outline-none sm:px-6 lg:ml-64 lg:px-10 lg:py-8">
+      <ConnectionBar />
+      <main id="conteudo" tabIndex={-1} className="px-4 pb-28 pt-5 outline-none sm:px-6 lg:ml-64 lg:px-10 lg:py-8">
         <div key={location.pathname} className="route-enter mx-auto max-w-7xl">
           <Outlet />
         </div>
       </main>
+      <BottomNav onMenu={() => setMobileOpen(true)} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { limparDadosOffline } from '@/lib/offline';
 import type { Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, unwrap } from '@/lib/supabase';
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSignOutReason(reason ?? null);
       await supabase.auth.signOut({ scope: 'local' });
       queryClient.clear();
+      await limparDadosOffline();   // dados guardados no aparelho são de quem saiu
     },
     [queryClient],
   );

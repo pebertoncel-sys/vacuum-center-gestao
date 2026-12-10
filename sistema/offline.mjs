@@ -78,7 +78,7 @@ function tailscaleInfo() {
   };
 }
 
-const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', mp3: 'audio/mpeg', json: 'application/json' };
+const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', mp3: 'audio/mpeg', json: 'application/json', webmanifest: 'application/manifest+json' };
 const API_PREFIX = /^\/(auth|rest|functions|storage)\/v1\//;
 
 function proxy(req, res) {
@@ -664,10 +664,13 @@ const server = createServer(async (req, res) => {
   if (API_PREFIX.test(req.url ?? '')) return proxy(req, res);
   if ((req.url ?? '').startsWith('/__vc/')) return admin(req, res).catch(() => sendJson(res, 500, { error: 'Falha interna do servidor.' }));
   const path = (req.url ?? '/').split('?')[0];
-  const file = /^\/(assets|brand)\/[\w.-]+\.(js|css|svg|jpg|png|webp|woff2|mp3|json)$/.test(path) || /^\/[\w.-]+\.(svg|png|json)$/.test(path) ? path : '/index.html';
+  const file = /^\/(assets|brand|icons)\/[\w.-]+\.(js|css|svg|jpg|png|webp|woff2|mp3|json)$/.test(path) || /^\/[\w.-]+\.(svg|png|json|js|webmanifest)$/.test(path) ? path : '/index.html';
   try {
     const data = await readFile('dist-offline' + file);
-    res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] ?? 'application/octet-stream', 'Cache-Control': 'no-store' }).end(data);
+    // Arquivos com nome versionado podem ficar guardados; o resto (telas, sw.js) é sempre conferido.
+    const cache = file.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
+    const extra = file === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {};
+    res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] ?? 'application/octet-stream', 'Cache-Control': cache, ...extra }).end(data);
   } catch { res.writeHead(404).end(); }
 });
 

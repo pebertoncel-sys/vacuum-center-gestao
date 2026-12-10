@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import clsx from 'clsx';
 import type { Tone } from '@/lib/labels';
 
@@ -76,10 +76,39 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: st
   );
 }
 
+/** Dá a cada célula o nome da sua coluna: no celular as linhas viram cartões "Coluna: valor". */
+function rotularCelulas(table: HTMLTableElement) {
+  const nomes: string[] = [];
+  table.querySelectorAll('thead tr:first-child > th').forEach((th) => {
+    const span = (th as HTMLTableCellElement).colSpan || 1;
+    const texto = (th.textContent ?? '').trim();
+    for (let i = 0; i < span; i++) nomes.push(texto);
+  });
+  table.querySelectorAll('tbody > tr').forEach((tr) => {
+    let col = 0;
+    Array.from(tr.children).forEach((td) => {
+      const cel = td as HTMLTableCellElement;
+      const nome = nomes[col] ?? '';
+      if (cel.getAttribute('data-label') !== nome) cel.setAttribute('data-label', nome);
+      if (cel.colSpan > 1 && !cel.hasAttribute('data-full')) cel.setAttribute('data-full', '');
+      col += cel.colSpan || 1;
+    });
+  });
+}
+
 export function Table({ head, children, caption }: { head: ReactNode; children: ReactNode; caption?: string }) {
+  const ref = useRef<HTMLTableElement>(null);
+  useEffect(() => {
+    const t = ref.current;
+    if (!t) return;
+    rotularCelulas(t);
+    const obs = new MutationObserver(() => rotularCelulas(t));
+    obs.observe(t, { childList: true, subtree: true, characterData: true });
+    return () => obs.disconnect();
+  }, []);
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-full divide-y divide-steel-100">
+      <table ref={ref} className="responsive-table min-w-full divide-y divide-steel-100">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead className="bg-steel-50/60">
           <tr>{head}</tr>

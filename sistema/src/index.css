@@ -114,3 +114,72 @@ body {font-family:VC,Arial,sans-serif}
 .login-gallery .machineText button {position:absolute;bottom:24px;left:7%}
 .login-gallery .arrows {bottom:25px;right:7%}
 
+
+/* ================= Celular e tablet ================= */
+html { -webkit-text-size-adjust: 100%; }
+body { overscroll-behavior-y: none; }
+@media (max-width: 767px) {
+  /* iPhone não dá zoom ao tocar no campo quando a letra tem 16px ou mais. */
+  .input, select, textarea, input { font-size: 16px !important; }
+  .vc-button { min-height: 44px; }
+  .page-heading { @apply mb-5; }
+  .page-heading h1 { @apply text-2xl; }
+  .page-heading > div:last-child:not(:first-child) { width: 100%; }
+  .page-heading > div:last-child:not(:first-child) > * { flex: 1 1 auto; }
+
+  /* Tabelas viram cartões: cada linha é um cartão "Coluna: valor", nada fica cortado para o lado. */
+  .responsive-table, .responsive-table tbody { display: block; width: 100%; }
+  .responsive-table thead { display: none; }
+  .responsive-table tbody { border: 0 !important; padding: 10px; }
+  .responsive-table tbody > tr {
+    display: flex; flex-wrap: wrap; align-items: center; position: relative;
+    margin-bottom: 10px; padding: 12px 14px; border: 1px solid #e3e8f2 !important; border-radius: 16px; background: #fff;
+    box-shadow: 0 4px 16px -14px #23336866;
+  }
+  .responsive-table tbody > tr:last-child { margin-bottom: 0; }
+  .responsive-table tbody > tr > td {
+    display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 6px 0 !important; text-align: right !important; border: 0; min-height: 34px;
+  }
+  .responsive-table tbody > tr > td::before {
+    content: attr(data-label); flex: 0 0 auto; max-width: 45%; text-align: left;
+    font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #6b7894;
+  }
+  /* Primeira coluna com texto = título do cartão. */
+  .responsive-table tbody > tr > td:first-child:not(:has(input[type=checkbox])),
+  .responsive-table tbody > tr > td:first-child:has(input[type=checkbox]) + td {
+    justify-content: flex-start; text-align: left !important; font-size: 15px; font-weight: 600; padding-top: 2px !important;
+  }
+  .responsive-table tbody > tr > td:first-child:not(:has(input[type=checkbox]))::before,
+  .responsive-table tbody > tr > td:first-child:has(input[type=checkbox]) + td::before { display: none; }
+  /* Caixa de seleção no canto do cartão. */
+  .responsive-table tbody > tr > td:first-child:has(input[type=checkbox]) {
+    position: absolute; top: 10px; right: 12px; width: auto; min-height: 0; padding: 0 !important;
+  }
+  .responsive-table tbody > tr > td:first-child:has(input[type=checkbox])::before { display: none; }
+  .responsive-table tbody > tr > td:first-child:has(input[type=checkbox]) + td { padding-right: 34px !important; }
+  .responsive-table input[type=checkbox] { width: 22px; height: 22px; }
+  /* Coluna sem título (ações) ou célula larga (mensagem "nada encontrado"). */
+  .responsive-table tbody > tr > td[data-label=""]::before { display: none; }
+  .responsive-table tbody > tr > td[data-label=""]:not(:first-child) { justify-content: flex-end; border-top: 1px solid #eef1f7; margin-top: 4px; padding-top: 10px !important; }
+  .responsive-table tbody > tr > td[data-full] { justify-content: center; text-align: center !important; }
+  .responsive-table tbody > tr > td[data-full]::before { display: none; }
+  .responsive-table tbody > tr:has(> td[data-full]) { border-style: dashed !important; box-shadow: none; }
+  .responsive-table tbody > tr > td button, .responsive-table tbody > tr > td a { min-height: 36px; }
+
+  /* Diálogos ocupam a tela, como folha que sobe de baixo. */
+  dialog[open] { margin: auto 0 0 0 !important; width: 100% !important; max-width: 100% !important; max-height: 92dvh !important; border-radius: 22px 22px 0 0 !important; animation: sheet-in 280ms cubic-bezier(.2,.7,.2,1) both !important; padding-bottom: env(safe-area-inset-bottom); }
+}
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+
+/* Tablet: mais respiro e toque confortável. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .vc-button { min-height: 42px; }
+  .responsive-table .td { padding-top: 14px; padding-bottom: 14px; }
+}
+
+/* App instalado (tela cheia): respeita o entalhe e a barra do iPhone. */
+@media (display-mode: standalone) {
+  body { -webkit-user-select: none; user-select: none; }
+  input, textarea, [contenteditable], .code, td { -webkit-user-select: text; user-select: text; }
+}

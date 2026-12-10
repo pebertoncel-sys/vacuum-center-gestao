@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ShareButton } from '@/components/ui/Mobile';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -94,6 +95,8 @@ export function OrderDetailPage() {
               actions={
                 <>
                   <StatusBadge map={SALES_STATUS} value={order.status} />
+                  <ShareButton title={`Pedido ${order.code}`}
+                    text={`Pedido ${order.code} — ${order.customers?.name ?? ''}\nSituação: ${SALES_STATUS[order.status]?.label ?? order.status}\nEntrega prevista: ${formatDate(order.expected_delivery)}\nValor: ${formatCurrency(order.total_value)}`} />
                   {canWrite && TRANSITIONS[order.status]?.map((t) => (
                     <Button key={t.to} size="sm" variant={t.danger ? 'ghost' : 'primary'} loading={setStatus.isPending && setStatus.variables === t.to} onClick={() => setStatus.mutate(t.to)}>{t.label}</Button>
                   ))}
