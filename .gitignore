@@ -15,3 +15,7 @@ logs/
 sistema/node/
 **/windows/Acesso-*.png
 **/windows/Acesso-*.html
+
+# Atualizacoes: chave do GitHub, downloads e copias de seguranca (so neste computador)
+.vc/
+backups/

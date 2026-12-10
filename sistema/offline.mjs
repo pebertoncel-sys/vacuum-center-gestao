@@ -4,7 +4,7 @@
 // A API do banco é repassada pela mesma porta (/auth, /rest, /functions, /storage),
 // então só a porta 5173 precisa ficar acessível na rede.
 import { createServer, request } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { networkInterfaces } from 'node:os';
@@ -255,6 +255,7 @@ async function admin(req, res) {
     return sendJson(res, 200, { message: ativo ? 'O sistema vai ligar sozinho ao entrar no Windows.' : 'Inicialização automática desligada.', ativo: existsSync(lnk), ok: r.ok });
   }
   if (path.startsWith('/__vc/sync')) return syncAdmin(req, res, path);
+  if (path.startsWith('/__vc/atualizacao')) return atualizacaoAdmin(req, res, path);
   return sendJson(res, 404, { error: 'Rota não encontrada.' });
 }
 
@@ -423,6 +424,144 @@ async function syncAdmin(req, res, path) {
   } catch (e) {
     return sendJson(res, 400, { error: String(e.message ?? e) });
   }
+}
+
+
+// ---------- Atualizações pelo GitHub ----------
+// Confere de hora em hora (quando há internet) se há versão nova no repositório e, se o
+// administrador ligou a opção, baixa e instala sozinho (windows/atualizar.ps1 faz cópia dos
+// dados, troca os arquivos, aplica as mudanças do banco e religa; se falhar, volta à versão anterior).
+const UPD_CFG = JSON.parse(await readFile('atualizacao.json', 'utf8').catch(() => '{}'));
+const UPD_API = process.env.VC_ATUALIZACAO_API || 'https://api.github.com';
+const VC_DIR = resolve('.vc');
+const DEV = existsSync(resolve('..', '.git'));
+const upd = { verificando: false, aplicando: false, ultima: null };
+async function lerJson(f, padrao) { try { return JSON.parse((await readFile(f, 'utf8')).replace(/^\uFEFF/, '')); } catch { return padrao; } }
+const updConfig = () => lerJson(join(VC_DIR, 'atualizacao.json'), { automatico: false, horario: 'sempre' });
+async function salvarUpdConfig(c) {
+  await mkdir(VC_DIR, { recursive: true });
+  const f = join(VC_DIR, 'atualizacao.json');
+  await writeFile(f, JSON.stringify(c, null, 2));
+  // A chave do GitHub fica legível só para o usuário do Windows que roda o sistema.
+  spawnSync('icacls', [f, '/inheritance:r', '/grant:r', `${process.env.USERNAME}:F`], { stdio: 'ignore', windowsHide: true });
+}
+async function versaoInstalada() {
+  if (DEV) {
+    const r = spawnSync('git', ['-C', resolve('..'), 'log', '-1', '--format=%H|%cI'], { encoding: 'utf8', windowsHide: true });
+    const [sha, data] = (r.stdout ?? '').trim().split('|');
+    return { sha: sha || null, data: data || null };
+  }
+  const v = await lerJson(join(VC_DIR, 'versao.json'), {});
+  return { sha: v.sha || null, data: v.data || null, atualizado_em: v.atualizado_em || null };
+}
+function ghHeaders(token) {
+  const h = { accept: 'application/vnd.github+json', 'user-agent': 'vacuum-center-atualizador', 'x-github-api-version': '2022-11-28' };
+  if (token) h.authorization = `Bearer ${token}`;
+  return h;
+}
+async function verificarAtualizacao() {
+  if (upd.verificando) return upd.ultima;
+  upd.verificando = true;
+  const cfg = await updConfig();
+  const em = new Date().toISOString();
+  try {
+    if (!UPD_CFG.repositorio) throw new Error('Repositório não configurado (atualizacao.json).');
+    const r = await fetch(`${UPD_API}/repos/${UPD_CFG.repositorio}/commits/${encodeURIComponent(UPD_CFG.ramo || 'main')}`,
+      { headers: ghHeaders(cfg.token), signal: AbortSignal.timeout(20000) });
+    if (r.status === 401) throw new Error('A chave do GitHub é inválida ou venceu. Cadastre uma nova.');
+    if (r.status === 404 || r.status === 403) throw new Error(cfg.token ? 'A chave do GitHub não tem acesso a este repositório.' : 'O repositório é privado: cadastre a chave do GitHub abaixo.');
+    if (!r.ok) throw new Error(`O GitHub respondeu com erro (${r.status}).`);
+    const c = await r.json();
+    const inst = await versaoInstalada();
+    upd.ultima = { em, sha: c.sha, data: c.commit?.committer?.date ?? null, mensagem: (c.commit?.message ?? '').split('\n')[0], nova: c.sha !== inst.sha, erro: null };
+  } catch (e) {
+    const semRede = e?.name === 'TimeoutError' || /fetch failed|ENOTFOUND|EAI_AGAIN|ECONN/i.test(String(e?.cause?.code ?? e?.message));
+    upd.ultima = { ...(upd.ultima ?? {}), em, erro: semRede ? 'Sem internet no momento. O sistema tenta de novo sozinho.' : e.message };
+  } finally { upd.verificando = false; }
+  return upd.ultima;
+}
+async function aplicarAtualizacao() {
+  if (DEV) throw new Error('Este computador usa a pasta de desenvolvimento (git). Atualize com "git pull".');
+  if (upd.aplicando) throw new Error('Uma atualização já está em andamento.');
+  const u = await verificarAtualizacao();
+  if (!u?.sha || u.erro) throw new Error(u?.erro ?? 'Não foi possível consultar o GitHub.');
+  upd.aplicando = true;
+  try {
+    const cfg = await updConfig();
+    const pasta = join(VC_DIR, 'download');
+    await rm(pasta, { recursive: true, force: true });
+    await mkdir(pasta, { recursive: true });
+    const r = await fetch(`${UPD_API}/repos/${UPD_CFG.repositorio}/zipball/${u.sha}`, { headers: ghHeaders(cfg.token), signal: AbortSignal.timeout(600000) });
+    if (!r.ok) throw new Error(`Não foi possível baixar a versão nova (${r.status}).`);
+    const zip = join(pasta, 'versao.zip');
+    await writeFile(zip, Buffer.from(await r.arrayBuffer()));
+    const x = spawnSync(join(process.env.WINDIR ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', pasta], { windowsHide: true, timeout: 300000 });
+    if (x.status !== 0) throw new Error('Não foi possível abrir o arquivo baixado.');
+    const topo = (await readdir(pasta, { withFileTypes: true })).find((d) => d.isDirectory());
+    const novo = topo && join(pasta, topo.name, 'sistema');
+    const script = novo && join(novo, 'windows', 'atualizar.ps1');
+    if (!script || !existsSync(script) || !existsSync(join(novo, 'offline.mjs'))) throw new Error('A versão baixada não tem o atualizador.');
+    await writeFile(join(VC_DIR, 'atualizacao-estado.json'), JSON.stringify({ etapa: 'Iniciando a atualização', situacao: 'andamento', versao: u.sha, em: new Date().toISOString() }));
+    const filho = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script,
+      '-Novo', novo, '-Destino', resolve('.'), '-Versao', u.sha, '-Data', u.data ?? '',
+      '-ServidorPid', String(process.pid), '-NodeExe', process.execPath, '-NodeArgs', process.argv.slice(1).map((a) => a.replace(/^.*[\\/]offline\.mjs$/, 'offline.mjs')).join(' '),
+      '-Porta', String(PORT)], { detached: true, stdio: 'ignore', windowsHide: true });
+    filho.unref();
+    console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Atualizando para ${u.sha.slice(0, 7)}: o servidor vai reiniciar.`);
+  } catch (e) { upd.aplicando = false; throw e; }
+}
+async function cicloAtualizacao() {
+  try {
+    const cfg = await updConfig();
+    if (DEV || !cfg.automatico) return;
+    const u = await verificarAtualizacao();
+    const hora = new Date().getHours();
+    // Não repete sozinho uma versão que já falhou (o administrador pode tentar de novo pela tela).
+    const est = await lerJson(join(VC_DIR, 'atualizacao-estado.json'), null);
+    if (est?.situacao === 'erro' && est?.versao === u?.sha) return;
+    if (u?.nova && !u.erro && (cfg.horario !== 'madrugada' || hora < 6)) await aplicarAtualizacao();
+  } catch (e) { console.error('Atualização automática:', e.message); }
+}
+setTimeout(cicloAtualizacao, 2 * 60_000);
+setInterval(cicloAtualizacao, 60 * 60_000);
+
+async function atualizacaoAdmin(req, res, path) {
+  try {
+    if (path === '/__vc/atualizacao' && req.method === 'GET') {
+      const cfg = await updConfig();
+      return sendJson(res, 200, {
+        repositorio: UPD_CFG.repositorio ?? null, ramo: UPD_CFG.ramo ?? 'main', desenvolvimento: DEV,
+        instalada: await versaoInstalada(), ultima: upd.ultima, verificando: upd.verificando,
+        automatico: !!cfg.automatico, horario: cfg.horario ?? 'sempre', tem_chave: !!cfg.token,
+        estado: await lerJson(join(VC_DIR, 'atualizacao-estado.json'), null),
+      });
+    }
+    if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
+    const body = await readBody(req);
+    if (path === '/__vc/atualizacao/config') {
+      const cfg = await updConfig();
+      if (typeof body.automatico === 'boolean') cfg.automatico = body.automatico;
+      if (body.horario === 'sempre' || body.horario === 'madrugada') cfg.horario = body.horario;
+      if (body.remover_chave) delete cfg.token;
+      if (typeof body.token === 'string' && body.token.trim()) {
+        const t = body.token.trim();
+        if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) return sendJson(res, 400, { error: 'Isso não parece uma chave do GitHub (começa com github_pat_ ou ghp_).' });
+        cfg.token = t;
+      }
+      await salvarUpdConfig(cfg);
+      if (body.token || body.remover_chave) await verificarAtualizacao();
+      return sendJson(res, 200, { message: body.token ? 'Chave salva neste computador.' : body.remover_chave ? 'Chave removida.' : 'Preferência salva.' });
+    }
+    if (path === '/__vc/atualizacao/verificar') {
+      const u = await verificarAtualizacao();
+      return sendJson(res, 200, { message: u?.erro ? u.erro : u?.nova ? 'Há uma versão nova disponível.' : 'O sistema já está na versão mais nova.' });
+    }
+    if (path === '/__vc/atualizacao/aplicar') {
+      await aplicarAtualizacao();
+      return sendJson(res, 200, { message: 'Atualizando. O sistema fica fora do ar por 1 ou 2 minutos e volta sozinho.' });
+    }
+    return sendJson(res, 404, { error: 'Rota não encontrada.' });
+  } catch (e) { return sendJson(res, 400, { error: e.message }); }
 }
 
 const server = createServer(async (req, res) => {
