@@ -12,3 +12,4 @@ em **Configurações › Atualizações › Verificar agora**.
 - App instalável no iPhone, Android, Windows e Linux; listas em cartões e barra inferior no celular; uso sem internet com envio automático depois; ligar/WhatsApp/compartilhar e leitor de etiquetas.
 - QR codes gerados pelo próprio sistema (sem Python); QR principal pelo link da internet, com passo a passo para iPhone e Android.
 - Aba **Rede e celulares**: quadro **Baixar o aplicativo**, com botão para instalar no aparelho, QR code para o celular e passo a passo para Android, iPhone, Windows e Linux.
+- **Painel**: quadro **Baixar o aplicativo** para todos os usuários (QR code para o celular, botão de instalar e passo a passo por aparelho).

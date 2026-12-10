@@ -9,6 +9,7 @@ import { EQUIPMENT_STATUS, PRODUCTION_STATUS } from '@/lib/labels';
 import type { EquipmentStatus, ProductionOrderRow } from '@/types/domain';
 import { Card, PageHeader, ProgressBar, StatCard, StatusBadge, Table } from '@/components/ui/Data';
 import { QueryState } from '@/components/ui/Feedback';
+import { BaixarAppPainel } from '@/components/ui/BaixarApp';
 
 interface Summary {
   production?: { open: number; in_progress: number; paused: number; late: number; done_30d: number };
@@ -43,6 +44,7 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader eyebrow="Painel de gestão" title={`Olá, ${firstName}.`} />
+      <BaixarAppPainel />
       <div className="mb-6"><Showcase /></div>
 
       <QueryState isLoading={summary.isLoading} error={summary.error}>

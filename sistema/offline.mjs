@@ -217,10 +217,16 @@ function wifiQrText(ssid, senha) {
 function qrImagem(texto) {
   try { return Buffer.from(qrSvg(texto)); } catch { return null; }
 }
+let linkAppCache = null;
 const SVG = { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' };
 
 async function admin(req, res) {
   const path = (req.url ?? '').split('?')[0];
+  // Link para baixar o app (https da internet), usado no Painel por qualquer usuário
+  if (path === '/__vc/link-app') {
+    if (!linkAppCache || Date.now() - linkAppCache.em > 60_000) linkAppCache = { em: Date.now(), publico: tailscaleInfo().publico ?? null };
+    return sendJson(res, 200, { publico: linkAppCache.publico });
+  }
   // QR code (imagem pública: só codifica endereços desta rede)
   if (path === '/__vc/qr.png' || path === '/__vc/qr.svg') {
     const url = new URL(req.url, 'http://x').searchParams.get('url') ?? '';

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Copy, Download, Eye, EyeOff, Globe, Laptop, Lock, LogIn, Monitor, Power, RefreshCw, Smartphone, Tablet, Wifi } from 'lucide-react';
+import { CheckCircle2, Copy, Download, Eye, EyeOff, Globe, Lock, LogIn, Power, RefreshCw, Smartphone, Wifi } from 'lucide-react';
 import { aparelhoAtual, useInstalarApp } from '@/lib/instalarApp';
+import { PLATAFORMAS } from '@/components/ui/BaixarApp';
 import { supabase } from '@/lib/supabase';
 import { Badge, Card, Table } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
@@ -73,13 +74,6 @@ function Passo({ n, children }: { n: number; children: React.ReactNode }) {
     </li>
   );
 }
-
-const PLATAFORMAS = [
-  { id: 'android', nome: 'Android', icone: Smartphone, passos: <>Abra o link no <b>Chrome</b> e toque em <b>Instalar</b> (na faixa do topo ou no menu <b>⋮</b> › <b>Instalar app</b>).</> },
-  { id: 'iphone', nome: 'iPhone e iPad', icone: Tablet, passos: <>Abra o link no <b>Safari</b>, toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</> },
-  { id: 'windows', nome: 'Windows', icone: Monitor, passos: <>Abra no <b>Edge</b> ou <b>Chrome</b> e clique no ícone <b>Instalar</b> na barra de endereço (ou menu › <b>Aplicativos</b> › <b>Instalar</b>).</> },
-  { id: 'linux', nome: 'Linux', icone: Laptop, passos: <>Abra no <b>Chrome</b>, <b>Chromium</b> ou <b>Edge</b> e clique no ícone <b>Instalar</b> na barra de endereço.</> },
-] as const;
 
 /** Baixar o app: instala neste aparelho e mostra como instalar nos outros. */
 function BaixarApp({ publico, copiar }: { publico: string | null; copiar: (t: string) => void }) {
