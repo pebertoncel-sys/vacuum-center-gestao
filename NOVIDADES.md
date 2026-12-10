@@ -7,3 +7,4 @@ em **Configurações › Atualizações › Verificar agora**.
 - Aba **Atualizações** compara a versão do computador com a última do GitHub e mostra se está atualizado ou se vai atualizar.
 - Repositório público: a chave do GitHub passou a ser opcional.
 - Atualização automática passa a funcionar também no computador que roda direto da pasta do repositório (git).
+- Teste: atualização automática conferida (publicada só no GitHub e instalada sozinha).
