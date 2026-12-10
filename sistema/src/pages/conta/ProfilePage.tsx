@@ -8,7 +8,7 @@ import { PAYMENT_STATUS, ROLE_LABELS, USER_STATUS } from '@/lib/labels';
 import { orNull } from '@/lib/pickers';
 import { useAuth } from '@/auth/AuthProvider';
 import type { AppRole, PayrollPayment, UserStatus } from '@/types/domain';
-import { Card, DescriptionList, PageHeader, StatusBadge, Table } from '@/components/ui/Data';
+import { Badge, Card, DescriptionList, PageHeader, StatusBadge, Table } from '@/components/ui/Data';
 import { AdminBar, useSelection } from '@/components/ui/AdminBar';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Form';
@@ -28,6 +28,7 @@ interface MyProfile {
   department_name: string | null;
   department_manager: string | null;
   job_function_name: string | null;
+  is_sector_lead?: boolean;
 }
 
 const profileSchema = z.object({
@@ -84,7 +85,7 @@ export function ProfilePage() {
               <DescriptionList
                 items={[
                   { label: 'E-mail', value: p.email },
-                  { label: 'Perfil de acesso', value: ROLE_LABELS[p.role] },
+                  { label: 'Perfil de acesso', value: p.is_sector_lead ? <span className="inline-flex flex-wrap items-center gap-2">{ROLE_LABELS[p.role]} <Badge tone="accent">Chefe do setor</Badge></span> : ROLE_LABELS[p.role] },
                   { label: 'Situação', value: <StatusBadge map={USER_STATUS} value={p.status} /> },
                   ...(isCustomer
                     ? []

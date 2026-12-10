@@ -200,34 +200,39 @@ function AccessMatrix() {
   const toast = useToast();
   const qc = useQueryClient();
   const [filterRole, setFilterRole] = useState<AppRole | ''>('');
+  const [chefe, setChefe] = useState(false);
 
   const data = useQuery({
     queryKey: ['access-matrix'],
     queryFn: async () => {
-      const [perms, grants] = await Promise.all([
+      const [perms, grants, lead] = await Promise.all([
         supabase.from('permissions').select('key, module, description').order('module').order('key'),
         supabase.from('role_permissions').select('role, permission'),
+        supabase.from('role_lead_permissions').select('role, permission'),
       ]);
+      const chaves = (r: { role: string; permission: string }[]) => new Set(r.map((g) => `${g.role}:${g.permission}`));
       return {
         permissions: unwrap(perms) as { key: string; module: string; description: string }[],
-        grants: new Set((unwrap(grants) as { role: string; permission: string }[]).map((g) => `${g.role}:${g.permission}`)),
+        grants: chaves(unwrap(grants) as { role: string; permission: string }[]),
+        lead: chaves(unwrap(lead) as { role: string; permission: string }[]),
       };
     },
   });
 
   const toggle = useMutation({
-    mutationFn: async ({ role, permission, grant }: { role: AppRole; permission: string; grant: boolean }) => {
-      if (grant) unwrap(await supabase.from('role_permissions').insert({ role, permission }).select('role'));
-      else unwrap(await supabase.from('role_permissions').delete().eq('role', role).eq('permission', permission).select('role'));
+    mutationFn: async ({ role, permission, grant, lead }: { role: AppRole; permission: string; grant: boolean; lead: boolean }) => {
+      const tabela = lead ? 'role_lead_permissions' : 'role_permissions';
+      if (grant) unwrap(await supabase.from(tabela).insert({ role, permission }).select('role'));
+      else unwrap(await supabase.from(tabela).delete().eq('role', role).eq('permission', permission).select('role'));
     },
     onSuccess: (_d, v) => {
-      toast.success(`${v.grant ? 'Permissão concedida' : 'Permissão removida'}: ${ROLE_LABELS[v.role]} · ${v.permission}`);
+      toast.success(`${v.grant ? 'Permissão concedida' : 'Permissão removida'}: ${v.lead ? 'chefe de ' : ''}${ROLE_LABELS[v.role]} · ${v.permission}`);
       void qc.invalidateQueries({ queryKey: ['access-matrix'] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const roles = filterRole ? [filterRole] : ROLES;
+  const roles = (filterRole ? [filterRole] : ROLES).filter((r) => !chefe || r !== 'cliente');
 
   return (
     <Card
@@ -239,7 +244,18 @@ function AccessMatrix() {
         </Select>
       }
     >
-      <div className="p-4">
+      <div className="space-y-3 p-4">
+        <div role="tablist" className="inline-grid grid-cols-2 gap-1 rounded-xl bg-steel-100 p-1 text-sm font-medium">
+          <button type="button" role="tab" aria-selected={!chefe} onClick={() => setChefe(false)}
+            className={`rounded-lg px-3 py-1.5 ${!chefe ? 'bg-white text-steel-900 shadow-sm' : 'text-steel-500'}`}>Setor inteiro</button>
+          <button type="button" role="tab" aria-selected={chefe} onClick={() => setChefe(true)}
+            className={`rounded-lg px-3 py-1.5 ${chefe ? 'bg-white text-steel-900 shadow-sm' : 'text-steel-500'}`}>Só o chefe do setor</button>
+        </div>
+        {chefe && (
+          <Alert tone="info">
+            Extras que só o <b>chefe do setor</b> recebe, além do que o setor inteiro já tem. Marque quem é chefe em Usuários › Alterar setor/papel.
+          </Alert>
+        )}
         <Alert tone="warning">
           Princípio do menor privilégio: conceda apenas o necessário. A mudança vale imediatamente — o banco (RLS) passa a aplicar a nova regra na próxima requisição.
         </Alert>
@@ -263,8 +279,9 @@ function AccessMatrix() {
                   </td>
                   {roles.map((r) => {
                     const id = `${r}:${p.key}`;
-                    const checked = !!data.data?.grants.has(id);
-                    const locked = LOCKED.has(id);
+                    const doSetor = !!data.data?.grants.has(id);
+                    const checked = chefe ? doSetor || !!data.data?.lead.has(id) : doSetor;
+                    const locked = chefe ? doSetor : LOCKED.has(id);
                     return (
                       <td key={r} className="td text-center">
                         <input
@@ -272,9 +289,9 @@ function AccessMatrix() {
                           className="h-4 w-4 rounded border-steel-300 disabled:opacity-50"
                           checked={checked}
                           disabled={locked || toggle.isPending}
-                          title={locked ? 'Protegido: evita perder o acesso administrativo' : undefined}
-                          aria-label={`${ROLE_LABELS[r]}: ${p.key}`}
-                          onChange={(e) => toggle.mutate({ role: r, permission: p.key, grant: e.target.checked })}
+                          title={locked ? (chefe ? 'O setor inteiro já tem esta permissão' : 'Protegido: evita perder o acesso administrativo') : undefined}
+                          aria-label={`${chefe ? 'Chefe de ' : ''}${ROLE_LABELS[r]}: ${p.key}`}
+                          onChange={(e) => toggle.mutate({ role: r, permission: p.key, grant: e.target.checked, lead: chefe })}
                         />
                       </td>
                     );

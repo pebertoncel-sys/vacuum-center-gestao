@@ -61,6 +61,7 @@ export interface MyAccess {
     status: UserStatus;
     job_title: string | null;
     customer_id: string | null;
+    is_sector_lead?: boolean;
   };
   permissions: Permission[];
   session_idle_minutes: number;

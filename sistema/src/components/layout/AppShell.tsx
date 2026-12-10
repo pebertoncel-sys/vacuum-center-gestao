@@ -129,7 +129,7 @@ function UserBox({ onNavigate }: { onNavigate?: () => void }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium text-white">{access.profile.full_name}</span>
-            <span className="block truncate text-xs text-steel-400">{ROLE_LABELS[access.profile.role]}</span>
+            <span className="block truncate text-xs text-steel-400">{ROLE_LABELS[access.profile.role]}{access.profile.is_sector_lead && ' · Chefe do setor'}</span>
           </span>
         </NavLink>
         <NotificationBell dark onNavigate={onNavigate} />

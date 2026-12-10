@@ -13,3 +13,4 @@ em **Configurações › Atualizações › Verificar agora**.
 - QR codes gerados pelo próprio sistema (sem Python); QR principal pelo link da internet, com passo a passo para iPhone e Android.
 - Aba **Rede e celulares**: quadro **Baixar o aplicativo**, com botão para instalar no aparelho, QR code para o celular e passo a passo para Android, iPhone, Windows e Linux.
 - **Painel**: quadro **Baixar o aplicativo** para todos os usuários (QR code para o celular, botão de instalar e passo a passo por aparelho).
+- **Chefe do setor** passa a valer: ganha ver a equipe, os relatórios e o histórico, e aparece como "Chefe do setor" no perfil e no menu. Em Regras de acesso, a opção **Só o chefe do setor** ajusta esses extras por setor.
