@@ -4,7 +4,6 @@
 param([string]$acao = 'ligar', [switch]$AbrirNavegador)
 $ErrorActionPreference = 'Continue'
 $base = $PSScriptRoot
-# Dois formatos: pasta de desenvolvimento (vacuum-center-gestao\) ou pacote completo (scripts\ ao lado de app\ e node\).
 # Tres formatos: pacote (scripts\ ao lado de app\ e node\), repositorio (windows\ dentro do projeto)
 # ou pasta antiga de desenvolvimento (projeto em vacuum-center-gestao\ ao lado dos scripts).
 $raiz = Split-Path -Parent $base
@@ -12,7 +11,7 @@ $pacote = Test-Path (Join-Path $raiz 'app\offline.mjs')
 if ($pacote) {
     $proj = Join-Path $raiz 'app'; $logs = Join-Path $raiz 'logs'; $nodePortatil = Join-Path $raiz 'node\node.exe'
 } elseif (Test-Path (Join-Path $raiz 'offline.mjs')) {
-    $proj = $raiz; $logs = Join-Path $raiz 'logs'; $nodePortatil = $null
+    $proj = $raiz; $logs = Join-Path $raiz 'logs'; $nodePortatil = Join-Path $raiz 'node\node.exe'
 } else {
     $proj = Join-Path $base 'vacuum-center-gestao'; $logs = Join-Path $base 'logs'; $nodePortatil = $null
 }

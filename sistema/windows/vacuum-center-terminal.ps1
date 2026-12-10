@@ -5,6 +5,7 @@ $Host.UI.RawUI.WindowTitle = 'Vacuum Center - servidor (mantenha aberta)'
 $base = $PSScriptRoot
 $proj = if (Test-Path (Join-Path (Split-Path -Parent $base) 'offline.mjs')) { Split-Path -Parent $base } else { Join-Path $base 'vacuum-center-gestao' }
 $cli  = Join-Path $proj 'node_modules\@supabase\cli-windows-x64\bin\supabase.exe'
+$nodeExe = if (Test-Path (Join-Path $proj 'node\node.exe')) { Join-Path $proj 'node\node.exe' } else { 'node' }
 function Passo($n, $t) { Write-Host ''; Write-Host "[$n/5] $t" -ForegroundColor Cyan }
 function Ok($t)  { Write-Host "  OK  $t" -ForegroundColor Green }
 function Erro($t) { Write-Host "  ERRO  $t" -ForegroundColor Red; Read-Host 'Aperte Enter para fechar'; exit 1 }
@@ -57,7 +58,7 @@ Ok 'Banco ligado (os dados ficam salvos no Docker).'
 Passo 5 'Servidor do sistema'
 Write-Host '  > node offline.mjs --manter-hotspot'
 Write-Host '  MANTENHA ESTA JANELA ABERTA. Para desligar o servidor, feche a janela.' -ForegroundColor Yellow
-& node offline.mjs --manter-hotspot
+& $nodeExe offline.mjs --manter-hotspot
 Write-Host ''
 Write-Host 'Servidor encerrado.' -ForegroundColor Yellow
 Read-Host 'Aperte Enter para fechar'

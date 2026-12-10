@@ -1,0 +1,270 @@
+# Vacuum Center Gestao - instalacao automatica no Windows.
+# Chamado pelo INSTALAR.cmd (raiz da pasta baixada). Pode rodar de novo quantas vezes quiser: nao apaga dados.
+#
+# O que faz sozinho:
+#   - copia o sistema para "%USERPROFILE%\Vacuum Center" (a pasta baixada pode ser apagada depois);
+#   - baixa o Node.js para dentro da pasta do sistema (nao precisa de administrador);
+#   - baixa e instala o Docker Desktop (pede UMA autorizacao do Windows) e continua sozinho depois de reiniciar;
+#   - liga o banco, cria o primeiro administrador, cria os atalhos e liga o sistema junto com o Windows.
+#
+# Variaveis opcionais (automacao / testes):
+#   VC_ADMIN_EMAIL, VC_ADMIN_NOME, VC_ADMIN_SENHA  primeiro administrador sem perguntas
+#   VC_PASTA_DESTINO   outra pasta de instalacao     VC_NO_LUGAR=1   instala na propria pasta
+#   VC_AUTOSTART=N     nao ligar junto com o Windows VC_SEM_ATALHOS=1  VC_NAO_INICIAR=1
+#   VC_NODE_PORTATIL=1 usa o Node.js baixado mesmo se o PC ja tiver um
+$ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+$Host.UI.RawUI.WindowTitle = 'Vacuum Center - instalacao'
+$TOTAL = 8
+
+function Passo($n, $t) { Write-Host ''; Write-Host "[$n/$TOTAL] $t" -ForegroundColor Cyan }
+function Ok($t)    { Write-Host "  OK  $t" -ForegroundColor Green }
+function Info($t)  { Write-Host "      $t" }
+function Aviso($t) { Write-Host "  !   $t" -ForegroundColor Yellow }
+function Falha($t) {
+    Write-Host ''; Write-Host "  ERRO: $t" -ForegroundColor Red
+    Write-Host '  Depois de resolver, de dois cliques no INSTALAR.cmd de novo. Nada do que ja foi feito se perde.'
+    exit 1
+}
+function Atualizar-Path {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+    if ($script:nodeDir) { $env:Path = "$script:nodeDir;$env:Path" }
+}
+function Baixar($url, $destino) {
+    try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $destino -ErrorAction Stop } catch { Falha "Nao foi possivel baixar $url. Confira a internet. ($($_.Exception.Message))" }
+}
+function Docker-Pronto { docker info --format '{{.ServerVersion}}' *> $null; return ($LASTEXITCODE -eq 0) }
+
+Write-Host ''
+Write-Host '  ==============================================' -ForegroundColor White
+Write-Host '     VACUUM CENTER GESTAO - INSTALACAO' -ForegroundColor White
+Write-Host '  ==============================================' -ForegroundColor White
+Write-Host '  Deixe esta janela aberta. Ela avisa quando terminar.'
+
+# 1) Pasta do sistema -------------------------------------------------------------------------------
+Passo 1 'Pasta do sistema'
+$origem = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))      # ...\sistema
+$raizOrigem = Split-Path -Parent $origem
+if ($env:VC_NO_LUGAR -eq '1' -or (Test-Path (Join-Path $raizOrigem '.git'))) { $raiz = $raizOrigem }
+elseif ($env:VC_PASTA_DESTINO) { $raiz = [IO.Path]::GetFullPath($env:VC_PASTA_DESTINO) }
+else { $raiz = Join-Path $env:USERPROFILE 'Vacuum Center' }
+$proj = Join-Path $raiz 'sistema'
+$base = Join-Path $proj 'windows'
+$vbs = Join-Path $base 'iniciar-oculto.vbs'
+if ($raiz -ne $raizOrigem) {
+    Info "Copiando para $raiz ..."
+    New-Item -ItemType Directory -Force $proj | Out-Null
+    robocopy $origem $proj /E /XD node_modules node logs .git /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+    if ($LASTEXITCODE -ge 8) { Falha "Nao foi possivel copiar os arquivos para $raiz." }
+    robocopy (Join-Path $origem 'dist-offline') (Join-Path $proj 'dist-offline') /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+    Get-ChildItem $raizOrigem -File | Where-Object { $_.Name -match '\.(cmd|txt|md)$' } | Copy-Item -Destination $raiz -Force
+}
+Get-ChildItem $raiz -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+Get-ChildItem $base -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+Set-Location $proj
+Ok "Sistema em: $raiz"
+if ($raiz -ne $raizOrigem) { Info 'Depois da instalacao, a pasta baixada pode ser apagada.' }
+
+# Se o Windows reiniciar no meio (instalacao do Docker), a instalacao continua sozinha ao entrar.
+$runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+$continuar = "cmd.exe /c `"`"$(Join-Path $raiz 'INSTALAR.cmd')`"`""
+
+# 2) Node.js ----------------------------------------------------------------------------------------
+Passo 2 'Node.js (motor do sistema)'
+$script:nodeDir = $null
+$nodeLocal = Join-Path $proj 'node\node.exe'
+$v = $null
+if ($env:VC_NODE_PORTATIL -ne '1' -and -not (Test-Path $nodeLocal)) {
+    $v = (node --version 2>$null)
+    if ($v -and [int]($v.TrimStart('v').Split('.')[0]) -lt 20) { $v = $null }
+}
+if (-not $v) {
+    if (-not (Test-Path $nodeLocal)) {
+        Info 'Baixando o Node.js (cerca de 30 MB, sem precisar de administrador)...'
+        try { $versoes = Invoke-RestMethod -UseBasicParsing 'https://nodejs.org/dist/index.json' -ErrorAction Stop } catch { Falha 'Sem acesso a nodejs.org. Confira a internet.' }
+        $rel = $versoes | Where-Object { $_.lts -and ($_.files -contains 'win-x64-zip') -and [int]($_.version.TrimStart('v').Split('.')[0]) -ge 20 } | Select-Object -First 1
+        if (-not $rel) { Falha 'Nao encontrei uma versao do Node.js para baixar.' }
+        $nomeZip = "node-$($rel.version)-win-x64.zip"
+        $tmp = Join-Path $env:TEMP "vc-node-$($rel.version)"
+        Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $tmp | Out-Null
+        Baixar "https://nodejs.org/dist/$($rel.version)/$nomeZip" (Join-Path $tmp $nomeZip)
+        Baixar "https://nodejs.org/dist/$($rel.version)/SHASUMS256.txt" (Join-Path $tmp 'SHASUMS256.txt')
+        $esperado = (Get-Content (Join-Path $tmp 'SHASUMS256.txt') | Where-Object { $_ -match "\s$([regex]::Escape($nomeZip))$" } | Select-Object -First 1) -replace '\s.*$', ''
+        $obtido = (Get-FileHash (Join-Path $tmp $nomeZip) -Algorithm SHA256).Hash
+        if (-not $esperado -or $obtido -ne $esperado.ToUpper()) { Falha 'O arquivo do Node.js veio corrompido. Rode de novo.' }
+        & "$env:WINDIR\System32\tar.exe" -xf (Join-Path $tmp $nomeZip) -C $tmp
+        if ($LASTEXITCODE -ne 0) { Expand-Archive (Join-Path $tmp $nomeZip) -DestinationPath $tmp -Force }
+        Remove-Item -Recurse -Force (Join-Path $proj 'node') -ErrorAction SilentlyContinue
+        Move-Item (Join-Path $tmp ($nomeZip -replace '\.zip$', '')) (Join-Path $proj 'node')
+        Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+    }
+    $script:nodeDir = Join-Path $proj 'node'
+    Atualizar-Path
+    $v = (& $nodeLocal --version 2>$null)
+    if (-not $v) { Falha 'O Node.js nao funcionou neste computador.' }
+    Ok "Node.js $v (dentro da pasta do sistema)"
+} else {
+    Ok "Node.js $v (ja instalado no computador)"
+}
+$npm = if ($script:nodeDir) { Join-Path $script:nodeDir 'npm.cmd' } else { 'npm.cmd' }
+$nodeExe = if ($script:nodeDir) { $nodeLocal } else { (Get-Command node).Source }
+
+# 3) Docker Desktop ---------------------------------------------------------------------------------
+Passo 3 'Docker Desktop (guarda o banco de dados)'
+Atualizar-Path
+$ddExe = @("$env:ProgramFiles\Docker\Docker\Docker Desktop.exe", "$env:LOCALAPPDATA\Programs\DockerDesktop\Docker Desktop.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $ddExe -and -not (Get-Command docker -ErrorAction SilentlyContinue)) {
+    Info 'O Docker Desktop nao esta instalado. Vou baixar (cerca de 600 MB) e instalar.'
+    Aviso 'O Windows vai perguntar "Deseja permitir que este aplicativo faca alteracoes?". Clique em SIM.'
+    Aviso 'Se pedir senha de administrador, chame quem cuida dos computadores da empresa.'
+    $tmp = Join-Path $env:TEMP 'vc-docker'; New-Item -ItemType Directory -Force $tmp | Out-Null
+    $inst = Join-Path $tmp 'Docker Desktop Installer.exe'
+    if (-not (Test-Path $inst) -or (Get-AuthenticodeSignature $inst).Status -ne 'Valid') {
+        Info 'Baixando o Docker Desktop (pode levar alguns minutos)...'
+        Baixar 'https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe' $inst
+    }
+    $assin = Get-AuthenticodeSignature $inst
+    if ($assin.Status -ne 'Valid' -or $assin.SignerCertificate.Subject -notmatch 'Docker') { Remove-Item $inst -Force; Falha 'O instalador do Docker nao tem a assinatura oficial. Rode de novo.' }
+    $scriptDocker = Join-Path $tmp 'instalar-docker.ps1'
+    @'
+param($instalador, $usuario)
+wsl.exe --install --no-distribution | Out-Null
+$p = Start-Process -FilePath $instalador -ArgumentList 'install','--quiet','--accept-license','--backend=wsl-2' -Wait -PassThru
+net.exe localgroup docker-users "$usuario" /add 2>$null | Out-Null
+exit $p.ExitCode
+'@ | Set-Content -Encoding ASCII $scriptDocker
+    Info 'Instalando o Docker Desktop (5 a 10 minutos)...'
+    try {
+        $p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -WindowStyle Hidden `
+            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$scriptDocker`"", "`"$inst`"", "`"$env:USERDOMAIN\$env:USERNAME`""
+    } catch { Falha 'A autorizacao do Windows foi recusada. Rode de novo e clique em SIM (ou peca a quem cuida dos computadores).' }
+    if ($p.ExitCode -ne 0) { Falha "O Docker Desktop nao instalou (codigo $($p.ExitCode)). Verifique se a virtualizacao esta ativada no computador." }
+    Ok 'Docker Desktop instalado.'
+    Set-ItemProperty -Path $runOnce -Name 'VacuumCenterInstalar' -Value $continuar
+    Write-Host ''
+    Write-Host '  O computador precisa REINICIAR para terminar a instalacao do Docker.' -ForegroundColor Yellow
+    Write-Host '  Depois de reiniciar e entrar no Windows, esta instalacao CONTINUA SOZINHA.' -ForegroundColor Yellow
+    $r = Read-Host '  Salve seus arquivos abertos e aperte Enter para reiniciar agora (ou digite N para reiniciar depois)'
+    if ($r -notmatch '^[nN]') { shutdown.exe /r /t 10 /c 'Vacuum Center: reiniciando para terminar a instalacao.' }
+    exit 0
+}
+if (-not (Docker-Pronto)) {
+    if ($ddExe) { Info 'Abrindo o Docker Desktop...'; Start-Process $ddExe -WindowStyle Minimized }
+    Write-Host '      Aguardando o Docker ficar pronto (na primeira vez pode levar 5 minutos)' -NoNewline
+    for ($i = 0; $i -lt 120 -and -not (Docker-Pronto); $i++) { Start-Sleep -Seconds 3; Write-Host '.' -NoNewline }
+    Write-Host ''
+    if (-not (Docker-Pronto)) {
+        Set-ItemProperty -Path $runOnce -Name 'VacuumCenterInstalar' -Value $continuar
+        Falha 'O Docker nao ficou pronto. Abra o "Docker Desktop" pelo menu Iniciar, faca o que ele pedir (atualizar o WSL, aceitar) e espere aparecer "Engine running". Se ele falar em virtualizacao, ela precisa ser ativada na BIOS.'
+    }
+}
+Ok "Docker $(docker info --format '{{.ServerVersion}}' 2>$null) funcionando"
+
+# 4) Dependencias -----------------------------------------------------------------------------------
+Passo 4 'Componentes do sistema'
+Info 'Baixando componentes (na primeira vez leva alguns minutos)...'
+& $npm install --no-audit --no-fund --loglevel=error
+if ($LASTEXITCODE -ne 0) { Falha 'Nao foi possivel baixar os componentes (precisa de internet).' }
+$cli = Join-Path $proj 'node_modules\@supabase\cli-windows-x64\bin\supabase.exe'
+if (-not (Test-Path $cli)) { Falha 'Componente do banco de dados (Supabase) nao encontrado.' }
+function Supabase { & $cli @args }
+Ok 'Componentes prontos'
+
+# 5) Banco de dados ---------------------------------------------------------------------------------
+Passo 5 'Banco de dados'
+Info 'Na primeira vez baixa cerca de 2 GB e pode levar de 10 a 20 minutos.'
+$envFile = Join-Path $proj 'supabase\.env'
+if (-not (Test-Path $envFile)) {
+    [IO.File]::WriteAllText($envFile, "# Senha de app do Gmail. Preencha com sistema\windows\configurar-email.ps1`r`nSMTP_PASSWORD=nao-configurada`r`n")
+}
+Supabase start -x 'imgproxy,logflare,vector,supavisor' 2>&1 | Where-Object { "$_" -notmatch '^\s*\{' -and "$_" -notmatch 'KEY|SECRET|recommend|getting-started' }
+if ($LASTEXITCODE -ne 0) { Falha 'O banco de dados nao iniciou. Veja as mensagens acima (o Docker esta ligado? tem internet?).' }
+$st = (Supabase status -o env 2>$null) -join "`n"
+$anon = ([regex]::Match($st, 'ANON_KEY="?([^"\r\n]+)')).Groups[1].Value
+$service = ([regex]::Match($st, 'SERVICE_ROLE_KEY="?([^"\r\n]+)')).Groups[1].Value
+$apiUrl = ([regex]::Match($st, 'API_URL="?([^"\r\n]+)')).Groups[1].Value
+$projeto = ([regex]::Match((Get-Content 'supabase\config.toml' -Raw), 'project_id\s*=\s*"([^"]+)"')).Groups[1].Value
+$db = "supabase_db_$projeto"
+if (-not $anon -or -not $apiUrl) { Falha 'O banco ligou, mas nao respondeu como esperado.' }
+Ok 'Banco de dados ligado (os dados ficam guardados no Docker deste computador)'
+
+# 6) Site -------------------------------------------------------------------------------------------
+Passo 6 'Site'
+if (-not (Select-String -Path 'dist-offline\assets\*.js' -SimpleMatch $anon -List -Quiet -ErrorAction SilentlyContinue)) {
+    Info 'Preparando o site para este banco...'
+    [IO.File]::WriteAllText((Join-Path $proj '.env.local'), "VITE_SUPABASE_URL=$apiUrl`r`nVITE_SUPABASE_ANON_KEY=$anon`r`n")
+    & $nodeExe node_modules/vite/bin/vite.js build --mode offline --outDir dist-offline --logLevel error
+    if ($LASTEXITCODE -ne 0) { Falha 'Nao foi possivel preparar o site.' }
+}
+Ok 'Site pronto'
+
+# 7) Primeiro administrador -------------------------------------------------------------------------
+Passo 7 'Conta do administrador'
+$temAdmin = (docker exec $db psql -U postgres -At -c "select count(*) from public.profiles where role = 'admin' and status = 'ACTIVE'") -as [int]
+if ($temAdmin -gt 0) {
+    Ok 'Ja existe um administrador. Entre com a conta que voce ja tem.'
+} else {
+    Info 'Crie a sua conta para entrar no sistema (as outras pessoas voce convida depois, la dentro).'
+    $email = $env:VC_ADMIN_EMAIL; $nome = $env:VC_ADMIN_NOME; $senha = $env:VC_ADMIN_SENHA
+    while (-not $email -or $email -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { $email = (Read-Host '      Seu e-mail').Trim() }
+    if (-not $nome) { $nome = (Read-Host '      Seu nome completo').Trim(); if (-not $nome) { $nome = 'Administrador' } }
+    while (-not $senha -or $senha.Length -lt 12) {
+        Info 'Escolha uma senha com pelo menos 12 caracteres (as letras nao aparecem enquanto digita).'
+        $s1 = Read-Host '      Senha' -AsSecureString
+        $s2 = Read-Host '      Repita a senha' -AsSecureString
+        $p1 = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s1))
+        $p2 = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s2))
+        if ($p1 -ne $p2) { Aviso 'As duas senhas ficaram diferentes. Tente de novo.'; continue }
+        if ($p1.Length -lt 12) { Aviso 'Senha curta: use pelo menos 12 caracteres.'; continue }
+        $senha = $p1
+    }
+    $corpo = @{ email = $email.ToLower(); password = [string]$senha; email_confirm = $true; user_metadata = @{ full_name = $nome } } | ConvertTo-Json
+    try {
+        $u = Invoke-RestMethod -Method Post -Uri "$apiUrl/auth/v1/admin/users" -Headers @{ apikey = $service; Authorization = "Bearer $service" } -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($corpo))
+    } catch { Falha "Nao foi possivel criar a conta: $($_.ErrorDetails.Message)" }
+    $senha = $null; $p1 = $null; $p2 = $null; $corpo = $null
+    $nomeSql = $nome.Replace("'", "''")
+    docker exec $db psql -U postgres -q -v ON_ERROR_STOP=1 -c "insert into public.profiles (id, email, full_name, role, status, approved_at) values ('$($u.id)', lower('$($u.email)'), '$nomeSql', 'admin', 'ACTIVE', now()) on conflict (id) do update set role = 'admin', status = 'ACTIVE'"
+    if ($LASTEXITCODE -ne 0) { Falha 'A conta foi criada, mas nao foi possivel torna-la administradora.' }
+    Ok "Conta criada: $($u.email)"
+}
+
+# 8) Atalhos e inicializacao ------------------------------------------------------------------------
+Passo 8 'Atalhos na Area de Trabalho'
+if ($env:VC_SEM_ATALHOS -eq '1') {
+    Aviso 'Atalhos nao criados (VC_SEM_ATALHOS=1).'
+} else {
+    $sh = New-Object -ComObject WScript.Shell
+    $ico = "$env:WINDIR\System32\shell32.dll"
+    $wscript = "$env:WINDIR\System32\wscript.exe"
+    function Novo-Atalho($caminho, $alvo, $arg, $desc, $icone) {
+        $l = $sh.CreateShortcut($caminho); $l.TargetPath = $alvo; $l.Arguments = $arg
+        $l.WorkingDirectory = $base; $l.Description = $desc; $l.IconLocation = "$ico,$icone"; $l.Save()
+    }
+    $desk = [Environment]::GetFolderPath('Desktop')
+    Novo-Atalho (Join-Path $desk 'Vacuum Center.lnk') $wscript "`"$vbs`" abrir" 'Abre o Vacuum Center (liga tudo se precisar)' 13
+    Novo-Atalho (Join-Path $desk 'Vacuum Center - Celulares.lnk') $wscript "`"$vbs`" celulares" 'Wi-Fi, endereco e QR code para celulares' 15
+    Novo-Atalho (Join-Path $desk 'Vacuum Center - Desligar.lnk') $wscript "`"$vbs`" desligar" 'Desliga servidor e hotspot (dados ficam salvos)' 27
+    Novo-Atalho (Join-Path $desk 'Vacuum Center (Terminal).lnk') "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" `
+        "-NoProfile -ExecutionPolicy Bypass -NoExit -File `"$(Join-Path $base 'vacuum-center-terminal.ps1')`"" 'Liga o sistema mostrando os comandos (para suporte)' 13
+    $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Vacuum Center (servidor).lnk'
+    if ($env:VC_AUTOSTART -match '^[nN]') { Remove-Item $startup -ErrorAction SilentlyContinue; Ok 'Atalhos criados' }
+    else { Novo-Atalho $startup $wscript "`"$vbs`"" 'Liga o Vacuum Center ao entrar no Windows' 13; Ok 'Atalhos criados e sistema configurado para ligar junto com o Windows' }
+}
+Remove-ItemProperty -Path $runOnce -Name 'VacuumCenterInstalar' -ErrorAction SilentlyContinue
+
+Write-Host ''
+Write-Host '  ==============================================' -ForegroundColor Green
+Write-Host '     PRONTO! O VACUUM CENTER ESTA INSTALADO' -ForegroundColor Green
+Write-Host '  ==============================================' -ForegroundColor Green
+Write-Host '  - Para abrir: icone "Vacuum Center" na Area de Trabalho'
+Write-Host '    (ou no navegador: http://localhost:5173)'
+Write-Host '  - Celulares: no sistema, Configuracoes > Rede e celulares'
+Write-Host '  - O sistema liga sozinho quando o computador liga.'
+if ($raiz -ne $raizOrigem) { Write-Host "  - A pasta baixada ja pode ser apagada; o sistema esta em $raiz" }
+if ($env:VC_NAO_INICIAR -ne '1') {
+    Start-Process "$env:WINDIR\System32\wscript.exe" -ArgumentList "`"$vbs`" abrir"
+    Write-Host ''
+    Write-Host '  Abrindo o sistema no navegador (aguarde ate 1 minuto)...'
+}

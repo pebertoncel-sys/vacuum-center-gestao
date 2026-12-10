@@ -13,19 +13,21 @@ para celulares, tablets e outros computadores.
 
 ## Instalação (uma vez só)
 
-1. Baixe o projeto: no GitHub, botão **Code › Download ZIP**. Extraia para uma pasta fixa,
-   por exemplo `C:\Vacuum-Center` (não rode de dentro do ZIP).
-2. Dê **dois cliques em `INSTALAR.cmd`**. Uma janela mostra cada passo:
-   - **[1/8] Node.js** e **[2/8] Docker Desktop:** se faltarem, ele pergunta se pode instalar
-     (responda `S`). Depois de instalar o Docker, **reinicie o PC**, abra o Docker Desktop uma vez,
-     aceite os termos e **dê dois cliques no `INSTALAR.cmd` de novo** — ele continua de onde parou.
-   - **[3/8] Dependências** e **[4/8] Banco de dados:** na primeira vez pode levar de 10 a 20 minutos.
-   - **[6/8] Primeiro administrador:** digite o e-mail, o nome e uma senha com pelo menos 12 caracteres.
-     Essa é a conta para entrar no sistema. As outras pessoas você convida depois, dentro do sistema.
-   - **[7/8] Atalhos:** responda `S` para o sistema ligar sozinho quando o Windows iniciar.
+1. No GitHub, botão **Code › Download ZIP**. Clique com o botão direito no ZIP › **Extrair Tudo...**
+2. Dê **dois cliques em `INSTALAR`** (na pasta extraída). Se o Windows avisar que protegeu o computador:
+   **Mais informações › Executar assim mesmo**. A janela mostra 8 passos:
+   1. **Pasta do sistema:** copia tudo para `C:\Users\<você>\Vacuum Center` (a pasta baixada pode ser apagada no fim).
+   2. **Node.js:** se o computador não tiver, baixa para dentro da pasta do sistema (não pede administrador).
+   3. **Docker Desktop:** se não tiver, baixa e instala. O Windows pergunta **"Deseja permitir...?"**: clique em **Sim**
+      (se pedir senha de administrador, chame o técnico). O PC **reinicia** e a instalação **continua sozinha** ao entrar no Windows.
+   4. **Componentes** e 5. **Banco de dados:** na primeira vez baixam uns 2 GB (10 a 20 minutos).
+   6. **Site.**
+   7. **Conta do administrador:** digite e-mail, nome e uma senha de pelo menos 12 caracteres.
+   8. **Atalhos:** cria os ícones e deixa o sistema ligando sozinho com o Windows.
 3. No fim, o sistema abre no navegador: **http://localhost:5173**.
 
-Pode rodar o `INSTALAR.cmd` de novo a qualquer momento: ele não apaga dados nem cria outro administrador.
+Pode rodar o `INSTALAR` de novo a qualquer momento: ele continua de onde parou, não apaga dados nem cria outro administrador.
+Para **atualizar** o sistema, baixe o ZIP novo e rode o `INSTALAR` dele: os dados continuam.
 
 ## Uso no dia a dia
 
@@ -56,14 +58,14 @@ As filiais recebem todos os dados da central e enviam o que fazem. Use o Tailsca
 ## E-mail (opcional)
 
 Para enviar convites e "esqueci minha senha" pelo Gmail: gere uma **senha de app** em
-https://myaccount.google.com/apppasswords e rode `windows\configurar-email.ps1`
-(clique com o botão direito › Executar com o PowerShell). Ajuste o e-mail remetente em `supabase\config.toml` (`[auth.email.smtp]`).
+https://myaccount.google.com/apppasswords e rode `sistema\windows\configurar-email.ps1` (na pasta `Vacuum Center`)
+(clique com o botão direito › Executar com o PowerShell). Ajuste o e-mail remetente em `sistema\supabase\config.toml` (`[auth.email.smtp]`).
 
 ## Se algo der errado
 
 - **"O Docker não respondeu":** abra o Docker Desktop, espere aparecer *Engine running* e rode o `INSTALAR.cmd` de novo.
 - **"Virtualização desativada" no Docker:** ative *Intel VT-x* / *AMD-V* (SVM) na BIOS do PC.
-- **O site não abre:** use o atalho **Vacuum Center (Terminal)** e veja a mensagem em vermelho; os registros ficam na pasta `logs`.
+- **O site não abre:** use o atalho **Vacuum Center (Terminal)** e veja a mensagem em vermelho; os registros ficam em `Vacuum Center\sistema\logs`.
 - **Celular não conecta no hotspot:** use senha só com letras e números e banda 2,4 GHz em Configurações do Windows › Hotspot móvel.
 
 ## Regras importantes (para pessoas e para assistentes de IA)
@@ -71,6 +73,6 @@ https://myaccount.google.com/apppasswords e rode `windows\configurar-email.ps1`
 - Os dados ficam nos volumes do Docker `supabase_db_<projeto>` e `supabase_storage_<projeto>`.
   **Nunca rode `supabase db reset`, `npm run db:reset` nem apague esses volumes** — isso apaga tudo.
 - Para reiniciar o banco sem perder dados: `npx supabase stop` e depois `npx supabase start`.
-- A senha do e-mail fica em `supabase\.env`, que não vai para o GitHub. Não a coloque em outros arquivos.
+- A senha do e-mail fica em `sistema\supabase\.env`, que não vai para o GitHub. Não a coloque em outros arquivos.
 - Instalação sem perguntas (automação): defina `VC_ADMIN_EMAIL`, `VC_ADMIN_NOME`, `VC_ADMIN_SENHA`,
-  `VC_AUTOSTART=S` e `VC_INSTALAR_PROGRAMAS=S` antes de rodar `windows\instalar.ps1`.
+  e, se quiser, `VC_AUTOSTART=N` antes de rodar `sistema\windows\instalar.ps1`. Os comandos `npx supabase` rodam dentro de `sistema`.

@@ -1,0 +1,12 @@
+VACUUM CENTER GESTAO - COMO INSTALAR
+
+1. De dois cliques em INSTALAR (nesta pasta).
+   Se aparecer "O Windows protegeu o computador": Mais informacoes > Executar assim mesmo.
+2. Deixe a janela trabalhando (20 a 40 minutos na primeira vez, precisa de internet).
+3. Se o Windows perguntar "Deseja permitir...?", clique em SIM.
+   O computador reinicia e a instalacao continua sozinha.
+4. Digite seu e-mail, nome e uma senha (minimo 12 caracteres).
+5. Pronto! Use o icone "Vacuum Center" na Area de Trabalho.
+
+Deu erro? De dois cliques em INSTALAR de novo: continua de onde parou e nao apaga nada.
+Pediu senha de administrador? Chame quem cuida dos computadores da empresa.

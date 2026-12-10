@@ -23,7 +23,7 @@ async function ready() {
 if (!await ready()) {
   console.log('Iniciando banco local. Abra o Docker Desktop se estiver fechado.');
   spawnSync(CLI, ['start'], { stdio: ['ignore', 'ignore', 'inherit'] });
-  if (!await ready()) { console.error('Banco indisponível. Consulte OFFLINE.txt.'); process.exit(1); }
+  if (!await ready()) { console.error('Banco indisponível. Abra o Docker Desktop ou rode o INSTALAR.cmd de novo.'); process.exit(1); }
 }
 
 function isPrivate(ip) {

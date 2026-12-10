@@ -2,15 +2,16 @@ node_modules
 dist
 .env
 .env.local
-supabase/.temp
-supabase/functions/.env
+**/supabase/.temp
+**/supabase/functions/.env
 *.log
 
 # backups locais de configuracao
 *.bak
 .env.local.bak
 
-# Gerados pelos scripts do Windows
+# Gerados pela instalacao e pelos scripts do Windows
 logs/
-windows/Acesso-*.png
-windows/Acesso-*.html
+sistema/node/
+**/windows/Acesso-*.png
+**/windows/Acesso-*.html
