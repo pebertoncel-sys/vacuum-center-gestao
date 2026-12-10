@@ -43,6 +43,8 @@ const PaymentsPage = page(() => import('@/pages/funcionarios/PaymentsPage'), 'Pa
 const ExpensesPage = page(() => import('@/pages/financeiro/ExpensesPage'), 'ExpensesPage');
 const CostsPage = page(() => import('@/pages/financeiro/CostsPage'), 'CostsPage');
 const ReportsPage = page(() => import('@/pages/financeiro/ReportsPage'), 'ReportsPage');
+const MyWorkReportsPage = page(() => import('@/pages/relatorios/MyWorkReportsPage'), 'MyWorkReportsPage');
+const ReviewWorkReportsPage = page(() => import('@/pages/relatorios/ReviewWorkReportsPage'), 'ReviewWorkReportsPage');
 const NotificationsPage = page(() => import('@/pages/conta/NotificationsPage'), 'NotificationsPage');
 const ProfilePage = page(() => import('@/pages/conta/ProfilePage'), 'ProfilePage');
 
@@ -86,6 +88,9 @@ export default function App() {
           <Route path="estoque/alertas" element={<Guard p="inventory.read"><StockAlertsPage /></Guard>} />
           <Route path="estoque/ferramental" element={<Guard p="molds.read"><ToolingPage /></Guard>} />
           <Route path="estoque/requisicoes" element={<Guard p={['requests.create', 'requests.read']}><StockRequestsPage /></Guard>} />
+
+          <Route path="relatorios-trabalho" element={<Guard p="work_reports.create"><MyWorkReportsPage /></Guard>} />
+          <Route path="relatorios-trabalho/aprovar" element={<Guard p="work_reports.review"><ReviewWorkReportsPage /></Guard>} />
 
           <Route path="funcionarios" element={<Guard p="employees.read"><EmployeesPage /></Guard>} />
           <Route path="funcionarios/setores" element={<Guard p="employees.read"><DepartmentsPage /></Guard>} />

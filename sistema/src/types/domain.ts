@@ -50,7 +50,10 @@ export type Permission =
   | 'requests.read'
   | 'requests.create'
   | 'requests.process'
-  | 'records.manage';
+  | 'records.manage'
+  | 'work_reports.create'
+  | 'work_reports.review'
+  | 'work_reports.review_all';
 
 export interface MyAccess {
   profile: {
@@ -61,6 +64,7 @@ export interface MyAccess {
     status: UserStatus;
     job_title: string | null;
     customer_id: string | null;
+    is_sector_lead?: boolean;
   };
   permissions: Permission[];
   session_idle_minutes: number;
@@ -532,4 +536,34 @@ export interface ReportDataset {
   to: string;
   columns: ReportColumn[];
   rows: Record<string, unknown>[];
+}
+
+// ---------------------------------------------------------------------------
+// Relatórios de trabalho (migration 0021)
+// ---------------------------------------------------------------------------
+export type WorkReportStatus = 'ENVIADO' | 'APROVADO' | 'DEVOLVIDO';
+export type WorkReportResult = 'DEU_CERTO' | 'PROBLEMA';
+export interface WorkReportRow {
+  id: string;
+  author_id: string;
+  author_name: string;
+  sector: AppRole;
+  result: WorkReportResult;
+  description: string;
+  status: WorkReportStatus;
+  review_note: string | null;
+  reviewer_name: string | null;
+  reviewed_at: string | null;
+  applied_to_target: boolean;
+  submitted_at: string;
+  production_stage_id: string | null;
+  stage_label: string | null;
+  maintenance_order_id: string | null;
+  maintenance_label: string | null;
+  can_review: boolean;
+}
+export interface WorkReportTarget {
+  kind: 'ETAPA' | 'MANUTENCAO';
+  id: string;
+  label: string;
 }

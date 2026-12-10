@@ -6,7 +6,7 @@ import type { Permission } from '@/types/domain';
 export type IconName =
   | 'dashboard' | 'factory' | 'gauge' | 'boxes' | 'alert' | 'wrench' | 'cart'
   | 'users' | 'building' | 'cog' | 'calendar' | 'shield' | 'scroll' | 'package'
-  | 'clipboard' | 'network' | 'badge' | 'wallet' | 'receipt' | 'calculator' | 'chart';
+  | 'clipboard' | 'network' | 'badge' | 'wallet' | 'receipt' | 'calculator' | 'chart' | 'approve';
 
 export interface NavItem {
   path: string;
@@ -52,6 +52,13 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { path: '/manutencao/maquinas', label: 'Fichas técnicas', icon: 'wrench', permission: 'machines.read' },
       { path: '/manutencao/cronograma', label: 'Cronograma', icon: 'calendar', permission: 'maintenance.read' },
+    ],
+  },
+  {
+    title: 'Relatórios de trabalho',
+    items: [
+      { path: '/relatorios-trabalho', label: 'Meus relatórios', icon: 'clipboard', permission: 'work_reports.create' },
+      { path: '/relatorios-trabalho/aprovar', label: 'Aprovar relatórios', icon: 'approve', permission: 'work_reports.review' },
     ],
   },
   {

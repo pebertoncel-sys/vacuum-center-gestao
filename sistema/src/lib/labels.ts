@@ -17,6 +17,8 @@ import type {
   StageStatus,
   ToolStatus,
   UserStatus,
+  WorkReportResult,
+  WorkReportStatus,
 } from '@/types/domain';
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'accent';
@@ -125,6 +127,17 @@ export const STOCK_REQUEST_STATUS: LabelMap<StockRequestStatus> = {
   EM_SEPARACAO: { label: 'Em separação', tone: 'accent' },
   CONCLUIDA: { label: 'Concluída', tone: 'success' },
   CANCELADA: { label: 'Cancelada', tone: 'neutral' },
+};
+
+export const WORK_REPORT_STATUS: LabelMap<WorkReportStatus> = {
+  ENVIADO: { label: 'Enviado', tone: 'info' },
+  APROVADO: { label: 'Aprovado', tone: 'success' },
+  DEVOLVIDO: { label: 'Devolvido', tone: 'warning' },
+};
+
+export const WORK_REPORT_RESULT: LabelMap<WorkReportResult> = {
+  DEU_CERTO: { label: 'Deu certo', tone: 'success' },
+  PROBLEMA: { label: 'Teve problema', tone: 'danger' },
 };
 
 export const PAYMENT_STATUS: LabelMap<PaymentStatus> = {
