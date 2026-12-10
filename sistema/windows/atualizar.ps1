@@ -26,7 +26,8 @@ function Estado($etapa, $situacao = 'andamento', $erro = $null) {
     Log "$etapa$(if ($erro) { " - ERRO: $erro" })"
 }
 function Copiar($de, $para, [string[]]$extra = @()) {
-    robocopy $de $para /E /XD node_modules node logs .vc .git backups /XF .env .env.local /NFL /NDL /NJH /NJS /NP /R:2 /W:2 @extra | Out-Null
+    # Espelho exato do codigo; nao mexe em componentes, Node, registros, chave, copias, nem nas senhas (.env).
+    robocopy $de $para /MIR /XD node_modules node logs .vc .git backups .temp .branches /XF .env .env.local /NFL /NDL /NJH /NJS /NP /R:2 /W:2 @extra | Out-Null
     return ($LASTEXITCODE -lt 8)
 }
 function Servidor-Ligado { [bool](Get-NetTCPConnection -LocalPort $Porta -State Listen -ErrorAction SilentlyContinue) }
@@ -72,7 +73,7 @@ Log "Copia dos dados: $arq"
 # 2) Guarda a versao atual (para voltar se der errado)
 Estado 'Guardando a versao atual'
 $anterior = Join-Path $vc 'anterior'
-robocopy $Destino $anterior /MIR /XD node_modules node logs .vc .git backups /NFL /NDL /NJH /NJS /NP /R:2 /W:2 | Out-Null
+robocopy $Destino $anterior /MIR /XD node_modules node logs .vc .git backups .temp .branches /XF .env .env.local /NFL /NDL /NJH /NJS /NP /R:2 /W:2 | Out-Null
 if ($LASTEXITCODE -ge 8) { Estado 'Guardando a versao atual' 'erro' 'Nao foi possivel guardar a versao atual. Nada foi alterado.'; exit 1 }
 
 # Ajustes locais do config.toml (nome do projeto e portas) sao mantidos na versao nova.
