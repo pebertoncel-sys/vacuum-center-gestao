@@ -7,7 +7,7 @@ import { AuthProvider } from './auth/AuthProvider';
 import { ToastProvider } from './components/ui/Toast';
 import { ConfirmarProvider } from './components/ui/Confirmar';
 import './index.css';
-import './tema-senai.css';
+import './tema-escuro.css';
 import { iniciarTelaCheiaAutomatica } from '@/lib/telaCheia';
 import { iniciarRecuperacao } from '@/lib/recuperacao';
 import { ErroGeral } from '@/components/layout/ErroGeral';

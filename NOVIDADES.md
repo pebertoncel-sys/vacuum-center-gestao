@@ -4,6 +4,7 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 10/12/2026
+- **Modo escuro 100% Vacuum Center**: o modo escuro deixou de usar a logo e as cores do SENAI (preto e vermelho). Agora usa a logo branca da Vacuum Center e o azul-marinho e o azul da marca, em todas as telas, no celular e no computador. O interruptor passou a se chamar "Modo claro / Modo escuro". Quem já usava o escuro continua no escuro, já com o visual novo.
 - **Revisão completa do sistema** (celular e computador, tema claro e escuro, todas as telas):
   - Valores no jeito brasileiro: "1.500,50" e "2,5" agora são aceitos em todos os campos de número (antes davam "valor inválido").
   - Datas certas à noite: depois das 21h o sistema gravava a data do dia seguinte. O banco agora usa o horário de Brasília.

@@ -1,15 +1,15 @@
-// Tema da tela: claro = Vacuum Center (azul), escuro = SENAI (preto, letras brancas e vermelho).
+// Tema da tela da Vacuum Center: claro (branco e azul) ou escuro (azul-marinho, letras claras).
 // A escolha fica guardada no aparelho. O index.html aplica antes de a tela aparecer (sem "piscar").
 import { useEffect, useState } from 'react';
 
-export type Tema = 'vacuum' | 'senai';
+export type Tema = 'vacuum' | 'escuro';
 const CHAVE = 'vc-tema';
-const COR_BARRA: Record<Tema, string> = { vacuum: '#ffffff', senai: '#000000' };
+const COR_BARRA: Record<Tema, string> = { vacuum: '#ffffff', escuro: '#0b1226' };
 
-export const temaAtual = (): Tema => (document.documentElement.classList.contains('tema-senai') ? 'senai' : 'vacuum');
+export const temaAtual = (): Tema => (document.documentElement.classList.contains('tema-escuro') ? 'escuro' : 'vacuum');
 
 function aplicar(t: Tema) {
-  document.documentElement.classList.toggle('tema-senai', t === 'senai');
+  document.documentElement.classList.toggle('tema-escuro', t === 'escuro');
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', COR_BARRA[t]);
   try { localStorage.setItem(CHAVE, t); } catch { /* sem armazenamento */ }
   window.dispatchEvent(new CustomEvent('vc-tema', { detail: t }));
