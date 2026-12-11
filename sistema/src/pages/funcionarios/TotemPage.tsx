@@ -56,7 +56,10 @@ function TotemLigado({ chave, onSaiu }: { chave: string; onSaiu: () => void }) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#0b1226] p-8 text-center text-white">
         {codigos.error && !saiu
-          ? <><h1 className="text-xl font-semibold">Sem conexão com o sistema</h1><p className="text-blue-100">Tentando de novo sozinho…</p></>
+          ? <><h1 className="text-xl font-semibold">Sem conexão com o sistema</h1><p className="text-blue-100">Tentando de novo sozinho…</p>
+              <p className="max-w-md text-sm text-blue-200/80">
+                Confira se este aparelho está no Wi-Fi da empresa{location.hostname.endsWith('.ts.net') ? ' ou se o link pela internet do sistema continua ligado (Configurações › Rede e celulares)' : ' e se o computador do sistema está ligado'}.
+              </p></>
           : <Spinner label="Carregando o ponto…" className="text-white" />}
       </div>
     );

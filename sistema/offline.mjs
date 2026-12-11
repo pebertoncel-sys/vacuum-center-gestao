@@ -85,7 +85,7 @@ const API_PREFIX = /^\/(auth|rest|functions|storage)\/v1\//;
 function proxy(req, res) {
   const headers = { ...req.headers, host: `${API.host}:${API.port}` };
   const up = request({ ...API, method: req.method, path: req.url, headers }, (r) => {
-    res.writeHead(r.statusCode ?? 502, r.headers);
+    res.writeHead(r.statusCode ?? 502, { ...r.headers, 'X-Content-Type-Options': 'nosniff' });
     r.pipe(res);
   });
   up.on('error', () => { if (!res.headersSent) res.writeHead(502).end('Banco indisponível'); else res.end(); });
@@ -110,8 +110,17 @@ const BASE = [resolve('windows'), resolve('..'), resolve('../scripts')].find((d)
 const HOTSPOT_PS1 = join(BASE, 'hotspot.ps1');
 const LAUNCHER_VBS = join(BASE, 'iniciar-oculto.vbs');
 
+// Proteções do navegador em todas as respostas do app: não deixa outro site abrir o sistema
+// escondido dentro de uma moldura (clickjacking), não deixa o navegador "adivinhar" tipo de
+// arquivo, não manda o endereço completo para outros sites e só libera a câmera para o próprio app.
+const SEGURANCA = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
+};
 function sendJson(res, status, body) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SEGURANCA }).end(JSON.stringify(body));
 }
 function readBody(req, max = 10000) {
   return new Promise((ok) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > max) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch { ok({}); } }); });
@@ -777,7 +786,7 @@ const server = createServer(async (req, res) => {
     // Arquivos com nome versionado podem ficar guardados; o resto (telas, sw.js) é sempre conferido.
     const cache = file.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
     const extra = file === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {};
-    res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] ?? 'application/octet-stream', 'Cache-Control': cache, ...extra }).end(data);
+    res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] ?? 'application/octet-stream', 'Cache-Control': cache, ...SEGURANCA, ...extra }).end(data);
   } catch { res.writeHead(404).end(); }
 });
 

@@ -233,6 +233,13 @@ if ($temAdmin -gt 0) {
     Ok "Conta criada: $($u.email)"
 }
 
+# Protecao: o banco e o painel do Supabase nao podem ser acessados por outros aparelhos da rede
+$protege = Join-Path $raiz 'sistema\windows\proteger-portas.ps1'
+if (Test-Path $protege) {
+    try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $protege; Ok 'Firewall: banco e painel do Supabase bloqueados para a rede' }
+    catch { Aviso 'Nao foi possivel ajustar o Firewall. Rode depois: sistema\windows\proteger-portas.ps1' }
+}
+
 # 8) Atalhos e inicializacao ------------------------------------------------------------------------
 Passo 8 'Atalhos na Area de Trabalho'
 if ($env:VC_SEM_ATALHOS -eq '1') {
