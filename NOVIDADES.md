@@ -4,6 +4,8 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 10/12/2026
+- **Mais rápido e sem travar**: corrigida a trava do login que, no celular, podia prender o app numa tela branca ou carregando para sempre depois de ficar em segundo plano. Pedidos ao servidor agora têm tempo limite, e não ficam mais esperando para sempre. O app baixa todas as telas em segundo plano, e a troca de tela fica imediata. Ao voltar para o app, os dados se atualizam sozinhos. Se algo demorar demais, aparece o botão "Recarregar".
+- Quadros que filtram mostram um ícone de filtro. No celular, a tela desce até a lista filtrada. Quadros que abrem outra tela mostram a setinha.
 - **Sem tela branca**: depois de uma atualização, o app e o navegador se recuperam sozinhos ao voltar ou ao trocar de tela, em vez de ficarem brancos. Se uma tela der erro, só ela mostra o aviso com "Recarregar", e o menu continua funcionando.
 - **Tudo clicável**: em todas as telas, tocar numa linha abre o detalhe, o histórico ou a página dela, no celular e no computador. Nos Alertas, o item abre direto em Materiais. Os quadros de números de Alertas, Gastos e Pagamentos filtram a lista, e os de Setores abrem a Equipe. Os avisos de Notificações abrem inteiros.
 - No tema escuro, a logo **SENAI** mostra embaixo "Serviço Nacional de Aprendizagem Industrial".

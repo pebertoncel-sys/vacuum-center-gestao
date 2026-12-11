@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, CheckCircle2, Info, Loader2, XCircle } from 'lucide-react';
@@ -12,9 +13,18 @@ export function Spinner({ label = 'Carregando…', className }: { label?: string
 }
 
 export function FullPageSpinner({ label }: { label?: string }) {
+  // Nunca fica esperando para sempre: se demorar, oferece recarregar
+  const [demorou, setDemorou] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setDemorou(true), 10_000); return () => window.clearTimeout(t); }, []);
   return (
-    <div className="flex min-h-screen items-center justify-center">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
       <Spinner label={label} />
+      {demorou && (
+        <button type="button" onClick={() => window.location.reload()}
+          className="vc-button rounded-lg bg-steel-800 px-5 py-2.5 text-sm font-semibold text-white">
+          Está demorando? Recarregar
+        </button>
+      )}
     </div>
   );
 }

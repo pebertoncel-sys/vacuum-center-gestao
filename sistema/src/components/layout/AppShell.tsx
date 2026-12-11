@@ -1,4 +1,5 @@
 import { ErroGeral } from './ErroGeral';
+import { precarregarTelas } from '@/lib/precarregar';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
@@ -213,6 +214,8 @@ export function AppShell() {
   const location = useLocation();
   useEffect(() => { setMobileOpen(false); setBusca(false); }, [location.pathname]);
   useAtalhoBusca(useCallback(() => setBusca(true), []));
+  // Depois que o sistema abriu, baixa as outras telas em segundo plano
+  useEffect(() => { const t = window.setTimeout(precarregarTelas, 2500); return () => window.clearTimeout(t); }, []);
 
   return (
     <div className="min-h-screen">

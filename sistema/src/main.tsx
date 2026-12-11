@@ -18,7 +18,8 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       retry: (count, error) => count < 2 && !(error instanceof Error && error.message.includes('permissão')),
-      refetchOnWindowFocus: false,
+      // Ao voltar para o app, atualiza em segundo plano o que estiver velho (sem piscar a tela)
+      refetchOnWindowFocus: true,
     },
   },
 });

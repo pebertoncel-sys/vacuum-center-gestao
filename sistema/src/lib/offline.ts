@@ -77,12 +77,28 @@ function respostaFalsa(method: string, headers: Record<string, string>, body: st
   return new Response(JSON.stringify(umObjeto ? lista[0] ?? null : lista), { status: 201, headers: { 'content-type': 'application/json', 'x-vc-fila': '1' } });
 }
 
+/**
+ * fetch com prazo: no celular, ao voltar do segundo plano, a primeira conexão às vezes
+ * fica "pendurada" e a tela esperava para sempre. Passado o prazo, desiste e tenta de novo
+ * (ou usa o que está guardado no aparelho). Envio de arquivos (storage) não tem prazo.
+ */
+function fetchComPrazo(input: RequestInfo | URL, init: RequestInit | undefined, ms: number): Promise<Response> {
+  const ctrl = new AbortController();
+  const externo = init?.signal;
+  if (externo) {
+    if (externo.aborted) ctrl.abort(externo.reason);
+    else externo.addEventListener('abort', () => ctrl.abort(externo.reason), { once: true });
+  }
+  const t = window.setTimeout(() => ctrl.abort(new DOMException('Tempo esgotado', 'TimeoutError')), ms);
+  return fetch(input, { ...init, signal: ctrl.signal }).finally(() => window.clearTimeout(t));
+}
+
 /** fetch usado pelo Supabase: guarda leituras e põe lançamentos na fila quando não há conexão. */
 export async function fetchComOffline(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
   const { rest, rpc, tabela } = rota(url);
-  if (!rest) return fetch(input, init);
+  if (!rest) return /\/storage\/v1\//.test(url) ? fetch(input, init) : fetchComPrazo(input, init, 15_000);
   const body = typeof init?.body === 'string' ? init.body : null;
   const leitura = method === 'GET' || method === 'HEAD' || (method === 'POST' && !!rpc && RPC_LEITURA.test(rpc));
   const podeFila = !leitura && (rpc ? RPC_FILA.test(rpc) : true) && (body !== null || method === 'DELETE');
@@ -90,7 +106,7 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   if (leitura) {
     const chave = temCache() ? await chaveCache(url, body) : null;
     try {
-      const r = await fetch(input, init);
+      const r = await fetchComPrazo(input, init, 20_000);
       if (r.ok && chave && method !== 'HEAD') {
         const copia = r.clone();
         caches.open(CACHE).then((c) => c.put(chave, copia)).catch(() => {});
@@ -115,7 +131,7 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   // Se já há coisas na fila, o novo lançamento entra atrás delas (a ordem importa).
   if (podeFila && (!navigator.onLine || filaPendente().length)) return enfileirar();
   try {
-    return await fetch(input, init);
+    return await fetchComPrazo(input, init, 30_000);
   } catch (e) {
     if (podeFila) return enfileirar();
     throw e;

@@ -1,7 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import clsx from 'clsx';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, ListFilter } from 'lucide-react';
 import type { Tone } from '@/lib/labels';
 
 const toneClass: Record<Tone, string> = {
@@ -61,13 +61,26 @@ export function StatCard({ label, value, hint, tone = 'neutral', icon, className
       </div>
       <p className="mt-2 text-2xl font-semibold tabular-nums text-steel-900">{value}</p>
       {hint && <p className="mt-1 text-xs text-steel-500">{hint}</p>}
-      {(to || onClick) && <ChevronRight className="stat-seta absolute bottom-3 right-3 h-4 w-4 text-steel-300" aria-hidden />}
+      {to && <ChevronRight className="stat-seta absolute bottom-3 right-3 h-4 w-4 text-steel-300" aria-hidden />}
+      {onClick && <ListFilter className={clsx('stat-seta absolute bottom-3 right-3 h-4 w-4', ativo ? 'text-heat-600' : 'text-steel-300')} aria-hidden />}
     </>
   );
   // Com "to", o quadro inteiro vira um atalho para a página daquele número.
   // Com "onClick", o quadro filtra a lista da própria tela (toque de novo para tirar o filtro)
   if (onClick) {
-    return <button type="button" onClick={onClick} aria-pressed={!!ativo}
+    const filtrar = (ev: ReactMouseEvent<HTMLButtonElement>) => {
+      onClick();
+      // No celular, desce até a lista para mostrar o resultado do filtro
+      if (window.matchMedia('(max-width: 1023px)').matches) {
+        const card = ev.currentTarget;
+        window.setTimeout(() => {
+          const lista = [...document.querySelectorAll('.responsive-table, [data-lista]')]
+            .find((el) => card.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+          lista?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+      }
+    };
+    return <button type="button" onClick={filtrar} aria-pressed={!!ativo} title={ativo ? 'Filtro ligado: toque para tirar' : 'Toque para filtrar a lista'}
       className={clsx('card stat-card stat-link relative block w-full overflow-hidden p-4 text-left', ativo && 'stat-ativo', className)}>{corpo}</button>;
   }
   return to

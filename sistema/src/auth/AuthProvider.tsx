@@ -27,10 +27,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [signOutReason, setSignOutReason] = useState<string | null>(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setSessionLoading(false);
-    });
+    supabase.auth.getSession()
+      .then(({ data }) => setSession(data.session))
+      .catch(() => setSession(null))
+      .finally(() => setSessionLoading(false));
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s);
       if (!s) queryClient.clear(); // não deixa dados de outro usuário em cache

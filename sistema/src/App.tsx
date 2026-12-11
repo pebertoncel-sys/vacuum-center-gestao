@@ -6,6 +6,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Spinner } from '@/components/ui/Feedback';
 import { homePath } from '@/lib/navigation';
 import { ehErroDeArquivo, recarregarUmaVez } from '@/lib/recuperacao';
+import { registrarTela } from '@/lib/precarregar';
 import type { Permission } from '@/types/domain';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
@@ -16,6 +17,7 @@ import { ForbiddenPage, NotFoundPage } from '@/pages/ErrorPages';
 // Carregamento sob demanda: o código de um módulo só é baixado por quem
 // tem permissão para abri-lo.
 function page<T extends Record<string, ComponentType>>(loader: () => Promise<T>, name: keyof T) {
+  registrarTela(loader);
   return lazy(() => loader().then((m) => ({ default: m[name] as ComponentType })).catch((e) => {
     // Versão antiga aberta depois de uma atualização: recarrega e já abre a nova
     if (ehErroDeArquivo(e) && recarregarUmaVez()) return new Promise<{ default: ComponentType }>(() => {});

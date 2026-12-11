@@ -15,8 +15,29 @@ if (import.meta.env.PROD && !offline && !url.startsWith('https://')) {
   throw new Error('Em produção, VITE_SUPABASE_URL deve usar HTTPS');
 }
 
+/**
+ * Trava da sessão sem o defeito do celular: a trava padrão (navigator.locks) podia ficar
+ * presa para sempre quando o app ia para o segundo plano no meio da renovação do login,
+ * e aí todas as telas ficavam esperando ("tela branca" até fechar e abrir o app).
+ * Esta fila é só desta janela e nunca espera mais que alguns segundos pela anterior.
+ */
+const filasDaTrava = new Map<string, Promise<unknown>>();
+async function travaDaSessao<R>(nome: string, _espera: number, fn: () => Promise<R>): Promise<R> {
+  const anterior = filasDaTrava.get(nome) ?? Promise.resolve();
+  let liberar!: () => void;
+  const minha = new Promise<void>((r) => { liberar = r; });
+  filasDaTrava.set(nome, anterior.then(() => minha, () => minha));
+  await Promise.race([anterior.catch(() => undefined), new Promise((r) => setTimeout(r, 8_000))]);
+  try {
+    return await fn();
+  } finally {
+    liberar();
+  }
+}
+
 export const supabase = createClient(url, anonKey, {
   auth: {
+    lock: travaDaSessao,
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false, // links de e-mail são tratados explicitamente nas páginas
