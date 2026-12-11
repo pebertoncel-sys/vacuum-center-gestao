@@ -51,6 +51,20 @@ if (-not $PermitirCompartilhamento) {
     @{ Action = 'Block'; Protocol = 'UDP'; LocalPort = @('137', '138'); Profile = 'Public' }
 }
 
+# 4) Hotspot do Windows sem "economia de energia": por padrão ele desliga sozinho depois de
+#    5 minutos sem nenhum aparelho conectado, e os celulares perdiam o sistema. Aqui fica sempre ligado.
+try {
+  $ics = 'HKLM:\SYSTEM\CurrentControlSet\Services\icssvc\Settings'
+  if (-not (Test-Path $ics)) { New-Item -Path $ics -Force | Out-Null }
+  $antes = (Get-ItemProperty -Path $ics -Name PeerlessTimeoutEnabled -ErrorAction SilentlyContinue).PeerlessTimeoutEnabled
+  if ($antes -ne 0) {
+    Set-ItemProperty -Path $ics -Name PeerlessTimeoutEnabled -Type DWord -Value 0
+    # Vale depois de reiniciar o servico do hotspot (o servidor do Vacuum Center religa o hotspot em ate 1 minuto).
+    Restart-Service icssvc -Force -ErrorAction SilentlyContinue
+  }
+  Write-Host 'Hotspot: nao desliga mais sozinho quando fica sem aparelhos.'
+} catch { Write-Host "Hotspot: nao consegui desligar a economia de energia ($($_.Exception.Message))." }
+
 $log = Join-Path $env:ProgramData 'VacuumCenter-firewall.txt'
 "$(Get-Date -Format s) regras aplicadas: banco bloqueado, porta $porta liberada, $($amplas.Count) liberacao(oes) ampla(s) desligada(s), compartilhamento $(if ($PermitirCompartilhamento) {'permitido'} else {'bloqueado em rede publica'})" |
   Out-File -FilePath $log -Append -Encoding utf8

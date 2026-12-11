@@ -5,6 +5,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { supabase } from '@/lib/supabase';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
+import { conferirEntrada, lembrarEntrada } from '@/lib/entradaOffline';
 import { loginSchema } from '@/lib/validation';
 import { useAuth } from '@/auth/AuthProvider';
 import { AuthLayout } from '@/components/layout/AuthLayout';
@@ -27,7 +29,7 @@ function translateAuthError(message: string): string {
 }
 
 export function LoginPage() {
-  const { session, signOutReason, clearSignOutReason } = useAuth();
+  const { session, signOutReason, clearSignOutReason, entrarSemBanco } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string; notice?: string } | null)?.from ?? '/';
@@ -45,11 +47,27 @@ export function LoginPage() {
   const onSubmit = async (data: FormData) => {
     setError(null);
     clearSignOutReason();
-    const { error: authError } = await supabase.auth.signInWithPassword(data);
+    const { data: entrou, error: authError } = await supabase.auth.signInWithPassword(data);
     if (authError) {
+      // Banco fora do ar: confere a senha com a impressão guardada neste aparelho e entra com os dados dele.
+      if (isAuthRetryableFetchError(authError)) {
+        const pessoa = await conferirEntrada(data.email, data.password);
+        if (pessoa && pessoa !== 'sem-registro') {
+          entrarSemBanco(pessoa, data.password);
+          navigate(from, { replace: true });
+          return;
+        }
+        setError(pessoa === 'sem-registro'
+          ? 'O banco de dados está fora do ar agora. Para entrar mesmo assim, esta conta precisa ter entrado neste aparelho pelo menos uma vez com o banco no ar. Tente de novo em alguns minutos: o sistema religa o banco sozinho.'
+          : 'E-mail ou senha incorretos.');
+        return;
+      }
       setError(translateAuthError(authError.message));
       return;
     }
+    // Guarda a impressão da senha neste aparelho para poder entrar quando o banco estiver fora do ar.
+    const u = entrou.user;
+    if (u?.email) void lembrarEntrada({ id: u.id, email: u.email, nome: (u.user_metadata?.full_name as string | undefined) ?? null }, data.password).catch(() => {});
     navigate(from, { replace: true });
   };
 

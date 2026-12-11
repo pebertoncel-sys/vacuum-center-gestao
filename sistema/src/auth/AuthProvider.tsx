@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { limparDadosOffline } from '@/lib/offline';
-import type { Session } from '@supabase/supabase-js';
+import { definirUsuarioDados, limparDadosOffline } from '@/lib/offline';
+import { bancoNoAr, esquecerEntrada, type PessoaOffline } from '@/lib/entradaOffline';
+import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, unwrap } from '@/lib/supabase';
 import type { MyAccess, Permission } from '@/types/domain';
@@ -14,6 +15,36 @@ interface AuthContextValue {
   refreshAccess: () => Promise<void>;
   signOutReason: string | null;
   clearSignOutReason: () => void;
+  /** Entrou sem o banco (dados guardados no aparelho). */
+  semBanco: boolean;
+  /** Entrada com o banco fora do ar (senha já conferida no aparelho). */
+  entrarSemBanco: (pessoa: PessoaOffline, senha: string) => void;
+}
+
+/** Sessão "de mentira" para quem entrou sem banco: só identifica a pessoa (sem chave do banco). */
+function sessaoLocal(p: PessoaOffline): Session {
+  return {
+    access_token: '', refresh_token: '', token_type: 'bearer', expires_in: 0, expires_at: 0,
+    user: { id: p.id, email: p.email, aud: 'authenticated', app_metadata: {}, user_metadata: { full_name: p.nome }, created_at: '' },
+  } as Session;
+}
+
+/** Entrada sem banco desta aba/app aberto (só a identificação; sobrevive a recarregar a página, não a fechar o app). */
+const SEM_BANCO = 'vc-sem-banco';
+function entradaDaAba(): PessoaOffline | null {
+  try { const v = JSON.parse(sessionStorage.getItem(SEM_BANCO) ?? 'null'); return v?.id ? v : null; } catch { return null; }
+}
+function lembrarNaAba(p: PessoaOffline | null) {
+  try { if (p) sessionStorage.setItem(SEM_BANCO, JSON.stringify(p)); else sessionStorage.removeItem(SEM_BANCO); } catch { /* ok */ }
+}
+
+/** Sessão guardada pelo próprio cliente do banco (continua lá quando a renovação falha por falta de conexão). */
+function sessaoGuardada(): Session | null {
+  try {
+    const v = JSON.parse(localStorage.getItem('vc-gestao-auth') ?? 'null');
+    const s = v?.currentSession ?? v;
+    return s?.user?.id && s?.refresh_token ? (s as Session) : null;
+  } catch { return null; }
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -25,20 +56,61 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [signOutReason, setSignOutReason] = useState<string | null>(null);
+  // Entrada sem banco: a pessoa e (só na memória) a senha, para entrar de verdade quando o banco voltar.
+  const [offline, setOffline] = useState<PessoaOffline | null>(null);
+  const senhaNaMemoria = useRef<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession()
-      .then(({ data }) => setSession(data.session))
+      .then(async ({ data, error }) => {
+        if (data.session) { setSession(data.session); return; }
+        // A sessão expirou e não deu para renovar porque o banco está fora: continua dentro com os dados do aparelho
+        // (o cliente do banco renova sozinho quando ele voltar).
+        const guardada = sessaoGuardada();
+        const daAba = entradaDaAba();
+        if (!guardada && !daAba) return;
+        if (isAuthRetryableFetchError(error) || !(await bancoNoAr())) {
+          setOffline(guardada ? { id: guardada.user.id, email: guardada.user.email ?? '', nome: (guardada.user.user_metadata?.full_name as string | undefined) ?? null } : daAba);
+        } else lembrarNaAba(null);
+      })
       .catch(() => setSession(null))
       .finally(() => setSessionLoading(false));
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s);
-      if (!s) queryClient.clear(); // não deixa dados de outro usuário em cache
+      if (s) { setOffline(null); senhaNaMemoria.current = null; lembrarNaAba(null); }
+      else queryClient.clear(); // não deixa dados de outro usuário em cache
     });
     return () => sub.subscription.unsubscribe();
   }, [queryClient]);
 
-  const userId = session?.user.id;
+  // Sem banco: a cada 20 s confere se ele voltou; voltou, entra de verdade e envia o que ficou na fila.
+  useEffect(() => {
+    if (!offline || session) return;
+    let parar = false;
+    const tentar = async () => {
+      if (parar || !(await bancoNoAr())) return;
+      if (sessaoGuardada()) {
+        const { data, error } = await supabase.auth.refreshSession();
+        if (data.session || parar) return;
+        if (error && isAuthRetryableFetchError(error)) return;
+      }
+      if (senhaNaMemoria.current) {
+        const { error } = await supabase.auth.signInWithPassword({ email: offline.email, password: senhaNaMemoria.current });
+        if (!error || isAuthRetryableFetchError(error)) return;
+        esquecerEntrada(offline.id);   // a senha mudou no banco: a impressão guardada não vale mais
+      }
+      if (parar) return;
+      setOffline(null); lembrarNaAba(null);
+      setSignOutReason('O banco voltou. Entre de novo para continuar (o que você lançou sem conexão está guardado e é enviado depois de entrar).');
+    };
+    const t = window.setInterval(() => void tentar(), 20_000);
+    void tentar();
+    return () => { parar = true; window.clearInterval(t); };
+  }, [offline, session]);
+
+  const sessaoEfetiva = session ?? (offline ? sessaoLocal(offline) : null);
+  const userId = sessaoEfetiva?.user.id;
+  definirUsuarioDados(userId ?? null);   // antes de qualquer consulta desta pessoa
   const accessQuery = useQuery({
     queryKey: ['access', userId],
     enabled: !!userId,
@@ -54,11 +126,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(
     async (reason?: string) => {
       setSignOutReason(reason ?? null);
-      await supabase.auth.signOut({ scope: 'local' });
+      const quem = session?.user.id ?? offline?.id ?? null;
+      setOffline(null); senhaNaMemoria.current = null; lembrarNaAba(null);
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
       queryClient.clear();
-      await limparDadosOffline();   // dados guardados no aparelho são de quem saiu
+      // Saída automática (inatividade): os dados ficam no aparelho para a pessoa poder entrar mesmo com o banco fora.
+      // "Sair" pelo botão: apaga os dados dela deste aparelho.
+      if (!reason) { await limparDadosOffline(quem); if (quem) esquecerEntrada(quem); }
     },
-    [queryClient],
+    [queryClient, session, offline],
   );
 
   // Encerramento por inatividade (política configurável em Configurações)
@@ -82,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [session, idleMinutes, signOut]);
 
   const value: AuthContextValue = {
-    session,
+    session: sessaoEfetiva,
     access,
     loading: sessionLoading || (!!userId && accessQuery.isLoading),
     can,
@@ -92,6 +168,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     signOutReason,
     clearSignOutReason: () => setSignOutReason(null),
+    semBanco: !session && !!offline,
+    entrarSemBanco: (pessoa, senha) => { senhaNaMemoria.current = senha; lembrarNaAba(pessoa); setOffline(pessoa); },
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

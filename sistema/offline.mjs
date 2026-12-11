@@ -24,8 +24,41 @@ async function ready() {
 if (!await ready()) {
   console.log('Iniciando banco local. Abra o Docker Desktop se estiver fechado.');
   spawnSync(CLI, ['start'], { stdio: ['ignore', 'ignore', 'inherit'] });
-  if (!await ready()) { console.error('Banco indisponível. Abra o Docker Desktop ou rode o INSTALAR.cmd de novo.'); process.exit(1); }
+  // Mesmo sem banco o servidor fica no ar: o app abre, as pessoas entram com os dados guardados
+  // no aparelho, e o vigia abaixo religa o banco sozinho.
+  if (!await ready()) console.error('Banco indisponível por enquanto. O sistema abre com os dados guardados nos aparelhos e tenta religar o banco sozinho.');
 }
+
+// ---------- Vigia do banco ----------
+// A cada 30 s confere se o banco responde. Se caiu, religa: abre o Docker Desktop (se estiver
+// fechado) e liga de novo os containers do banco desta instalação. Enquanto isso, o app mostra
+// os dados guardados no aparelho e guarda os lançamentos para enviar depois.
+let bancoNoAr = await ready();
+let bancoCaiuEm = bancoNoAr ? null : Date.now();
+let religandoBanco = false;
+const DOCKER_DESKTOP = [process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs', 'DockerDesktop', 'Docker Desktop.exe'),
+  process.env.ProgramFiles && join(process.env.ProgramFiles, 'Docker', 'Docker', 'Docker Desktop.exe')].filter(Boolean).find((c) => existsSync(c));
+async function vigiarBanco() {
+  const ok = await ready();
+  if (ok !== bancoNoAr) console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Banco ${ok ? 'de volta no ar.' : 'fora do ar: tentando religar.'}`);
+  bancoNoAr = ok;
+  if (ok) { bancoCaiuEm = null; return; }
+  bancoCaiuEm ??= Date.now();
+  if (religandoBanco) return;
+  religandoBanco = true;
+  try {
+    const docker = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 20000, windowsHide: true });
+    if (docker.status !== 0) {
+      if (DOCKER_DESKTOP) spawn(DOCKER_DESKTOP, [], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      return;   // o Docker leva 1 ou 2 minutos para subir; na próxima volta os containers são ligados
+    }
+    const ids = spawnSync('docker', ['ps', '-aq', '--filter', `label=com.supabase.cli.project=${PROJECT}`], { encoding: 'utf8', timeout: 20000, windowsHide: true })
+      .stdout?.split(/\s+/).filter(Boolean) ?? [];
+    if (ids.length) spawnSync('docker', ['start', ...ids], { timeout: 120000, windowsHide: true, stdio: 'ignore' });
+    else spawnSync(CLI, ['start'], { timeout: 600000, windowsHide: true, stdio: 'ignore' });
+  } finally { religandoBanco = false; }
+}
+setInterval(() => { vigiarBanco().catch(() => {}); }, 30_000).unref();
 
 function isPrivate(ip) {
   return /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip);
@@ -242,6 +275,10 @@ const SVG = { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' };
 
 async function admin(req, res) {
   const path = (req.url ?? '').split('?')[0];
+  // Situação do banco (a tela de entrada usa para entrar com os dados do aparelho quando ele cai)
+  if (path === '/__vc/saude') {
+    return sendJson(res, 200, { banco: bancoNoAr, fora_desde: bancoCaiuEm ? new Date(bancoCaiuEm).toISOString() : null });
+  }
   // Link para baixar o app (https da internet), usado no Painel por qualquer usuário
   if (path === '/__vc/link-app') {
     if (!linkAppCache || Date.now() - linkAppCache.em > 60_000) linkAppCache = { em: Date.now(), publico: tailscaleInfo().publico ?? null };
@@ -775,9 +812,12 @@ async function cicloAtualizacao() {
     if (u?.nova && !u.erro && (cfg.horario !== 'madrugada' || hora < 6)) await aplicarAtualizacao();
   } catch (e) { console.error('Atualização automática:', e.message); }
 }
-setTimeout(cicloAtualizacao, 2 * 60_000);
-setTimeout(() => verificarAtualizacao(), 15_000);
-setInterval(cicloAtualizacao, 60 * 60_000);
+// VC_SEM_ATUALIZACAO=1: servidor extra (teste ou segunda instalação no mesmo PC) não se atualiza sozinho.
+if (process.env.VC_SEM_ATUALIZACAO !== '1') {
+  setTimeout(cicloAtualizacao, 2 * 60_000);
+  setTimeout(() => verificarAtualizacao(), 15_000);
+  setInterval(cicloAtualizacao, 60 * 60_000);
+}
 
 // ---------- Armazenamento (aba "Armazenamento" em Configurações, só TI) ----------
 const BACKUPS_DIR = resolve('..', 'backups');

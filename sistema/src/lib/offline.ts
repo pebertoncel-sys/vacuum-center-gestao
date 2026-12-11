@@ -2,11 +2,11 @@
  * Funcionamento sem internet.
  * - Consultas: cada resposta do banco fica guardada no aparelho; sem conexão, o sistema mostra a última versão salva.
  * - Lançamentos: sem conexão, vão para uma fila no aparelho e são enviados sozinhos quando a conexão volta.
- * Usado pelo cliente do Supabase (fetch próprio). Só funciona em endereço seguro (https ou localhost),
- * que é onde o navegador libera o armazenamento do app.
+ * - Banco fora do ar (o servidor responde 502/503/504) conta como "sem conexão".
+ * Usado pelo cliente do Supabase (fetch próprio). Os dados ficam no IndexedDB do aparelho, que funciona
+ * também pelo Wi-Fi do hotspot (http), separados por pessoa.
  */
 
-const CACHE = 'vc-dados-v1';
 const FILA = 'vc-fila';
 const FALHAS = 'vc-fila-falhas';
 
@@ -18,7 +18,76 @@ const RPC_FILA = /^(create_stock_request|transition_stock_request|advance_stage)
 export interface ItemFila { id: string; usuario: string | null; url: string; method: string; headers: Record<string, string>; body: string | null; em: string; descricao: string }
 export interface FalhaFila extends ItemFila { erro: string }
 
-const temCache = () => typeof caches !== 'undefined';
+// ---------- Dados guardados no aparelho (IndexedDB, separados por pessoa) ----------
+let usuarioDados: string | null = null;
+/** Pessoa cujos dados estão sendo guardados/mostrados (a da sessão, ou a da entrada sem conexão). */
+export const definirUsuarioDados = (id: string | null) => { usuarioDados = id; };
+
+interface Guardado { status: number; tipo: string; corpo: string; em: number }
+let bancoLocal: Promise<IDBDatabase | null> | null = null;
+function abrirBancoLocal(): Promise<IDBDatabase | null> {
+  bancoLocal ??= new Promise((ok) => {
+    try {
+      const r = indexedDB.open('vc-dados', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('respostas');
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => ok(null);
+      r.onblocked = () => ok(null);
+    } catch { ok(null); }
+  });
+  return bancoLocal;
+}
+async function guardarResposta(chave: string, v: Guardado) {
+  const db = await abrirBancoLocal();
+  if (!db) return;
+  try { db.transaction('respostas', 'readwrite').objectStore('respostas').put(v, chave); } catch { /* sem espaço */ }
+}
+async function lerResposta(chave: string): Promise<Guardado | null> {
+  const db = await abrirBancoLocal();
+  if (!db) return null;
+  return new Promise((ok) => {
+    try {
+      const r = db.transaction('respostas').objectStore('respostas').get(chave);
+      r.onsuccess = () => ok((r.result as Guardado | undefined) ?? null);
+      r.onerror = () => ok(null);
+    } catch { ok(null); }
+  });
+}
+/** Apaga do aparelho os dados de uma pessoa (ou de todas). */
+async function apagarRespostas(prefixo: string) {
+  const db = await abrirBancoLocal();
+  if (!db) return;
+  await new Promise<void>((ok) => {
+    try {
+      const t = db.transaction('respostas', 'readwrite');
+      const st = t.objectStore('respostas');
+      if (!prefixo) st.clear();
+      else st.delete(IDBKeyRange.bound(prefixo, `${prefixo}\uffff`));
+      t.oncomplete = () => ok(); t.onerror = () => ok(); t.onabort = () => ok();
+    } catch { ok(); }
+  });
+}
+
+/** Resumo curto do corpo (para a chave): não precisa ser criptográfico, só estável. */
+function resumoTexto(t: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+
+/** Banco fora do ar: o servidor do sistema respondeu, mas sem o banco por trás. */
+const bancoFora = (r: Response) => r.status === 502 || r.status === 503 || r.status === 504;
+let semConexao = false;
+function marcarConexao(ok: boolean) {
+  if (ok && semConexao) { semConexao = false; window.dispatchEvent(new Event('vc-com-conexao')); }
+  if (!ok) { semConexao = true; window.dispatchEvent(new Event('vc-sem-conexao')); }
+}
+
 const avisar = () => window.dispatchEvent(new Event('vc-fila'));
 
 function ler<T>(k: string): T[] { try { const v = JSON.parse(localStorage.getItem(k) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
@@ -44,10 +113,9 @@ function cabecalhos(h: HeadersInit | undefined): Record<string, string> {
   return o;
 }
 
-async function chaveCache(url: string, body: string | null) {
-  if (!body) return url;
-  const dig = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
-  return `${url}${url.includes('?') ? '&' : '?'}__corpo=${Array.from(new Uint8Array(dig)).slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+function chaveCache(url: string, body: string | null) {
+  const u = new URL(url, location.origin);
+  return `${usuarioDados ?? '-'}|${u.pathname}${u.search}${body ? `#${resumoTexto(body)}` : ''}`;
 }
 
 const NOMES: Record<string, string> = {
@@ -104,26 +172,39 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   const podeFila = !leitura && (rpc ? RPC_FILA.test(rpc) : true) && (body !== null || method === 'DELETE');
 
   if (leitura) {
-    const chave = temCache() ? await chaveCache(url, body) : null;
+    const chave = chaveCache(url, body);
+    const doAparelho = async () => {
+      const g = await lerResposta(chave);
+      if (!g) return null;
+      marcarConexao(false);
+      return new Response(g.corpo, { status: g.status, headers: { 'content-type': g.tipo, 'x-vc-guardado': '1' } });
+    };
+    let r: Response;
     try {
-      const r = await fetchComPrazo(input, init, 20_000);
-      if (r.ok && chave && method !== 'HEAD') {
-        const copia = r.clone();
-        caches.open(CACHE).then((c) => c.put(chave, copia)).catch(() => {});
-      }
-      return r;
+      r = await fetchComPrazo(input, init, 20_000);
     } catch (e) {
-      if (chave) {
-        const salvo = await caches.open(CACHE).then((c) => c.match(chave)).catch(() => undefined);
-        if (salvo) { window.dispatchEvent(new Event('vc-sem-conexao')); return salvo; }
-      }
+      const salvo = await doAparelho();
+      if (salvo) return salvo;
+      marcarConexao(false);
       throw e;
     }
+    if (bancoFora(r)) {
+      const salvo = await doAparelho();
+      if (salvo) return salvo;
+      marcarConexao(false);
+      return r;
+    }
+    marcarConexao(true);
+    if (r.ok && method !== 'HEAD' && usuarioDados) {
+      const copia = r.clone();
+      copia.text().then((corpo) => guardarResposta(chave, { status: r.status, tipo: r.headers.get('content-type') ?? 'application/json', corpo, em: Date.now() })).catch(() => {});
+    }
+    return r;
   }
 
   const headers = cabecalhos(init?.headers);
   const enfileirar = () => {
-    const item: ItemFila = { id: crypto.randomUUID(), usuario: usuarioDoToken(headers['authorization']), url, method, headers, body, em: new Date().toISOString(), descricao: descrever(method, tabela, rpc) };
+    const item: ItemFila = { id: idNovo(), usuario: usuarioDoToken(headers['authorization']) ?? usuarioDados, url, method, headers, body, em: new Date().toISOString(), descricao: descrever(method, tabela, rpc) };
     gravar(FILA, [...filaPendente(), item]);
     window.dispatchEvent(new Event('vc-sem-conexao'));
     return respostaFalsa(method, headers, body);
@@ -131,11 +212,21 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   // Se já há coisas na fila, o novo lançamento entra atrás delas (a ordem importa).
   if (podeFila && (!navigator.onLine || filaPendente().length)) return enfileirar();
   try {
-    return await fetchComPrazo(input, init, 30_000);
+    const r = await fetchComPrazo(input, init, 30_000);
+    if (bancoFora(r)) { if (podeFila) return enfileirar(); marcarConexao(false); return r; }
+    marcarConexao(true);
+    return r;
   } catch (e) {
     if (podeFila) return enfileirar();
+    marcarConexao(false);
     throw e;
   }
+}
+
+/** Identificador novo (crypto.randomUUID só existe em endereço seguro; pelo hotspot é http). */
+function idNovo(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
 let enviando = false;
@@ -147,6 +238,7 @@ export async function enviarFila(tokenAtual: () => Promise<string | null>): Prom
   try {
     const token = await tokenAtual();
     const eu = usuarioDoToken(token ? `Bearer ${token}` : undefined);
+    if (!eu) return { enviados: 0, falhas: 0 };   // sem sessão de verdade (entrada sem conexão): espera
     for (const item of filaPendente().filter((f) => !f.usuario || f.usuario === eu)) {
       const headers = { ...item.headers };
       if (token) headers['authorization'] = `Bearer ${token}`;
@@ -166,7 +258,8 @@ export async function enviarFila(tokenAtual: () => Promise<string | null>): Prom
   return { enviados, falhas };
 }
 
-/** Apaga os dados guardados no aparelho (ao sair da conta). */
-export async function limparDadosOffline() {
-  if (temCache()) await caches.delete(CACHE).catch(() => {});
+/** Apaga os dados guardados no aparelho: de uma pessoa (ao sair da conta) ou de todas. */
+export async function limparDadosOffline(usuario?: string | null) {
+  if (typeof caches !== 'undefined') await caches.delete('vc-dados-v1').catch(() => {});   // formato antigo
+  await apagarRespostas(usuario ? `${usuario}|` : '');
 }

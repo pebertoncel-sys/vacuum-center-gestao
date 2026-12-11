@@ -4,6 +4,7 @@ import { BellRing, CloudOff, Download, RefreshCw, Share, X } from 'lucide-react'
 import { supabase } from '@/lib/supabase';
 import { descartarFalha, enviarFila, filaFalhas, filaPendente } from '@/lib/offline';
 import { useToast } from '@/components/ui/Toast';
+import { useAuth } from '@/auth/AuthProvider';
 
 import { appInstalado as instalado, ehIOS, useInstalarApp } from '@/lib/instalarApp';
 
@@ -14,6 +15,7 @@ const guardar = (k: string) => { try { localStorage.setItem(k, '1'); } catch { /
 export function ConnectionBar() {
   const qc = useQueryClient();
   const toast = useToast();
+  const { semBanco } = useAuth();
   const [online, setOnline] = useState(navigator.onLine);
   const [doCache, setDoCache] = useState(false);
   const [, setVersao] = useState(0);
@@ -35,21 +37,25 @@ export function ConnectionBar() {
     const on = () => { setOnline(true); setDoCache(false); void enviar(); };
     const off = () => setOnline(false);
     const cache = () => setDoCache(true);
+    // O banco voltou (o servidor já respondia, então o navegador não avisa "online"): tira o aviso e envia a fila.
+    const voltou = () => { setDoCache(false); void enviar(); };
     const fila = () => setVersao((n) => n + 1);
     window.addEventListener('online', on); window.addEventListener('offline', off);
     window.addEventListener('vc-sem-conexao', cache); window.addEventListener('vc-fila', fila);
+    window.addEventListener('vc-com-conexao', voltou);
     const t = window.setInterval(() => { if (navigator.onLine && filaPendente().length) void enviar(); }, 20_000);
     if (navigator.onLine) void enviar();
     return () => {
       window.removeEventListener('online', on); window.removeEventListener('offline', off);
       window.removeEventListener('vc-sem-conexao', cache); window.removeEventListener('vc-fila', fila);
+      window.removeEventListener('vc-com-conexao', voltou);
       window.clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const faixas: JSX.Element[] = [];
-  if (!online || doCache) {
+  if (!online || doCache || semBanco) {
     faixas.push(
       <div key="off" className="flex items-start gap-2 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
         <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />

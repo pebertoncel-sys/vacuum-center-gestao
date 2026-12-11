@@ -7,6 +7,8 @@ import { KeyRound, Lock, Pencil, Plus, Power, ShieldCheck } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
 import { guardarChaveTotem } from '@/lib/ponto';
+import { limparDadosOffline } from '@/lib/offline';
+import { esquecerEntrada } from '@/lib/entradaOffline';
 import { useAuth } from '@/auth/AuthProvider';
 import { Badge, Card, Table } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
@@ -130,6 +132,9 @@ function NovoTotem({ onClose }: { onClose: () => void }) {
     if (!chave) return;
     guardarChaveTotem(chave);
     await signOut('Este aparelho virou um totem de ponto. A sua conta foi desconectada dele.');
+    // Totem é de uso de todos: não guarda dados nem entrada sem conexão de ninguém.
+    esquecerEntrada();
+    await limparDadosOffline();
     navigate('/totem', { replace: true });
   };
 

@@ -4,6 +4,10 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Entrar com o banco fora do ar**: quem já entrou no aparelho pelo menos uma vez consegue entrar mesmo com o banco desligado (o aparelho guarda só uma impressão protegida da senha, nunca a senha). A pessoa vê os dados guardados no aparelho e o que lançar fica na fila; quando o banco volta, o app entra de verdade sozinho e envia tudo. Quem já estava dentro continua dentro.
+- **O servidor não fecha mais quando o banco não responde**: o app continua abrindo e o servidor religa o banco sozinho (abre o Docker Desktop e liga o banco de novo).
+- **Celulares pelo Wi-Fi do hotspot** agora também guardam os dados no aparelho (antes isso só funcionava pelo link seguro da internet).
+- **Hotspot não desliga mais sozinho**: o Windows desligava o Wi-Fi do hotspot depois de 5 minutos sem aparelhos conectados, e os celulares perdiam o sistema. A proteção do instalador agora desliga essa economia de energia.
 - **Rede de bancos em malha**: cada máquina da rede troca dados com **todas** as outras que estiverem no ar (não só com a principal) e guarda a cópia completa. Se quase todas caírem, as que sobrarem continuam com todos os dados e entregam tudo às outras quando elas voltarem. Uma máquina nova pode entrar pelo endereço de **qualquer** máquina da rede, e a senha da rede passa a valer em todas.
 - **Máquinas de outras contas do Tailscale**: em Configurações › Sincronizar Dados, o botão **Abrir a porta desta máquina** liga o link pela internet dela, para as outras máquinas chegarem nela mesmo usando outra conta do Tailscale. O instalador já tenta abrir a porta ao entrar na rede.
 - A TI vê todas as máquinas da rede (no ar, fora do ar ou removidas) e pode remover uma: a remoção vale em todas as máquinas.
