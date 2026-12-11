@@ -228,7 +228,7 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
 }
 @media (max-width: 1023px) {
   /* Troca de tela mais rápida, sem deslizar */
-  .route-enter { animation: fade-in 140ms ease-out both !important; }
+  .route-enter { animation: fade-in 140ms ease-out backwards !important; }
   .route-enter .stat-card { animation: none !important; }
   /* Desfoque é pesado em celular simples: fundo sólido no lugar */
   .mobile-topbar, .bottom-nav { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: #fffffff7 !important; }
@@ -291,8 +291,13 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
 .tema-senai .view-switch [aria-pressed=true], .tema-senai .vc-button.bg-steel-800:not(:disabled) { background: #e30613; color: #fff; }
 .tema-senai .vc-button.bg-steel-800:not(:disabled):hover { background: #b8000f; }
 .tema-senai .mobile-topbar, .tema-senai .bottom-nav { background: #0c0c0df5 !important; border-color: #1f1f23 !important; }
-.tema-senai .marca-logo { filter: brightness(0) invert(1); }
+.logo-troca { animation: fade-in 260ms ease both; }
 .tema-senai .parceria-3d { background: radial-gradient(120% 80% at 50% 35%, #3a0007 0%, #12030a 55%, #000 100%); }
 .tema-senai dialog { background-color: #141416; color: #f5f5f5; }
 .tema-senai .responsive-table tbody > tr:active { background: #1c1c1f; }
 .tema-senai ::selection { background: #e3061366; }
+
+/* Conversa aberta no celular, no tema SENAI: fundo preto e topo escuro */
+.tema-senai .mobile-chat { background: #0c0c0d; }
+.tema-senai .mobile-chat header { background: #0c0c0d; border-color: #1f1f23; }
+.tema-senai .bg-steel-50\/60 { background-color: #070708; }

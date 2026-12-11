@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 573 140" width="573" height="140">
+  <title>SENAI</title>
+  <defs>
+    <!-- Faixas horizontais que cortam as letras, como na marca SENAI -->
+    <mask id="faixas" maskUnits="userSpaceOnUse" x="0" y="0" width="573" height="140">
+      <rect width="573" height="140" fill="#fff"/>
+      <rect x="0" y="40" width="573" height="7" fill="#000"/>
+      <rect x="0" y="66" width="573" height="7" fill="#000"/>
+      <rect x="0" y="92" width="573" height="7" fill="#000"/>
+    </mask>
+  </defs>
+  <text x="286.5" y="124" text-anchor="middle" mask="url(#faixas)"
+    font-family="'Arial Black', 'Helvetica Neue', Arial, Roboto, sans-serif" font-weight="900" font-style="italic"
+    font-size="142" letter-spacing="4" fill="#e30613" textLength="560" lengthAdjust="spacingAndGlyphs">SENAI</text>
+</svg>

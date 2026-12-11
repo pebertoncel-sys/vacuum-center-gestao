@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { ArrowLeft, Bell, ChevronRight, LogOut, Maximize, Minimize, Search, Star, UserRound, X } from 'lucide-react';
 import { definirTelaCheiaAuto, podeTelaCheia, useTelaCheia } from '@/lib/telaCheia';
 import { TemaToggle } from './TemaToggle';
+import { MarcaLogo } from './Brand';
 import { useAuth } from '@/auth/AuthProvider';
 import { NAV_SECTIONS, visibleNav, type NavItem } from '@/lib/navigation';
 import { ROLE_LABELS } from '@/lib/labels';
@@ -67,7 +68,7 @@ export function MobileTopBar({ onMenu, onLogo, onBusca }: { onMenu: () => void; 
       ) : inicio ? null : <span className="w-1" />}
       <div className="min-w-0 flex-1">
         {inicio
-          ? <button type="button" onClick={onLogo} className="brand-botao block py-1" aria-label="Ver a parceria Vacuum Center e SENAI"><img src="/brand/vacuum-center.svg" alt="Vacuum Center" width="573" height="103" className="marca-logo h-auto w-32" /></button>
+          ? <button type="button" onClick={onLogo} className="brand-botao block py-1" aria-label="Ver a parceria Vacuum Center e SENAI"><MarcaLogo className="w-32 max-h-8 object-contain object-left" /></button>
           : <p className="truncate text-[17px] font-semibold text-steel-900">{titulo}</p>}
       </div>
       <button type="button" onClick={onBusca} className="flex h-10 w-10 items-center justify-center rounded-full text-steel-700 active:bg-steel-100" aria-label="Buscar">
