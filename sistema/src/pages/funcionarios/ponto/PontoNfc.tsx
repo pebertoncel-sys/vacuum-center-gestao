@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Coffee, LogIn, Nfc, Power } from 'lucide-react';
+import { Coffee, LogIn, Nfc, Power, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
 import { lerRegistro, motivoErro, podeGravarNfc, type LeitorNfc, type RegistroNfc } from '@/lib/nfc';
@@ -45,6 +45,11 @@ export function EtiquetasNfc() {
     onSuccess: () => { toast.success('Etiqueta desativada. Ela não marca mais o ponto.'); void qc.invalidateQueries({ queryKey: ['ponto-nfc'] }); },
     onError: (e) => toast.error((e as Error).message),
   });
+  const apagar = useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.rpc('ponto_nfc_apagar', { p_id: id })),
+    onSuccess: () => { toast.success('Etiqueta apagada da lista.'); void qc.invalidateQueries({ queryKey: ['ponto-nfc'] }); },
+    onError: (e) => toast.error((e as Error).message),
+  });
   const gravadas = (lista.data ?? []).filter((e) => e.gravado_em);
 
   return (
@@ -75,6 +80,12 @@ export function EtiquetasNfc() {
               <td className="td text-sm text-steel-600">{quando(e.usado_em)}{e.usos > 0 && <span className="block text-xs">{e.usos} marcação(ões)</span>}</td>
               <td className="td text-sm text-steel-600">{formatDate(e.gravado_em ?? e.created_at)}{e.criado_por && <span className="block text-xs">por {e.criado_por}</span>}</td>
               <td className="td text-right">
+                {e.desativado_em && (
+                  <Button size="sm" variant="ghost" icon={<Trash2 className="h-3.5 w-3.5" aria-hidden />} loading={apagar.isPending && apagar.variables === e.id}
+                    onClick={async () => {
+                      if (await confirmar({ titulo: `Apagar a etiqueta "${e.nome}"?`, mensagem: 'Ela sai da lista de vez (não dá para desfazer). As marcações de ponto feitas com ela continuam guardadas.', botao: 'Apagar' })) apagar.mutate(e.id);
+                    }}>Apagar</Button>
+                )}
                 {!e.desativado_em && (
                   <Button size="sm" variant="ghost" icon={<Power className="h-3.5 w-3.5" aria-hidden />} loading={desativar.isPending && desativar.variables === e.id}
                     onClick={async () => {

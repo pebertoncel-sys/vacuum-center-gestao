@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Lock, Pencil, Plus, Power, ShieldCheck } from 'lucide-react';
+import { KeyRound, Lock, Pencil, Plus, Power, ShieldCheck, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
 import { guardarChaveTotem } from '@/lib/ponto';
@@ -60,6 +60,12 @@ export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) 
     onError: (e) => toast.error((e as Error).message),
   });
 
+  const apagar = useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.rpc('ponto_totem_apagar', { p_id: id })),
+    onSuccess: () => { toast.success('Totem apagado da lista.'); void qc.invalidateQueries({ queryKey: ['ponto-totens'] }); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
   return (
     <div className="space-y-4">
       {emSeguranca ? (
@@ -89,6 +95,12 @@ export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) 
                   {!t.desativado_em && t.aparelhos > 1 && <span className="block text-xs">{t.aparelhos} tablets ligados</span>}</td>
                 <td className="td text-sm text-steel-600">{formatDate(t.created_at)}{t.criado_por && <span className="block text-xs">por {t.criado_por}</span>}</td>
                 <td className="td text-right">
+                  {t.desativado_em && (
+                    <Button size="sm" variant="ghost" icon={<Trash2 className="h-3.5 w-3.5" aria-hidden />} loading={apagar.isPending && apagar.variables === t.id}
+                      onClick={async () => {
+                        if (await confirmar({ titulo: `Apagar o totem "${t.nome}"?`, mensagem: 'Ele sai da lista de vez (não dá para desfazer). As marcações de ponto continuam guardadas.', botao: 'Apagar' })) apagar.mutate(t.id);
+                      }}>Apagar</Button>
+                  )}
                   {!t.desativado_em && (
                     <div className="flex flex-wrap justify-end gap-1">
                       <Button size="sm" variant="secondary" icon={<KeyRound className="h-3.5 w-3.5" aria-hidden />} onClick={() => setSenhaDe(t)} data-principal>
