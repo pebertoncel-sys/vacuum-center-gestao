@@ -4,6 +4,7 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Ponto em menu simples**: a tela de Ponto do funcionário agora mostra três botões grandes — **Entrada ou saída**, **Intervalo** e **Consultar horas trabalhadas** — e cada um abre a sua página. Em Entrada ou saída e em Intervalo o sistema avisa se a pessoa ler o QR code errado.
 - **Senha dos totens protegida**: agora a senha de cada totem fica guardada de forma que ninguém consegue ver (nem a TI); a tela mostra "Protegida" e, se esquecer, é só mudar. Anote a senha ao criar. Os tablets já ligados continuam funcionando.
 - **Aviso antes de desligar o link da internet**: em Configurações › Rede e celulares, se um totem de ponto estiver usando o link pela internet, o sistema avisa antes de desativar (senão o totem mostra "Sem conexão").
 - **Firewall mais fechado**: o Node.js e o Docker deixaram de ficar liberados em qualquer porta; agora só a porta do app (5173) fica aberta para a rede. O compartilhamento de arquivos do Windows fica bloqueado no Wi-Fi (rede pública). A cópia antiga da apresentação (porta 8080) foi desligada; o apresentacao.ps1 liga de novo quando precisar.

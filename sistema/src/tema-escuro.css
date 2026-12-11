@@ -32,6 +32,7 @@
 .tema-escuro .bg-white\/95{background-color:rgba(18,27,53,0.95)}
 .tema-escuro .border-amber-200{border-color:rgba(245,158,11,0.4)}
 .tema-escuro .border-emerald-200{border-color:rgba(16,185,129,0.4)}
+.tema-escuro .border-heat-300{border-color:rgba(63,96,187,0.4)}
 .tema-escuro .border-heat-400{border-color:rgba(63,96,187,1)}
 .tema-escuro .border-heat-500{border-color:rgba(63,96,187,1)}
 .tema-escuro .border-red-200{border-color:rgba(239,68,68,0.4)}
@@ -48,6 +49,7 @@
 .tema-escuro .disabled\:bg-steel-400:disabled{background-color:rgba(59,74,112,1)}
 .tema-escuro .disabled\:text-steel-400:disabled{color:rgba(130,145,173,1)}
 .tema-escuro .divide-steel-100 > :not([hidden]) ~ :not([hidden]){border-color:rgba(36,48,79,1)}
+.tema-escuro .focus-visible\:ring-heat-500:focus-visible{--tw-ring-color:rgba(63,96,187,1)}
 .tema-escuro .group:hover .group-hover\:text-steel-200{color:rgba(195,205,224,1)}
 .tema-escuro .hover\:bg-heat-50:hover{background-color:rgba(63,96,187,0.12)}
 .tema-escuro .hover\:bg-heat-600:hover{background-color:rgba(49,73,155,1)}
@@ -58,6 +60,7 @@
 .tema-escuro .hover\:bg-steel-800:hover{background-color:rgba(63,96,187,1)}
 .tema-escuro .hover\:bg-steel-800\/60:hover{background-color:rgba(63,96,187,0.6)}
 .tema-escuro .hover\:bg-steel-900:hover{background-color:rgba(14,22,48,1)}
+.tema-escuro .hover\:border-heat-300:hover{border-color:rgba(63,96,187,0.4)}
 .tema-escuro .hover\:border-heat-400:hover{border-color:rgba(63,96,187,1)}
 .tema-escuro .hover\:border-steel-300:hover{border-color:rgba(52,67,106,1)}
 .tema-escuro .hover\:border-steel-400:hover{border-color:rgba(72,88,128,1)}

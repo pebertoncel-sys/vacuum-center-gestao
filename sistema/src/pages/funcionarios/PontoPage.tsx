@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/auth/AuthProvider';
 import { PageHeader, Tabs } from '@/components/ui/Data';
-import { MeuPonto } from './ponto/MeuPonto';
+import { PontoMenu } from './ponto/PontoMenu';
 import { PontoHoras } from './ponto/PontoHoras';
 import { PontoQr } from './ponto/PontoQr';
 import { PontoTotens } from './ponto/PontoTotens';
@@ -25,7 +25,7 @@ export function PontoPage() {
       <PageHeader eyebrow="Funcionários" title="Ponto"
         description={gestor
           ? 'Registro de presença por QR code: entrada, intervalo e saída de cada funcionário, com horas trabalhadas, dias e faltas.'
-          : 'Bata o ponto lendo o QR code da tela do ponto: entrada, intervalo, volta e saída.'} />
+          : 'Escolha o que quer fazer: entrada ou saída, intervalo ou consultar suas horas.'} />
       {gestor && (
         <div className="mb-5">
           <Tabs value={aba} onChange={setAba} tabs={[
@@ -39,7 +39,7 @@ export function PontoPage() {
       {aba === 'horas' && gestor && <PontoHoras />}
       {aba === 'qr' && gestor && <PontoQr />}
       {aba === 'totens' && gestor && <PontoTotens />}
-      {(aba === 'meu' || !gestor) && <MeuPonto lerAoAbrir={lerAoAbrir} />}
+      {(aba === 'meu' || !gestor) && <PontoMenu />}
     </>
   );
 }
