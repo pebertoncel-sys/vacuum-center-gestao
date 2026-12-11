@@ -11,7 +11,7 @@ const DEFAULT_MATRIX: Record<string, Permission[]> = {
   almoxarifado: ['dashboard.read', 'inventory.read', 'requests.read', 'requests.create', 'requests.process'],
 };
 
-const paths = (perms: Permission[]) => visibleNav(perms).flatMap((s) => s.items.map((i) => i.path));
+const paths = (perms: Permission[], papel?: string) => visibleNav(perms, papel).flatMap((s) => s.items.map((i) => i.path));
 
 describe('visibleNav (privilégio mínimo no menu)', () => {
   it('produção não vê menus de estoque, vendas ou administração', () => {
@@ -23,7 +23,11 @@ describe('visibleNav (privilégio mínimo no menu)', () => {
   });
 
   it('cliente vê apenas o portal', () => {
-    expect(paths(DEFAULT_MATRIX.cliente)).toEqual(['/portal']);
+    expect(paths(DEFAULT_MATRIX.cliente, 'cliente')).toEqual(['/portal']);
+  });
+
+  it('"Meus pedidos" não aparece para quem não é cliente, mesmo com a permissão', () => {
+    expect(paths(['portal.read'], 'admin')).toEqual([]);
   });
 
   it('sem permissões não há menu', () => {
@@ -38,7 +42,7 @@ describe('visibleNav (privilégio mínimo no menu)', () => {
   });
 
   it('home do cliente é o portal; dos setores é o painel', () => {
-    expect(homePath(DEFAULT_MATRIX.cliente)).toBe('/portal');
+    expect(homePath(DEFAULT_MATRIX.cliente, 'cliente')).toBe('/portal');
     expect(homePath(DEFAULT_MATRIX.estoque)).toBe('/');
   });
 

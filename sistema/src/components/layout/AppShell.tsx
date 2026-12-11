@@ -45,7 +45,7 @@ function NotificationBell({ dark, onNavigate }: { dark?: boolean; onNavigate?: (
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { access } = useAuth();
-  const sections = visibleNav(access?.permissions ?? []);
+  const sections = visibleNav(access?.permissions ?? [], access?.profile?.role);
   const [query, setQuery] = useState('');
   const key = 'vc-shortcuts:' + access?.profile.id;
   const [pins, setPins] = useState<string[]>([]);
@@ -163,7 +163,7 @@ function ContadorMensagens({ className }: { className?: string }) {
 function BottomNav({ onMenu }: { onMenu: () => void }) {
   const { access } = useAuth();
   const cont = useContadores();
-  const itens = visibleNav(access?.permissions ?? []).flatMap((s) => s.items);
+  const itens = visibleNav(access?.permissions ?? [], access?.profile?.role).flatMap((s) => s.items);
   const [, force] = useState(0);
   useEffect(() => { const f = () => force((n) => n + 1); window.addEventListener('vc-pins', f); return () => window.removeEventListener('vc-pins', f); }, []);
   const pins = lerFavoritos(access?.profile.id);

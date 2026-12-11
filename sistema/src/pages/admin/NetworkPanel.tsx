@@ -17,6 +17,8 @@ interface Rede {
   autostart: { disponivel: boolean; ativo: boolean };
   internet: { instalado: boolean; estado?: string; loginUrl?: string | null; conta?: string | null; privado?: string | null; publico?: string | null; dns?: string | null };
   acessos: { ip: string; aparelho: string; em: string }[];
+  /** Algum totem de ponto usou o link da internet nos últimos 15 minutos. */
+  totem_pela_internet?: boolean;
 }
 
 const offline = import.meta.env.MODE === 'offline';
@@ -301,7 +303,12 @@ export function NetworkPanel() {
                         <div className="mt-2 flex justify-center gap-2">
                           <Button size="sm" variant="secondary" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.internet.publico!)}>Copiar link</Button>
                           <Button size="sm" variant="danger" loading={internet.isPending}
-                            onClick={() => { if (window.confirm('Desativar o link público? Quem estiver fora da rede perde o acesso (a rede privada continua).')) internet.mutate('desligar'); }}>
+                            onClick={() => {
+                              const aviso = d.totem_pela_internet
+                                ? 'ATENÇÃO: um totem de ponto está usando este link agora. Se desativar, ele mostra "Sem conexão" e ninguém consegue bater o ponto nele.\n\nDesativar o link público mesmo assim?'
+                                : 'Desativar o link público? Quem estiver fora da rede perde o acesso (a rede privada continua).';
+                              if (window.confirm(aviso)) internet.mutate('desligar');
+                            }}>
                             Desativar
                           </Button>
                         </div>

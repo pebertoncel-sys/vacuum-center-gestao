@@ -127,7 +127,7 @@ function Bloco({ item, n, marcado, editando, onToggle, onClick }: { item: NavIte
 export function MobileMenuSheet({ onClose }: { onClose: () => void }) {
   const { access, signOut } = useAuth();
   const cont = useContadores();
-  const secoes = visibleNav(access?.permissions ?? []);
+  const secoes = visibleNav(access?.permissions ?? [], access?.profile?.role);
   const [busca, setBusca] = useState('');
   const [editando, setEditando] = useState(false);
   const [favs, setFavs] = useState(() => lerFavoritos(access?.profile.id));
@@ -219,7 +219,7 @@ export function MobileMenuSheet({ onClose }: { onClose: () => void }) {
 export function AtalhosMobile() {
   const { access } = useAuth();
   const cont = useContadores();
-  const itens = useMemo(() => visibleNav(access?.permissions ?? []).flatMap((s) => s.items).filter((i) => i.path !== '/'), [access]);
+  const itens = useMemo(() => visibleNav(access?.permissions ?? [], access?.profile?.role).flatMap((s) => s.items).filter((i) => i.path !== '/'), [access]);
   const [tudo, setTudo] = useState(false);
   if (!itens.length) return null;
   const mostrar = tudo ? itens : itens.slice(0, 8);

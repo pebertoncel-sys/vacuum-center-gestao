@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, KeyRound, Pencil, Plus, Power, ShieldCheck } from 'lucide-react';
+import { KeyRound, Lock, Pencil, Plus, Power, ShieldCheck } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
 import { guardarChaveTotem } from '@/lib/ponto';
@@ -18,7 +18,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useConfirmar } from '@/components/ui/Confirmar';
 
 interface Totem {
-  id: string; nome: string; senha: string | null; created_at: string; visto_em: string | null;
+  id: string; nome: string; tem_senha: boolean; created_at: string; visto_em: string | null;
   desativado_em: string | null; criado_por: string | null; aparelhos: number;
 }
 
@@ -30,15 +30,11 @@ const quando = (iso: string | null) => {
   return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
 
-function SenhaCelula({ senha }: { senha: string | null }) {
-  const [ver, setVer] = useState(false);
-  if (!senha) return <span className="text-sm text-amber-700">Sem senha</span>;
+function SenhaCelula({ temSenha }: { temSenha: boolean }) {
+  if (!temSenha) return <span className="text-sm text-amber-700">Sem senha</span>;
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <code className="rounded bg-steel-100 px-1.5 py-0.5 font-mono text-sm text-steel-900">{ver ? senha : '•'.repeat(Math.min(senha.length, 10))}</code>
-      <button type="button" onClick={() => setVer((v) => !v)} className="rounded p-1 text-steel-500 hover:bg-steel-100 hover:text-steel-800" aria-label={ver ? 'Esconder senha' : 'Ver senha'}>
-        {ver ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
-      </button>
+    <span className="inline-flex items-center gap-1.5 text-sm text-steel-700" title="Guardada protegida: ninguém consegue ver, só trocar.">
+      <Lock className="h-4 w-4 text-green-700" aria-hidden /> Protegida
     </span>
   );
 }
@@ -66,6 +62,7 @@ export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) 
       {emSeguranca ? (
         <p className="text-sm text-steel-600">
           Senhas usadas nos tablets fixos de ponto (botão <b>Entrar como totem</b> na tela de entrar). Também ficam em Funcionários › Ponto › Totens.
+          A senha fica guardada protegida: ninguém consegue vê-la depois, só trocar (anote ao criar).
           Ao mudar a senha, os tablets daquele totem saem na hora e pedem a senha nova.
         </p>
       ) : (
@@ -83,7 +80,7 @@ export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) 
             {totens.data?.map((t) => (
               <tr key={t.id}>
                 <td className="td font-medium">{t.nome}</td>
-                <td className="td">{t.desativado_em ? '—' : <SenhaCelula senha={t.senha} />}</td>
+                <td className="td">{t.desativado_em ? '—' : <SenhaCelula temSenha={t.tem_senha} />}</td>
                 <td className="td">{t.desativado_em ? <Badge tone="neutral">Desativado</Badge> : <Badge tone="success">Ativo</Badge>}</td>
                 <td className="td text-sm text-steel-600">{t.desativado_em ? '—' : quando(t.visto_em)}
                   {!t.desativado_em && t.aparelhos > 1 && <span className="block text-xs">{t.aparelhos} tablets ligados</span>}</td>
@@ -92,7 +89,7 @@ export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) 
                   {!t.desativado_em && (
                     <div className="flex flex-wrap justify-end gap-1">
                       <Button size="sm" variant="secondary" icon={<KeyRound className="h-3.5 w-3.5" aria-hidden />} onClick={() => setSenhaDe(t)} data-principal>
-                        {t.senha ? 'Mudar senha' : 'Definir senha'}
+                        {t.tem_senha ? 'Mudar senha' : 'Definir senha'}
                       </Button>
                       <Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditando(t)}>Renomear</Button>
                       <Button size="sm" variant="ghost" icon={<Power className="h-3.5 w-3.5" aria-hidden />} loading={desativar.isPending && desativar.variables === t.id}
@@ -114,7 +111,7 @@ export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) 
   );
 }
 
-const DICA_SENHA = 'De 6 a 40 caracteres. Evite datas de aniversário e sequências como 123456.';
+const DICA_SENHA = 'De 6 a 40 caracteres. Evite datas de aniversário e sequências como 123456. Anote: depois de salva, ninguém consegue ver a senha, só trocar.';
 
 function NovoTotem({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
@@ -178,13 +175,13 @@ function MudarSenha({ totem, onClose }: { totem: Totem; onClose: () => void }) {
   const salvar = useMutation({
     mutationFn: async () => unwrap(await supabase.rpc('ponto_totem_mudar_senha', { p_id: totem.id, p_senha: senha })),
     onSuccess: () => {
-      toast.success(totem.senha ? 'Senha mudada. Os tablets deste totem saíram e precisam entrar com a senha nova.' : 'Senha definida.');
+      toast.success(totem.tem_senha ? 'Senha mudada. Os tablets deste totem saíram e precisam entrar com a senha nova.' : 'Senha definida.');
       void qc.invalidateQueries({ queryKey: ['ponto-totens'] });
       onClose();
     },
   });
   return (
-    <Modal open onClose={onClose} title={totem.senha ? 'Mudar senha do totem' : 'Definir senha do totem'} description={totem.nome}
+    <Modal open onClose={onClose} title={totem.tem_senha ? 'Mudar senha do totem' : 'Definir senha do totem'} description={totem.nome}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button>
         <Button disabled={senha.length < 6} loading={salvar.isPending} onClick={() => salvar.mutate()}>Salvar senha</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (senha.length >= 6) salvar.mutate(); }}>
@@ -192,7 +189,7 @@ function MudarSenha({ totem, onClose }: { totem: Totem; onClose: () => void }) {
         <Field label="Nova senha" required hint={DICA_SENHA}>
           <PasswordInput autoComplete="new-password" maxLength={40} value={senha} onChange={(e) => setSenha(e.target.value)} showStrength strengthValue={senha} />
         </Field>
-        {totem.senha && <Alert tone="warning">Ao salvar, os tablets ligados neste totem <b>saem na hora</b> e precisam entrar de novo com a senha nova.</Alert>}
+        {totem.tem_senha && <Alert tone="warning">Ao salvar, os tablets ligados neste totem <b>saem na hora</b> e precisam entrar de novo com a senha nova.</Alert>}
         <button type="submit" hidden />
       </form>
     </Modal>

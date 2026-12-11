@@ -93,6 +93,8 @@ function proxy(req, res) {
 }
 
 const seen = new Set();
+// Última vez que um totem de ponto buscou os QR codes pelo link da internet (para avisar antes de desligar o link).
+let totemPelaInternetEm = null;
 const acessos = []; // últimos aparelhos conectados (para a tela de Configurações)
 function device(ua = '') {
   if (/iPhone/.test(ua)) return 'iPhone';
@@ -274,6 +276,7 @@ async function admin(req, res) {
       hotspot: hotspotInfo(),
       internet: tailscaleInfo(),
       autostart: { disponivel: existsSync(LAUNCHER_VBS), ativo: existsSync(startupLink()) },
+      totem_pela_internet: !!totemPelaInternetEm && Date.now() - totemPelaInternetEm < 15 * 60_000,
       acessos,
     });
   }
@@ -777,7 +780,10 @@ const server = createServer(async (req, res) => {
   // Troca de dados entre máquinas (pela internet/Tailscale): protegida pela chave de cada máquina.
   if ((req.url ?? '').startsWith('/__sync/')) return syncEndpoint(req, res, ip).catch(() => sendJson(res, 500, { error: 'Falha interna.' }));
   if (!allowedHost(req.headers.host)) return res.writeHead(403).end();
-  if (API_PREFIX.test(req.url ?? '')) return proxy(req, res);
+  if (API_PREFIX.test(req.url ?? '')) {
+    if ((req.url ?? '').startsWith('/rest/v1/rpc/ponto_totem_qr') && /\.ts\.net(:\d+)?$/i.test(req.headers.host ?? '')) totemPelaInternetEm = Date.now();
+    return proxy(req, res);
+  }
   if ((req.url ?? '').startsWith('/__vc/')) return admin(req, res).catch(() => sendJson(res, 500, { error: 'Falha interna do servidor.' }));
   const path = (req.url ?? '/').split('?')[0];
   const file = /^\/(assets|brand|icons)\/[\w.-]+\.(js|css|svg|jpg|png|webp|woff2|mp3|json)$/.test(path) || /^\/[\w.-]+\.(svg|png|json|js|webmanifest)$/.test(path) ? path : '/index.html';

@@ -71,7 +71,7 @@ function Guard({ p, children }: { p: Permission | Permission[]; children: ReactN
 function HomeRedirect() {
   const { access, can } = useAuth();
   if (can('dashboard.read')) return <Guard p="dashboard.read"><DashboardPage /></Guard>;
-  return <Navigate to={homePath(access?.permissions ?? [])} replace />;
+  return <Navigate to={homePath(access?.permissions ?? [], access?.profile?.role)} replace />;
 }
 
 export default function App() {

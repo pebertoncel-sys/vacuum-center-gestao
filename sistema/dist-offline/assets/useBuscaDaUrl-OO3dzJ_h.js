@@ -1,1 +1,0 @@
-import{aI as r,r as t}from"./index-Dj377GUo.js";function o(){const{search:e}=r(),s=new URLSearchParams(e).get("busca")??"",[c,a]=t.useState(s);return t.useEffect(()=>{s&&a(s)},[s]),[c,a]}export{o as u};

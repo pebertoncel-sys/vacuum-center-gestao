@@ -4,6 +4,11 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Senha dos totens protegida**: agora a senha de cada totem fica guardada de forma que ninguém consegue ver (nem a TI); a tela mostra "Protegida" e, se esquecer, é só mudar. Anote a senha ao criar. Os tablets já ligados continuam funcionando.
+- **Aviso antes de desligar o link da internet**: em Configurações › Rede e celulares, se um totem de ponto estiver usando o link pela internet, o sistema avisa antes de desativar (senão o totem mostra "Sem conexão").
+- **Firewall mais fechado**: o Node.js e o Docker deixaram de ficar liberados em qualquer porta; agora só a porta do app (5173) fica aberta para a rede. O compartilhamento de arquivos do Windows fica bloqueado no Wi-Fi (rede pública). A cópia antiga da apresentação (porta 8080) foi desligada; o apresentacao.ps1 liga de novo quando precisar.
+- **"Meus pedidos" só para clientes**: o item do Portal do Pedido some do menu de quem não é cliente; quem abrir o endereço vê uma explicação e o atalho para Pedidos.
+- **App mais leve no celular**: as bibliotecas ficam em arquivos separados, que o celular guarda; a cada atualização ele baixa só o código do app (cerca de 60 KB em vez de 160 KB).
 - **Revisão de segurança**: o banco de dados, o painel do Supabase e os serviços internos (portas 55320–55329) agora ficam bloqueados no Firewall do Windows para outros aparelhos da rede (o app continua pela porta 5173; o instalador já aplica isso). Visitantes sem login perderam qualquer acesso a tabelas (só a tela de entrar como totem continua aberta) e ninguém do app consegue mais apagar uma tabela inteira de uma vez. O servidor do app passou a mandar proteções do navegador (contra o sistema ser aberto escondido dentro de outro site).
 - **Totem sem conexão**: a tela agora explica o que conferir (Wi-Fi da empresa, computador do sistema ligado ou link pela internet ligado).
 - **Entrar como totem: escolher o totem**: agora o tablet primeiro escolhe qual totem ele é (ex.: Entrada da fábrica) e depois digita a senha daquele totem. O tablet lembra o último totem escolhido. Dois totens podem ter a mesma senha.

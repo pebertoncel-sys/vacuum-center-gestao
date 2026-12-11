@@ -76,7 +76,7 @@ export function BuscaRapida({ onClose }: { onClose: () => void }) {
   const lista = useRef<HTMLUListElement>(null);
   const todas = useMemo<Opcao[]>(() => {
     const perms = new Set(access?.permissions ?? []);
-    const telas = visibleNav(access?.permissions ?? []).flatMap((s) => s.items.map((i) => ({ id: i.path, titulo: i.label, grupo: s.title, icone: i.icon, ir: i.path })));
+    const telas = visibleNav(access?.permissions ?? [], access?.profile?.role).flatMap((s) => s.items.map((i) => ({ id: i.path, titulo: i.label, grupo: s.title, icone: i.icon, ir: i.path })));
     const acoes = ACOES.filter((a) => perms.has(a.precisa as never)).map((a) => ({ id: a.ir, titulo: a.titulo, grupo: 'Ações', icone: a.icone, ir: a.ir }));
     return [...acoes, ...telas, { id: '/perfil', titulo: 'Meu perfil', grupo: 'Conta', icone: 'users', ir: '/perfil' }, { id: '/notificacoes', titulo: 'Notificações', grupo: 'Conta', icone: 'alert', ir: '/notificacoes' }];
   }, [access]);

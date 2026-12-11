@@ -6,15 +6,29 @@ import { formatDate } from '@/lib/format';
 import { SALES_STATUS } from '@/lib/labels';
 import type { SalesOrderStatus } from '@/types/domain';
 import { Card, PageHeader, StatusBadge } from '@/components/ui/Data';
-import { QueryState } from '@/components/ui/Feedback';
+import { Alert, QueryState } from '@/components/ui/Feedback';
+import { useAuth } from '@/auth/AuthProvider';
 
 type PortalOrder = { id: string; code: string; status: SalesOrderStatus; order_date: string; expected_delivery: string | null; items: number };
 
 export function PortalPage() {
+  const { access } = useAuth();
+  const ehCliente = access?.profile?.role === 'cliente';
   const orders = useQuery({
     queryKey: ['portal-orders'],
     queryFn: async () => unwrap(await supabase.rpc('portal_list_orders')) as PortalOrder[],
+    enabled: ehCliente,
   });
+  if (access && !ehCliente) {
+    return (
+      <>
+        <PageHeader eyebrow="Portal do Pedido" title="Meus pedidos" />
+        <Alert tone="info" title="Esta área é dos clientes">
+          Aqui cada cliente acompanha os próprios pedidos. Para ver e cuidar de todos os pedidos, use <Link className="font-semibold underline" to="/pedidos">Pedidos</Link>.
+        </Alert>
+      </>
+    );
+  }
   return (
     <>
       <PageHeader eyebrow="Portal do Pedido" title="Meus pedidos" description="Acompanhe a fabricação das máquinas encomendadas à Vacuum Center." />

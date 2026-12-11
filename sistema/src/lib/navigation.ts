@@ -13,6 +13,8 @@ export interface NavItem {
   label: string;
   icon: IconName;
   permission: Permission;
+  /** Só aparece para contas de cliente (ex.: portal "Meus pedidos"). */
+  soCliente?: boolean;
 }
 export interface NavSection {
   title: string;
@@ -85,7 +87,7 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     title: 'Portal do Pedido',
-    items: [{ path: '/portal', label: 'Meus pedidos', icon: 'package', permission: 'portal.read' }],
+    items: [{ path: '/portal', label: 'Meus pedidos', icon: 'package', permission: 'portal.read', soCliente: true }],
   },
   {
     title: 'Administração',
@@ -98,14 +100,14 @@ export const NAV_SECTIONS: NavSection[] = [
 ];
 
 /** Seções e itens visíveis para um conjunto de permissões. */
-export function visibleNav(permissions: readonly Permission[]): NavSection[] {
+export function visibleNav(permissions: readonly Permission[], papel?: string | null): NavSection[] {
   const set = new Set(permissions);
-  return NAV_SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => set.has(i.permission)) })).filter(
+  return NAV_SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => set.has(i.permission) && (!i.soCliente || papel === 'cliente')) })).filter(
     (s) => s.items.length > 0,
   );
 }
 
 /** Primeira rota acessível (destino após login). */
-export function homePath(permissions: readonly Permission[]): string {
-  return visibleNav(permissions)[0]?.items[0]?.path ?? '/acesso-negado';
+export function homePath(permissions: readonly Permission[], papel?: string | null): string {
+  return visibleNav(permissions, papel)[0]?.items[0]?.path ?? '/acesso-negado';
 }
