@@ -5,8 +5,9 @@ import { PageHeader, Tabs } from '@/components/ui/Data';
 import { MeuPonto } from './ponto/MeuPonto';
 import { PontoHoras } from './ponto/PontoHoras';
 import { PontoQr } from './ponto/PontoQr';
+import { PontoTotens } from './ponto/PontoTotens';
 
-type Aba = 'horas' | 'qr' | 'meu';
+type Aba = 'horas' | 'qr' | 'totens' | 'meu';
 
 export function PontoPage() {
   const { can } = useAuth();
@@ -16,7 +17,7 @@ export function PontoPage() {
   const [aba, setAba] = useState<Aba>(() => {
     const a = params.get('aba') as Aba | null;
     if (!gestor || lerAoAbrir) return 'meu';
-    return a === 'qr' || a === 'meu' ? a : 'horas';
+    return a === 'qr' || a === 'meu' || a === 'totens' ? a : 'horas';
   });
 
   return (
@@ -30,12 +31,14 @@ export function PontoPage() {
           <Tabs value={aba} onChange={setAba} tabs={[
             { id: 'horas', label: 'Horas e faltas' },
             { id: 'qr', label: 'QR codes do ponto' },
+            { id: 'totens', label: 'Totens' },
             { id: 'meu', label: 'Meu ponto' },
           ]} />
         </div>
       )}
       {aba === 'horas' && gestor && <PontoHoras />}
       {aba === 'qr' && gestor && <PontoQr />}
+      {aba === 'totens' && gestor && <PontoTotens />}
       {(aba === 'meu' || !gestor) && <MeuPonto lerAoAbrir={lerAoAbrir} />}
     </>
   );

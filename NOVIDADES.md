@@ -4,6 +4,10 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Totem de ponto** (Funcionários › Ponto › Totens): tablet fixo que mostra os dois QR codes **sem a conta de ninguém aberta**.
+  - Administração e TI criam um totem com um nome (ex.: "Entrada da fábrica") e ativam o tablet de dois jeitos: pelo botão "Transformar este aparelho em totem" (a conta sai do tablet na hora) ou lendo o QR code de ativação com a câmera do tablet.
+  - O totem não abre o sistema, não vê dados, não marca ponto e não muda nada: só mostra os QR codes da hora, com relógio, deitado ou em pé.
+  - Se o tablet sumir ou for mexido, é só **Desativar**: ele para de mostrar os QR codes em até 1 minuto. A lista mostra quando cada totem se conectou pela última vez.
 - **Ponto por QR code** (Funcionários › Ponto): registro de presença com dois QR codes, **Trabalho** e **Intervalo**, que mudam sozinhos a cada hora (foto antiga não vale).
   - O funcionário aponta a câmera do celular para o QR code e o sistema registra a entrada, o início do intervalo, a volta e a saída, no nome dele. No Android também dá para usar o botão "Bater ponto" dentro do app.
   - Botão **Tela do ponto**: abre os dois QR codes em tela cheia, com relógio, para deixar num tablet ou monitor na entrada.

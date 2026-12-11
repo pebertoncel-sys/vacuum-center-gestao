@@ -48,6 +48,7 @@ const DepartmentsPage = page(() => import('@/pages/funcionarios/DepartmentsPage'
 const JobFunctionsPage = page(() => import('@/pages/funcionarios/JobFunctionsPage'), 'JobFunctionsPage');
 const PaymentsPage = page(() => import('@/pages/funcionarios/PaymentsPage'), 'PaymentsPage');
 const PontoPage = page(() => import('@/pages/funcionarios/PontoPage'), 'PontoPage');
+const TotemPage = page(() => import('@/pages/funcionarios/TotemPage'), 'TotemPage');
 const MarcarPontoPage = page(() => import('@/pages/funcionarios/MarcarPontoPage'), 'MarcarPontoPage');
 const TasksPage = page(() => import('@/pages/tarefas/TasksPage'), 'TasksPage');
 const MessagesPage = page(() => import('@/pages/mensagens/MessagesPage'), 'MessagesPage');
@@ -81,6 +82,7 @@ export default function App() {
       <Route path="/esqueci-senha" element={<ForgotPasswordPage />} />
       <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
       <Route path="/cadastro-funcionario" element={<AcceptInvitePage />} />
+      <Route path="/totem" element={<Suspense fallback={null}><TotemPage /></Suspense>} />
 
       {/* Protegidas: sessão + perfil ACTIVE + permissão por rota */}
       <Route element={<RequireAuth />}>

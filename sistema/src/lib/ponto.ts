@@ -145,3 +145,9 @@ export function useEnderecoPonto() {
   }, [proprio]);
   return { base, publico, local: /\/\/(localhost|127\.0\.0\.1)(:|$)/.test(base) };
 }
+
+// ---- Totem de ponto (tablet fixo, sem login) ----
+const CHAVE_TOTEM = 'vc-totem';
+export const lerChaveTotem = () => { try { return localStorage.getItem(CHAVE_TOTEM); } catch { return null; } };
+export const guardarChaveTotem = (c: string) => { try { localStorage.setItem(CHAVE_TOTEM, c); } catch { /* sem armazenamento */ } };
+export const esquecerChaveTotem = () => { try { localStorage.removeItem(CHAVE_TOTEM); } catch { /* sem armazenamento */ } };

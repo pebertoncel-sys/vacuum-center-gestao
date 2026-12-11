@@ -1,6 +1,7 @@
 // Os dois QR codes do ponto (Trabalho e Intervalo). Mudam a cada hora cheia.
 // "Tela do ponto" abre os dois em tela cheia para deixar num tablet ou monitor na entrada.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { alternarTelaCheia } from '@/lib/telaCheia';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Coffee, Expand, HardHat, RefreshCw, X } from 'lucide-react';
@@ -11,12 +12,22 @@ import { Card } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 
-interface Codigos { trabalho: string; intervalo: string; valido_ate: string; agora: string }
+export interface Codigos { trabalho: string; intervalo: string; valido_ate: string; agora: string }
 
-function useCodigos() {
+export class TotemDesativado extends Error { constructor() { super('Totem desativado'); } }
+
+export function useCodigos(chaveTotem?: string) {
   const q = useQuery({
-    queryKey: ['ponto-qr'],
-    queryFn: async () => unwrap(await supabase.rpc('ponto_qr_atual')) as Codigos,
+    queryKey: ['ponto-qr', chaveTotem ?? 'gestor'],
+    retry: (n, e) => !(e instanceof TotemDesativado) && n < (chaveTotem ? 2 : 3),
+    retryOnMount: true,
+    queryFn: async () => {
+      if (!chaveTotem) return unwrap(await supabase.rpc('ponto_qr_atual')) as Codigos;
+      const r = await supabase.rpc('ponto_totem_qr', { p_chave: chaveTotem });
+      // 28000 = chave desativada ou inválida (o banco recusou o aparelho)
+      if (r.error?.code === '28000') throw new TotemDesativado();
+      return unwrap(r) as Codigos;
+    },
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });
@@ -30,7 +41,7 @@ function useCodigos() {
   return q;
 }
 
-function useAgora() {
+export function useAgora() {
   const [agora, setAgora] = useState(() => new Date());
   useEffect(() => { const t = window.setInterval(() => setAgora(new Date()), 1000); return () => window.clearInterval(t); }, []);
   return agora;
@@ -62,7 +73,7 @@ export function PontoQr() {
   return (
     <div className="space-y-4">
       <Alert tone="info" title="Como funciona">
-        Deixe esta tela aberta num tablet ou monitor na entrada (botão <b>Tela do ponto</b>). O funcionário aponta a câmera do celular para o QR code e a marcação
+        Para um tablet fixo na entrada, use a aba <b>Totens</b>: ele mostra os QR codes sem ficar com a sua conta aberta. O funcionário aponta a câmera do celular para o QR code e a marcação
         fica no nome dele. Os QR codes <b>mudam a cada hora</b>: foto antiga não vale.
       </Alert>
       {local && (
@@ -102,7 +113,7 @@ export function PontoQr() {
 }
 
 /** Tela cheia com os dois QR codes, relógio e contagem até a troca. Mantém a tela do aparelho acesa. */
-function TelaDoPonto({ codigos, link, agora, onClose }: { codigos: Codigos; link: (c: string) => string; agora: Date; onClose: () => void }) {
+export function TelaDoPonto({ codigos, link, agora, onClose, rodape }: { codigos: Codigos; link: (c: string) => string; agora: Date; onClose?: () => void; rodape?: ReactNode }) {
   useEffect(() => {
     let trava: { release: () => Promise<void> } | null = null;
     const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } };
@@ -110,7 +121,7 @@ function TelaDoPonto({ codigos, link, agora, onClose }: { codigos: Codigos; link
     void pedir();
     const voltar = () => { if (document.visibilityState === 'visible') void pedir(); };
     document.addEventListener('visibilitychange', voltar);
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose?.(); };
     window.addEventListener('keydown', esc);
     return () => { void trava?.release().catch(() => {}); document.removeEventListener('visibilitychange', voltar); window.removeEventListener('keydown', esc); };
   }, [onClose]);
@@ -123,19 +134,22 @@ function TelaDoPonto({ codigos, link, agora, onClose }: { codigos: Codigos; link
           <p className="text-3xl font-semibold tabular-nums sm:text-4xl">{agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</p>
           <p className="text-sm text-blue-200 first-letter:uppercase">{agora.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</p>
         </div>
-        <button type="button" onClick={onClose} className="rounded-full p-2 text-white/80 hover:bg-white/10" aria-label="Fechar tela do ponto"><X className="h-7 w-7" /></button>
+        {onClose
+          ? <button type="button" onClick={onClose} className="rounded-full p-2 text-white/80 hover:bg-white/10" aria-label="Fechar tela do ponto"><X className="h-7 w-7" /></button>
+          : <button type="button" onClick={() => void alternarTelaCheia()} className="rounded-full p-2 text-white/60 hover:bg-white/10" aria-label="Tela cheia"><Expand className="h-6 w-6" /></button>}
       </div>
-      <div className="grid flex-1 grid-cols-1 gap-6 overflow-auto px-6 pb-4 sm:grid-cols-2">
+      <div className="grid flex-1 grid-cols-1 gap-3 overflow-auto px-4 pb-3 sm:grid-cols-2 sm:gap-6 sm:px-6 sm:pb-4">
         {TIPOS.map((t) => (
-          <div key={t.id} className="flex flex-col items-center justify-center gap-3 rounded-3xl bg-white/5 p-4">
+          <div key={t.id} className="flex flex-col items-center justify-center gap-2 rounded-3xl bg-white/5 p-3 sm:gap-3 sm:p-4">
             <div className={clsx('rounded-full px-5 py-1.5 text-2xl font-bold sm:text-3xl', t.faixa)}>{t.titulo}</div>
             <p className="text-center text-base text-blue-100">{t.dica}</p>
-            <QrImagem texto={link(codigos[t.id])} rotulo={`QR code de ${t.titulo}`} className="w-full max-w-[min(42vh,26rem)]" />
+            <QrImagem texto={link(codigos[t.id])} rotulo={`QR code de ${t.titulo}`} className="w-full max-w-[min(28vh,26rem)] sm:max-w-[min(42vh,26rem)]" />
           </div>
         ))}
       </div>
       <p className="px-6 pb-5 text-center text-sm text-blue-200">
         Aponte a câmera do celular para o QR code. Os códigos mudam em <b className="tabular-nums text-white">{tempoRestante(codigos.valido_ate, agora)}</b>.
+        {rodape}
       </p>
     </div>
   );
