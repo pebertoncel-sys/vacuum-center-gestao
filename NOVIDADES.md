@@ -4,6 +4,7 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Tema escuro**: nas tabelas (ex.: Usuários), a linha em que o mouse passa fica azul-escura com um leve contorno azul, em vez de ficar branca e apagar o texto.
 - **Totem de ponto** (Funcionários › Ponto › Totens): tablet fixo que mostra os dois QR codes **sem a conta de ninguém aberta**.
   - Administração e TI criam um totem com um nome (ex.: "Entrada da fábrica") e ativam o tablet de dois jeitos: pelo botão "Transformar este aparelho em totem" (a conta sai do tablet na hora) ou lendo o QR code de ativação com a câmera do tablet.
   - O totem não abre o sistema, não vê dados, não marca ponto e não muda nada: só mostra os QR codes da hora, com relógio, deitado ou em pé.
