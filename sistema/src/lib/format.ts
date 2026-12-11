@@ -40,3 +40,17 @@ export function toIsoDate(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/**
+ * Lê números digitados do jeito brasileiro: "1.500,50" → 1500.5, "2,5" → 2.5,
+ * "1.500" → 1500, "R$ 30" → 30. Também aceita "1500.50" (campos numéricos do navegador).
+ * Devolve NaN se não for número.
+ */
+export function lerNumeroBr(v: unknown): number {
+  if (typeof v === 'number') return v;
+  let t = String(v ?? '').replace(/R\$|\s/g, '').trim();
+  if (!t) return NaN;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  return Number(t);
+}

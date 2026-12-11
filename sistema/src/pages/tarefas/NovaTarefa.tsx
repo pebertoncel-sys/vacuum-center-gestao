@@ -82,7 +82,7 @@ export function NovaTarefaModal({ para, onClose }: { para?: string; onClose: () 
       return falhas;
     },
     onSuccess: (falhas) => {
-      toast.success(`Tarefa enviada para ${escolhido?.full_name ?? 'a pessoa'}. Ela recebeu um aviso.`);
+      toast.success(`Tarefa enviada para ${escolhido?.full_name ?? 'a pessoa'}. Um aviso foi enviado para essa pessoa.`);
       if (falhas.length) toast.error(`Não foi possível anexar: ${falhas.join(', ')}`);
       void qc.invalidateQueries({ queryKey: ['tarefas'] });
       onClose();

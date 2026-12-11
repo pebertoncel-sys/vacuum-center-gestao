@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { Plus } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { codeSchema } from '@/lib/validation';
-import { formatDate, formatNumber } from '@/lib/format';
+import { formatDate, formatNumber, lerNumeroBr } from '@/lib/format';
 import { MACHINE_CATEGORY, MAINTENANCE_STATUS } from '@/lib/labels';
 import { Can } from '@/auth/guards';
 import { useAuth } from '@/auth/AuthProvider';
@@ -95,7 +95,7 @@ function ModelModal({ model, onClose }: { model: MachineModel | null; onClose: (
       ? { code: model.code, name: model.name, category: model.category, forming_area_mm: s(model.forming_area_mm), max_sheet_thickness_mm: s(model.max_sheet_thickness_mm), nominal_cycles_per_min: s(model.nominal_cycles_per_min), power_kw: s(model.power_kw), voltage: s(model.voltage), description: s(model.description), active: model.active }
       : { category: 'AUTOMATICA', active: true },
   });
-  const n = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+  const n = (v: string) => (v.trim() === '' ? null : lerNumeroBr(v));
   const save = useMutation({
     mutationFn: async (f: ModelForm) => {
       const payload = {

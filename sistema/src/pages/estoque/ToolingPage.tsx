@@ -1,10 +1,11 @@
+import { useBuscaDaUrl } from '@/lib/useBuscaDaUrl';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { MapPin, Plus, Search } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { codeSchema } from '@/lib/validation';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime, toIsoDate } from '@/lib/format';
 import { TOOL_STATUS } from '@/lib/labels';
 import { Can } from '@/auth/guards';
 import type { Customer, MachineModel, ToolKind, ToolStatus, Tooling } from '@/types/domain';
@@ -19,7 +20,7 @@ import { useToast } from '@/components/ui/Toast';
 const KIND_LABEL: Record<ToolKind, string> = { MOLDE: 'Molde', FERRAMENTA: 'Ferramenta', DISPOSITIVO: 'Dispositivo' };
 
 export function ToolingPage() {
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useBuscaDaUrl();
   const [status, setStatus] = useState<ToolStatus | ''>('');
   const [creating, setCreating] = useState(false);
   const [moving, setMoving] = useState<Tooling | null>(null);
@@ -171,7 +172,7 @@ function MoveModal({ tool, onClose }: { tool: Tooling; onClose: () => void }) {
       unwrap(
         await supabase
           .from('tooling')
-          .update({ location: location.trim(), status, last_maintenance_at: status === 'DISPONIVEL' && tool.status === 'EM_MANUTENCAO' ? new Date().toISOString().slice(0, 10) : tool.last_maintenance_at })
+          .update({ location: location.trim(), status, last_maintenance_at: status === 'DISPONIVEL' && tool.status === 'EM_MANUTENCAO' ? toIsoDate(new Date()) : tool.last_maintenance_at })
           .eq('id', tool.id)
           .select('id'),
       );

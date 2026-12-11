@@ -26,7 +26,7 @@ export function PortalOrderPage() {
 
   return (
     <>
-      <Link to={can('portal.read') ? '/portal' : `/pedidos/${id}`} className="mb-4 inline-flex items-center gap-1 text-sm text-steel-600 hover:underline">
+      <Link to={can('portal.read') ? '/portal' : `/pedidos/${id}`} className="mb-4 hidden items-center gap-1 text-sm text-steel-600 lg:inline-flex hover:underline">
         <ArrowLeft className="h-4 w-4" aria-hidden /> {can('portal.read') ? 'Meus pedidos' : 'Voltar ao pedido'}
       </Link>
       <QueryState isLoading={progress.isLoading} error={progress.error}>

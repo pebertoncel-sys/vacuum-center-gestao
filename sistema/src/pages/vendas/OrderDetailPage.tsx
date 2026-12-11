@@ -1,3 +1,4 @@
+import { useConfirmar } from '@/components/ui/Confirmar';
 import { useState } from 'react';
 import { ShareButton } from '@/components/ui/Mobile';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -5,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft, Factory, Plus, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency, formatDate, lerNumeroBr } from '@/lib/format';
 import { PRODUCTION_STATUS, SALES_STATUS } from '@/lib/labels';
 import { useAuth } from '@/auth/AuthProvider';
 import type { MachineModel, OrderProgress, SalesOrder, SalesOrderItem, SalesOrderStatus } from '@/types/domain';
@@ -23,6 +24,7 @@ const TRANSITIONS: Partial<Record<SalesOrderStatus, { to: SalesOrderStatus; labe
 };
 
 export function OrderDetailPage() {
+  const confirmar = useConfirmar();
   const { id = '' } = useParams();
   const { can } = useAuth();
   const toast = useToast();
@@ -85,7 +87,7 @@ export function OrderDetailPage() {
 
   return (
     <>
-      <Link to="/pedidos" className="mb-4 inline-flex items-center gap-1 text-sm text-steel-600 hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Pedidos</Link>
+      <Link to="/pedidos" className="mb-4 hidden items-center gap-1 text-sm text-steel-600 lg:inline-flex hover:underline"><ArrowLeft className="h-4 w-4" aria-hidden /> Pedidos</Link>
       <QueryState isLoading={data.isLoading} error={data.error}>
         {order && (
           <>
@@ -98,10 +100,10 @@ export function OrderDetailPage() {
                   <ShareButton title={`Pedido ${order.code}`}
                     text={`Pedido ${order.code} — ${order.customers?.name ?? ''}\nSituação: ${SALES_STATUS[order.status]?.label ?? order.status}\nEntrega prevista: ${formatDate(order.expected_delivery)}\nValor: ${formatCurrency(order.total_value)}`} />
                   {canWrite && TRANSITIONS[order.status]?.map((t) => (
-                    <Button key={t.to} size="sm" variant={t.danger ? 'ghost' : 'primary'} loading={setStatus.isPending && setStatus.variables === t.to} onClick={() => setStatus.mutate(t.to)}>{t.label}</Button>
+                    <Button key={t.to} size="sm" variant={t.danger ? 'ghost' : 'primary'} loading={setStatus.isPending && setStatus.variables === t.to} onClick={async () => { if (!t.danger || await confirmar({ titulo: 'Cancelar este pedido?', mensagem: `O pedido ${order.code} fica como cancelado. Essa ação não pode ser desfeita.`, botao: 'Cancelar pedido' })) setStatus.mutate(t.to); }}>{t.label}</Button>
                   ))}
                   {canWrite && order.status === 'RASCUNHO' && (
-                    <Button size="sm" variant="ghost" icon={<Trash2 className="h-3.5 w-3.5" aria-hidden />} onClick={() => removeDraft.mutate()}>Excluir rascunho</Button>
+                    <Button size="sm" variant="ghost" icon={<Trash2 className="h-3.5 w-3.5" aria-hidden />} onClick={async () => { if (await confirmar({ titulo: 'Excluir este rascunho?', mensagem: `O rascunho ${order.code} e os itens dele serão apagados.`, botao: 'Excluir rascunho' })) removeDraft.mutate(); }}>Excluir rascunho</Button>
                   )}
                   <Link to={`/portal/pedido/${order.id}`} className="text-sm text-steel-600 underline-offset-4 hover:underline">Ver como cliente</Link>
                 </>
@@ -136,7 +138,7 @@ export function OrderDetailPage() {
                           </td>
                           <td className="td text-right">
                             {canWrite && editable && !prod && (
-                              <Button size="sm" variant="ghost" aria-label={`Remover ${i.description}`} icon={<Trash2 className="h-3.5 w-3.5" aria-hidden />} onClick={() => removeItem.mutate(i.id)} />
+                              <Button size="sm" variant="ghost" aria-label={`Remover ${i.description}`} icon={<Trash2 className="h-3.5 w-3.5" aria-hidden />} onClick={async () => { if (await confirmar({ titulo: 'Remover item?', mensagem: `“${i.description}” sai do pedido.`, botao: 'Remover' })) removeItem.mutate(i.id); }} />
                             )}
                           </td>
                         </tr>
@@ -181,7 +183,7 @@ function AddItemModal({ orderId, onClose, onDone }: { orderId: string; onClose: 
   const save = useMutation({
     mutationFn: async (f: ItemForm) => {
       const quantity = Number(f.quantity);
-      const unit_price = Number(f.unit_price.replace(',', '.'));
+      const unit_price = lerNumeroBr(f.unit_price);
       if (!Number.isInteger(quantity) || quantity < 1) throw new Error('Quantidade deve ser um inteiro maior que zero.');
       if (!Number.isFinite(unit_price) || unit_price < 0) throw new Error('Preço unitário inválido.');
       unwrap(await supabase.from('sales_order_items').insert({ sales_order_id: orderId, machine_model_id: f.machine_model_id || null, description: f.description.trim(), quantity, unit_price }));

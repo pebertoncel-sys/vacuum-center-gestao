@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, Download, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, toIsoDate } from '@/lib/format';
 import { downloadCsv, toCsv } from '@/lib/report';
 import { Can } from '@/auth/guards';
 import { useAuth } from '@/auth/AuthProvider';
@@ -138,7 +138,7 @@ export function AuditPage() {
         recurso: RESOURCE_LABELS[l.resource_type] ?? l.resource_type,
         dados: JSON.stringify(diff(l.old_data, l.new_data) ?? l.new_data ?? l.old_data ?? l.metadata),
       }));
-      downloadCsv(`auditoria-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(columns, data));
+      downloadCsv(`auditoria-${toIsoDate(new Date())}.csv`, toCsv(columns, data));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Falha ao exportar.');
     } finally {
@@ -176,9 +176,11 @@ export function AuditPage() {
             Exportar planilha ({total})
           </Button>
           <Can permission="records.manage">
-            <Button size="sm" variant="danger" icon={<Trash2 className="h-4 w-4" aria-hidden />} disabled={!selected.size} onClick={() => { purge.reset(); setConfirm('selected'); }}>
-              Excluir selecionados ({selected.size})
-            </Button>
+            {selected.size > 0 && (
+              <Button size="sm" variant="danger" icon={<Trash2 className="h-4 w-4" aria-hidden />} onClick={() => { purge.reset(); setConfirm('selected'); }}>
+                Excluir selecionados ({selected.size})
+              </Button>
+            )}
             <Button size="sm" variant="secondary" icon={<Trash2 className="h-4 w-4 text-red-600" aria-hidden />} disabled={!hasFilter || !total} onClick={() => { purge.reset(); setConfirm('filter'); }}
               title={hasFilter ? undefined : 'Aplique um filtro (recurso, ator ou datas) para excluir em lote.'}>
               Excluir todos do filtro ({hasFilter ? total : 0})

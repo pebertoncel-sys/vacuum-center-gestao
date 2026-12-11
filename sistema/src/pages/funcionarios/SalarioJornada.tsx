@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { supabase, unwrap } from '@/lib/supabase';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, lerNumeroBr } from '@/lib/format';
 import { calcularHora, DIAS_SEMANA, formatarCnpj, formatarHoras, type BasePagamento, type Remuneracao, type TipoContrato } from '@/lib/salario';
 import { Field, Input } from '@/components/ui/Form';
 
@@ -31,7 +31,7 @@ const valorTexto = (n: number | null | undefined) => (n == null ? '' : String(n)
 export const lerValor = (s: string): number | null => {
   const t = s.trim();
   if (!t) return null;
-  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  const n = lerNumeroBr(t);
   return Number.isFinite(n) ? n : null;
 };
 

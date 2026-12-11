@@ -1,3 +1,4 @@
+import { useBuscaDaUrl } from '@/lib/useBuscaDaUrl';
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -26,7 +27,7 @@ import { useToast } from '@/components/ui/Toast';
 export function EmployeesPage() {
   const employees = useEmployees();
   const departments = useDepartments();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useBuscaDaUrl();
   const [department, setDepartment] = useState(() => new URLSearchParams(window.location.search).get('setor') ?? '');
   const [editing, setEditing] = useState<EmployeeRow | null>(null);
   const [tarefaPara, setTarefaPara] = useState<string | null>(null);

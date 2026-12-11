@@ -190,7 +190,7 @@ function ScheduleModal({ initial, staff, onClose }: { initial: { machineId?: str
         </Field>
         <Field label="Tipo"><Select {...register('kind')}><option value="PREVENTIVA">Preventiva</option><option value="CORRETIVA">Corretiva</option></Select></Field>
         <Field label="Data e hora" error={errors.scheduled_for?.message} required><Input type="datetime-local" {...register('scheduled_for', { required: 'Informe a data.' })} /></Field>
-        <Field label="Técnico responsável" className="sm:col-span-2">
+        <Field label="Técnico responsável" className="sm:col-span-2" hint={staff.length ? undefined : 'Nenhum usuário com o perfil Manutenção ainda. Dá para dar esse perfil em Usuários.'}>
           <Select {...register('technician_id')}><option value="">A definir</option>{staff.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}</Select>
         </Field>
         <Field label="Descrição do serviço" error={errors.description?.message} required className="sm:col-span-2">

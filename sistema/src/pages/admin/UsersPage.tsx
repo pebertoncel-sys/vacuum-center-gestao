@@ -1,3 +1,4 @@
+import { useConfirmar } from '@/components/ui/Confirmar';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -55,6 +56,7 @@ const ACTION_ICON: Record<UserAction, JSX.Element> = {
 };
 
 export function UsersPage() {
+  const confirmar = useConfirmar();
   const [tab, setTab] = useState<'users' | 'invites'>('users');
   // O Painel pode abrir esta tela já filtrada (ex.: ?status=PENDING para cadastros pendentes)
   const [statusFilter, setStatusFilter] = useState<UserStatus | 'ALL'>(() => {
@@ -244,7 +246,7 @@ export function UsersPage() {
                             </Button>
                           )}
                           {open && (
-                            <Button size="sm" variant="ghost" icon={<XCircle className="h-3.5 w-3.5" aria-hidden />} onClick={() => inviteAction.mutate({ action: 'revoke', invitation_id: i.id })}>
+                            <Button size="sm" variant="ghost" icon={<XCircle className="h-3.5 w-3.5" aria-hidden />} onClick={async () => { if (await confirmar({ titulo: 'Revogar convite?', mensagem: `O link enviado para ${i.email} deixa de funcionar.`, botao: 'Revogar' })) inviteAction.mutate({ action: 'revoke', invitation_id: i.id }); }}>
                               Revogar
                             </Button>
                           )}

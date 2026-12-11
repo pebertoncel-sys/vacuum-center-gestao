@@ -1,3 +1,4 @@
+import { useBuscaDaUrl } from '@/lib/useBuscaDaUrl';
 import { useMemo, useState } from 'react';
 import { ScanButton } from '@/components/ui/Mobile';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { ArrowDownToLine, ArrowUpFromLine, Download, History, Pencil, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
-import { formatDateTime, formatNumber } from '@/lib/format';
+import { formatDateTime, formatNumber, lerNumeroBr, toIsoDate } from '@/lib/format';
 import { downloadCsv, toCsv } from '@/lib/report';
 import { MATERIAL_CATEGORY } from '@/lib/labels';
 import { materialSchema, movementSchema } from '@/lib/validation';
@@ -22,7 +23,7 @@ import { useToast } from '@/components/ui/Toast';
 
 export function MaterialsPage() {
   const [category, setCategory] = useState<MaterialCategory | ''>('');
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('busca') ?? '');
+  const [search, setSearch] = useBuscaDaUrl();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Material | null>(null);
   const [moving, setMoving] = useState<{ material: Material; kind: MovementKind } | null>(null);
@@ -355,7 +356,7 @@ function HistoryModal({ material, onClose }: { material: Material; onClose: () =
       if (a.type === 'reverse') {
         unwrap(await supabase.rpc('reverse_stock_movement', { p_movement_id: a.mv.id, p_reason: reason.trim() || null }));
       } else if (a.type === 'edit') {
-        const q = Number(quantity.replace(',', '.'));
+        const q = lerNumeroBr(quantity);
         if (!Number.isFinite(q)) throw new Error('Informe uma quantidade válida.');
         unwrap(await supabase.rpc('update_stock_movement', {
           p_movement_id: a.mv.id, p_quantity: q, p_reason: reason, p_reference: reference || null,
@@ -397,7 +398,7 @@ function HistoryModal({ material, onClose }: { material: Material; onClose: () =
       unit: material.unit,
       situacao: m.reverses_id ? `Estorno do #${m.reverses_id}` : reversedIds.has(m.id) ? 'Estornado' : '',
     }));
-    downloadCsv(`historico-${material.sku}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(columns, data));
+    downloadCsv(`historico-${material.sku}-${toIsoDate(new Date())}.csv`, toCsv(columns, data));
   };
 
   const actionTitle = action

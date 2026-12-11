@@ -1,4 +1,5 @@
 // Barra comum das listas: exportar planilha (todos) e selecionar/excluir (administrador).
+import { toIsoDate } from '@/lib/format';
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { Download, Trash2 } from 'lucide-react';
@@ -129,7 +130,7 @@ export function AdminBar({
     mutationFn: async () =>
       unwrap(await supabase.rpc('admin_delete_records', { p_table: table, p_ids: [...(selection?.selected ?? [])] })) as number,
     onSuccess: (n) => {
-      toast.success(`${n} ${itemLabel} excluído(s).`);
+      toast.success(`Exclusão concluída: ${n} ${itemLabel}.`);
       setConfirm(false);
       selection?.clear();
       invalidate.forEach((k) => void qc.invalidateQueries({ queryKey: k }));
@@ -139,7 +140,7 @@ export function AdminBar({
 
   const exportCsv = () => {
     const flat = list.map((r) => flatten(r as unknown as Record<string, unknown>));
-    downloadCsv(`${filename}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(columns ?? autoColumns(flat), flat));
+    downloadCsv(`${filename}-${toIsoDate(new Date())}.csv`, toCsv(columns ?? autoColumns(flat), flat));
   };
 
   return (
@@ -149,10 +150,11 @@ export function AdminBar({
       </Button>
       {table && selection?.enabled && (
         <>
-          <Button size="sm" variant="danger" icon={<Trash2 className="h-4 w-4" aria-hidden />} disabled={!count}
+          {/* Só aparece quando há algo marcado (antes ficava um botão apagado em todas as listas) */}
+          {count > 0 && <Button size="sm" variant="danger" icon={<Trash2 className="h-4 w-4" aria-hidden />}
             onClick={() => { del.reset(); setConfirm(true); }}>
             Excluir selecionados ({count})
-          </Button>
+          </Button>}
           {count > 0 && <Button size="sm" variant="ghost" onClick={selection.clear}>Limpar seleção</Button>}
         </>
       )}
@@ -164,7 +166,7 @@ export function AdminBar({
           </>}>
           <div className="space-y-3 text-sm text-steel-700">
             {del.error && <Alert tone="error">{del.error.message}</Alert>}
-            <p>Vai excluir <strong>{count}</strong> {itemLabel} selecionado(s).</p>
+            <p>Itens marcados para excluir: <strong>{count}</strong> {itemLabel}.</p>
             <p>Não dá para desfazer. Se quiser guardar uma cópia, use <strong>Exportar planilha</strong> antes.</p>
             <p className="text-xs text-steel-500">A exclusão fica registrada na Auditoria.</p>
           </div>

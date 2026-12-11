@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Activity, ClipboardPen, Info, Pencil, Plus, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
-import { formatNumber, relativeFromNow } from '@/lib/format';
+import { formatNumber, relativeFromNow, lerNumeroBr } from '@/lib/format';
 import { EQUIPMENT_STATUS } from '@/lib/labels';
 import { useAuth } from '@/auth/AuthProvider';
 import { Can } from '@/auth/guards';
@@ -179,7 +179,7 @@ function ReadingModal({ equipment, onClose }: { equipment: EquipmentOverview; on
   const qc = useQueryClient();
   const { access } = useAuth();
   const { register, handleSubmit } = useForm<ReadingForm>({ defaultValues: { status: equipment.status, units_produced: '0', units_rejected: '0' } });
-  const num = (v: string) => (v === '' ? null : Number(v.replace(',', '.')));
+  const num = (v: string) => (v === '' ? null : lerNumeroBr(v));
 
   const save = useMutation({
     mutationFn: async (f: ReadingForm) => {

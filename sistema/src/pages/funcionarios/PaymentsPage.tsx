@@ -1,3 +1,4 @@
+import { useConfirmar } from '@/components/ui/Confirmar';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -22,6 +23,7 @@ import { useToast } from '@/components/ui/Toast';
 const PAYMENTS_SELECT = '*, employee:profiles!payroll_payments_employee_id_fkey(full_name)';
 
 export function PaymentsPage() {
+  const confirmar = useConfirmar();
   const toast = useToast();
   const qc = useQueryClient();
   const [status, setStatus] = useState<PaymentStatus | ''>('');
@@ -89,7 +91,7 @@ export function PaymentsPage() {
                     <Can permission="payroll.manage">
                       <div className="flex justify-end gap-1">
                         <Button size="sm" variant="secondary" icon={<CheckCircle2 className="h-3.5 w-3.5" aria-hidden />} onClick={() => update.mutate({ p, to: 'PAGO' })}>Marcar pago</Button>
-                        <Button size="sm" variant="ghost" icon={<XCircle className="h-3.5 w-3.5" aria-hidden />} onClick={() => update.mutate({ p, to: 'CANCELADO' })} aria-label="Cancelar pagamento" />
+                        <Button size="sm" variant="ghost" icon={<XCircle className="h-3.5 w-3.5" aria-hidden />} onClick={async () => { if (await confirmar({ titulo: 'Cancelar este pagamento?', mensagem: 'O lançamento fica como cancelado e deixa de contar nos totais.', botao: 'Cancelar pagamento' })) update.mutate({ p, to: 'CANCELADO' }); }} aria-label="Cancelar pagamento" />
                       </div>
                     </Can>
                   )}

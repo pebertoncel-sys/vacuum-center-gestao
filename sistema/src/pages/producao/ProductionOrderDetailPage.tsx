@@ -66,7 +66,7 @@ export function ProductionOrderDetailPage() {
 
   return (
     <>
-      <Link to="/producao" className="mb-4 inline-flex items-center gap-1 text-sm text-steel-600 hover:underline">
+      <Link to="/producao" className="mb-4 hidden items-center gap-1 text-sm text-steel-600 lg:inline-flex hover:underline">
         <ArrowLeft className="h-4 w-4" aria-hidden /> Ordens de produção
       </Link>
       <QueryState isLoading={data.isLoading} error={data.error}>
@@ -80,7 +80,7 @@ export function ProductionOrderDetailPage() {
                   {stages.map((s) => {
                     const isNext = firstOpen?.id === s.id;
                     return (
-                      <li key={s.id} className={clsx('flex flex-wrap items-center gap-4 px-4 py-3', isNext && !closed && 'bg-heat-50/40')}>
+                      <li key={s.id} className={clsx('flex items-start gap-3 px-4 py-3 sm:items-center sm:gap-4', isNext && !closed && 'bg-heat-50/40')}>
                         <span
                           className={clsx(
                             'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold',
@@ -93,17 +93,21 @@ export function ProductionOrderDetailPage() {
                         >
                           {s.status === 'CONCLUIDA' ? <Check className="h-4 w-4" /> : s.status === 'BLOQUEADA' ? <Lock className="h-3.5 w-3.5" /> : s.sequence}
                         </span>
+                        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
                         <div className="min-w-0 flex-1">
-                          <p className="font-medium text-steel-900">{s.name}</p>
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="font-medium text-steel-900">{s.name}</p>
+                            <span className="shrink-0 sm:hidden"><StatusBadge map={STAGE_STATUS} value={s.status} /></span>
+                          </div>
                           <p className="text-xs text-steel-500">
                             {s.completed_at ? `Concluída em ${formatDateTime(s.completed_at)}` : s.started_at ? `Iniciada em ${formatDateTime(s.started_at)}` : 'Não iniciada'}
                             {nameOf(s.responsible_id) && ` · ${nameOf(s.responsible_id)}`}
                           </p>
                           {s.notes && <p className="mt-1 text-xs text-steel-600">“{s.notes}”</p>}
                         </div>
-                        <StatusBadge map={STAGE_STATUS} value={s.status} />
+                        <span className="hidden sm:inline-flex"><StatusBadge map={STAGE_STATUS} value={s.status} /></span>
                         {canWrite && !closed && (
-                          <div className="flex gap-1">
+                          <div className="flex flex-wrap gap-1">
                             {s.status === 'PENDENTE' && isNext && (
                               <Button size="sm" icon={<Play className="h-3.5 w-3.5" aria-hidden />} onClick={() => setAction({ stage: s, to: 'EM_ANDAMENTO' })}>Iniciar</Button>
                             )}
@@ -118,6 +122,7 @@ export function ProductionOrderDetailPage() {
                             )}
                           </div>
                         )}
+                        </div>
                       </li>
                     );
                   })}

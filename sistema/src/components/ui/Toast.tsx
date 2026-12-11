@@ -17,7 +17,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={{ success: (m) => push('success', m), error: (m) => push('error', m) }}>
       {children}
       {/* Região viva: leitores de tela anunciam as mensagens */}
-      <div aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2">
+      <div aria-live="polite" className="toast-area pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2">
         {toasts.map((t) => (
           <div
             key={t.id}

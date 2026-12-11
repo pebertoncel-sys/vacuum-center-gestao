@@ -187,14 +187,15 @@ export function ProgressBar({ value, max, label }: { value: number; max: number;
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div role="tablist" className="flex gap-1 border-b border-steel-200">
+    <div role="tablist" className="flex gap-1 border-b border-steel-200"
+      onScroll={(e) => { const el = e.currentTarget; el.classList.toggle('fim', el.scrollLeft + el.clientWidth >= el.scrollWidth - 4); }}>
       {tabs.map((t) => (
         <button
           key={t.id}
           role="tab"
           type="button"
           aria-selected={value === t.id}
-          onClick={() => onChange(t.id)}
+          onClick={(e) => { onChange(t.id); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }}
           className={clsx(
             '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors',
             value === t.id ? 'border-heat-500 text-steel-900' : 'border-transparent text-steel-500 hover:text-steel-800',

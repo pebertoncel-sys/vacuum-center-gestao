@@ -1,3 +1,4 @@
+import { useConfirmar } from '@/components/ui/Confirmar';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -52,6 +53,7 @@ function CartaoTarefa({ t, eu, destaque, onFeito, onPrazo, onAnexar }: {
   const souDestino = t.to.id === eu;
   const souAutor = t.from.id === eu;
   const prazo = t.due_at && t.status === 'PENDENTE' ? tempoAte(t.due_at) : null;
+  const confirmar = useConfirmar();
   const acao = useMutation({
     mutationFn: async (a: 'reabrir' | 'cancelar') => {
       const { error } = await supabase.rpc('update_task', { p_task: t.id, p_action: a, p_due_at: null });
@@ -111,7 +113,7 @@ function CartaoTarefa({ t, eu, destaque, onFeito, onPrazo, onAnexar }: {
             {t.status === 'FEITA' && <Button variant="ghost" icon={<RotateCcw className="h-4 w-4" />} loading={acao.isPending} onClick={() => acao.mutate('reabrir')}>Reabrir</Button>}
             {t.status === 'PENDENTE' && (
               <Button variant="ghost" icon={<XCircle className="h-4 w-4" />} loading={acao.isPending}
-                onClick={() => { if (window.confirm('Cancelar esta tarefa? A pessoa será avisada.')) acao.mutate('cancelar'); }}>Cancelar</Button>
+                onClick={async () => { if (await confirmar({ titulo: 'Cancelar esta tarefa?', mensagem: 'A pessoa será avisada do cancelamento.', botao: 'Cancelar tarefa' })) acao.mutate('cancelar'); }}>Cancelar</Button>
             )}
           </>
         ) : null}

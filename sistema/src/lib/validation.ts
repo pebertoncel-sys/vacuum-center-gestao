@@ -1,6 +1,20 @@
 import { z } from 'zod';
 import { ALL_ROLES } from './labels';
 import type { AppRole } from '@/types/domain';
+import { lerNumeroBr } from './format';
+
+// Todos os campos numéricos (z.coerce.number) aceitam o formato brasileiro:
+// "1.500,50" → 1500.5 e "2,5" → 2.5. Antes, "1.500,50" dava "valor inválido".
+// Vazio continua virando 0, como antes.
+const lerOriginal = z.ZodNumber.prototype._parse;
+z.ZodNumber.prototype._parse = function (input) {
+  if (this._def.coerce && typeof input.data === 'string' && input.data.trim() !== '') {
+    const n = lerNumeroBr(input.data);
+    if (Number.isFinite(n)) input.data = n;
+  }
+  return lerOriginal.call(this, input);
+};
+
 
 const required = (label: string) => `${label} é obrigatório.`;
 

@@ -4,6 +4,13 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 10/12/2026
+- **Revisão completa do sistema** (celular e computador, tema claro e escuro, todas as telas):
+  - Valores no jeito brasileiro: "1.500,50" e "2,5" agora são aceitos em todos os campos de número (antes davam "valor inválido").
+  - Datas certas à noite: depois das 21h o sistema gravava a data do dia seguinte. O banco agora usa o horário de Brasília.
+  - Excluir rascunho, cancelar pedido, remover item, cancelar pagamento, revogar convite e cancelar tarefa agora perguntam antes, numa janela no visual do sistema.
+  - Busca rápida (lupa do topo) também encontra clientes, pedidos, OPs, materiais, moldes e pessoas, e abre a lista já filtrada. A tela de Clientes ganhou caixa de busca.
+  - No celular, os avisos aparecem acima da barra de baixo, e as etapas da OP ficam legíveis. O "Voltar" repetido no topo dos detalhes sumiu, e o botão "Excluir selecionados (0)" não aparece mais vazio.
+  - Mensagens de erro com números no formato brasileiro ("disponível 25", não "25.000"), e mais textos claros.
 - **Mais rápido e sem travar**: corrigida a trava do login que, no celular, podia prender o app numa tela branca ou carregando para sempre depois de ficar em segundo plano. Pedidos ao servidor agora têm tempo limite, e não ficam mais esperando para sempre. O app baixa todas as telas em segundo plano, e a troca de tela fica imediata. Ao voltar para o app, os dados se atualizam sozinhos. Se algo demorar demais, aparece o botão "Recarregar".
 - Quadros que filtram mostram um ícone de filtro. No celular, a tela desce até a lista filtrada. Quadros que abrem outra tela mostram a setinha.
 - **Sem tela branca**: depois de uma atualização, o app e o navegador se recuperam sozinhos ao voltar ou ao trocar de tela, em vez de ficarem brancos. Se uma tela der erro, só ela mostra o aviso com "Recarregar", e o menu continua funcionando.

@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Search } from 'lucide-react';
+import { useBuscaDaUrl } from '@/lib/useBuscaDaUrl';
 import { supabase, unwrap } from '@/lib/supabase';
 import { customerSchema } from '@/lib/validation';
 import { formatCnpj } from '@/lib/format';
@@ -25,7 +26,14 @@ export function CustomersPage() {
     queryFn: async () => unwrap(await supabase.from('customers').select('*').order('name')) as Customer[],
   });
 
-  const sel = useSelection(customers.data);
+  const [search, setSearch] = useBuscaDaUrl();
+  const norm = (v: string | null | undefined) => (v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const termo = norm(search.trim());
+  const digitos = search.replace(/\D/g, '');
+  const rows = (customers.data ?? []).filter((c) => !termo
+    || norm(`${c.name} ${c.trade_name} ${c.email} ${c.city}`).includes(termo)
+    || (digitos.length >= 3 && (c.cnpj ?? '').includes(digitos)));
+  const sel = useSelection(rows);
   return (
     <>
       <PageHeader
@@ -34,10 +42,18 @@ export function CustomersPage() {
         actions={<Can permission="orders.write"><Button icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setEditing('new')}>Novo cliente</Button></Can>}
       />
       <Card>
-        <QueryState isLoading={customers.isLoading} error={customers.error} isEmpty={!customers.data?.length} emptyTitle="Nenhum cliente cadastrado">
-          <AdminBar rows={customers.data} selection={sel} filename="clientes" itemLabel="cliente(s)" table="customers" invalidate={[['customers']]} />
+        {(customers.data?.length ?? 0) > 0 && (
+          <div className="border-b border-steel-100 p-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-steel-400" aria-hidden />
+              <Input type="search" className="pl-9" placeholder="Nome, CNPJ, e-mail ou cidade" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Buscar clientes" />
+            </div>
+          </div>
+        )}
+        <QueryState isLoading={customers.isLoading} error={customers.error} isEmpty={!rows.length} emptyTitle={customers.data?.length ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}>
+          <AdminBar rows={rows} selection={sel} filename="clientes" itemLabel="cliente(s)" table="customers" invalidate={[['customers']]} />
           <Table caption="Clientes" head={<>{sel.head}<th className="th">Razão social</th><th className="th">CNPJ</th><th className="th">Contato</th><th className="th">Cidade</th><th className="th" /></>}>
-            {customers.data?.map((c) => (
+            {rows.map((c) => (
               <tr key={c.id}>{sel.cell(c.id)}
                 <td className="td"><p className="font-medium">{c.name}</p>{c.trade_name && <p className="text-xs text-steel-500">{c.trade_name}</p>}</td>
                 <td className="td code">{formatCnpj(c.cnpj)}</td>

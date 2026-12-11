@@ -320,6 +320,7 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
 .tema-senai .linha-clicavel:active { background-color: #2a0c10; }
 @media (max-width: 1023px) {
   .responsive-table tbody > tr.linha-clicavel { position: relative; }
+  .responsive-table tbody > tr.linha-clicavel:has([data-principal])::after { display: none; }
   .responsive-table tbody > tr.linha-clicavel::after { content: '›'; position: absolute; right: 12px; bottom: 8px; font-size: 20px; line-height: 1; color: #94a3b8; pointer-events: none; }
 }
 .stat-ativo { box-shadow: 0 0 0 2px #315cdd inset; }
@@ -330,3 +331,45 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
   .tema-senai .responsive-table tbody > tr > td::before { color: #9ca3af; }
   .tema-senai .responsive-table tbody > tr.linha-clicavel::after { color: #ff3b47; }
 }
+
+@media (max-width: 1023px) {
+  /* Cartões das tabelas: rótulo à esquerda e TODAS as informações da célula empilhadas à direita
+     (antes, nome + e-mail ficavam lado a lado e o e-mail saía do cartão). */
+  .responsive-table tbody > tr > td {
+    display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); column-gap: 12px; row-gap: 0; align-items: center;
+  }
+  .responsive-table tbody > tr > td::before { grid-column: 1; grid-row: 1 / span 8; align-self: center; max-width: none; }
+  .responsive-table tbody > tr > td > * { grid-column: 2; justify-self: end; text-align: right; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .responsive-table tbody > tr > td > * + * { margin-top: 2px; }
+  /* Título do cartão (primeira coluna): tudo à esquerda, um embaixo do outro */
+  .responsive-table tbody > tr > td:first-child:not(:has(input[type=checkbox])),
+  .responsive-table tbody > tr > td:first-child:has(input[type=checkbox]) + td { grid-template-columns: minmax(0, 1fr); }
+  .responsive-table tbody > tr > td:first-child:not(:has(input[type=checkbox])) > *,
+  .responsive-table tbody > tr > td:first-child:has(input[type=checkbox]) + td > * { grid-column: 1; justify-self: start; text-align: left; }
+  /* Ações (coluna sem título): botões juntos à direita */
+  .responsive-table tbody > tr > td[data-label=""]:not(:first-child) { grid-template-columns: minmax(0, 1fr); }
+  .responsive-table tbody > tr > td[data-label=""]:not(:first-child) > * { grid-column: 1; justify-self: end; }
+  .responsive-table tbody > tr > td[data-full] { grid-template-columns: minmax(0, 1fr); }
+  .responsive-table tbody > tr > td[data-full] > * { grid-column: 1; justify-self: center; text-align: center; }
+  .responsive-table tbody > tr > td:first-child:has(input[type=checkbox]) { display: block; }
+  /* Abas que não cabem: arrastam para o lado, com um esmaecido indicando que há mais */
+  [role=tablist] { overflow-x: auto; -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); }
+  [role=tablist].fim { -webkit-mask-image: none; mask-image: none; }
+}
+@media (max-width: 1023px) {
+  /* Célula com vários botões (ações): ocupa a largura toda do cartão, sem o rótulo espremendo */
+  .responsive-table tbody > tr > td:not(:first-child):has(button ~ button, button ~ * button) { grid-template-columns: minmax(0, 1fr); border-top: 1px solid #eef1f7; margin-top: 4px; padding-top: 10px !important; }
+  .responsive-table tbody > tr > td:not(:first-child):has(button ~ button, button ~ * button)::before { display: none; }
+  .responsive-table tbody > tr > td:not(:first-child):has(button ~ button, button ~ * button) > * { grid-column: 1; justify-self: stretch; }
+  .responsive-table tbody > tr > td:not(:first-child):has(button ~ button, button ~ * button) .flex { flex-wrap: wrap; justify-content: flex-end; }
+  .tema-senai .responsive-table tbody > tr > td:not(:first-child):has(button ~ button, button ~ * button) { border-top-color: #26262b; }
+  .responsive-table .vc-button { white-space: nowrap; }
+}
+.tema-senai .responsive-table tbody > tr > td[data-label=""]:not(:first-child) { border-top-color: #26262b; }
+@media (max-width: 1023px) {
+  /* Avisos (toast) acima da barra de baixo, centralizados */
+  .toast-area { left: 12px; right: 12px; width: auto; max-width: none; bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+
+/* Campo da busca rápida: sem contorno extra (a caixa já mostra onde digitar) */
+.busca-rapida input:focus, .busca-rapida input:focus-visible { outline: none; box-shadow: none; }

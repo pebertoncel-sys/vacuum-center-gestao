@@ -47,6 +47,14 @@ export const supabase = createClient(url, anonKey, {
   global: { fetch: fetchComOffline },
 });
 
+/** "25.000" (como o banco escreve 25 kg) vira "25"; "2.500" vira "2,5": números no jeito brasileiro. */
+function numerosBr(msg: string): string {
+  return msg.replace(/\b(\d+)\.(\d+)\b/g, (_, i: string, d: string) => {
+    const n = Number(`${i}.${d}`);
+    return Number.isFinite(n) ? n.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : `${i}.${d}`;
+  });
+}
+
 /** Traduz erros do banco para mensagens claras em pt-BR. */
 export function dbErrorMessage(error: PostgrestError | Error | null | undefined): string {
   if (!error) return 'Erro desconhecido.';
@@ -65,9 +73,9 @@ export function dbErrorMessage(error: PostgrestError | Error | null | undefined)
     case 'P0001':
     case 'P0002':
     case '22023':
-      return error.message; // mensagens de regra de negócio já em pt-BR
+      return numerosBr(error.message); // mensagens de regra de negócio já em pt-BR
     default:
-      if (error.message?.includes('Failed to fetch')) return 'Sem conexão com o servidor. Verifique sua internet.';
+      if (/Failed to fetch|NetworkError|Load failed|Tempo esgotado|TimeoutError|aborted/i.test(error.message ?? '')) return 'Sem resposta do servidor. Verifique a conexão e tente de novo.';
       return 'Não foi possível concluir a operação. Tente novamente.';
   }
 }

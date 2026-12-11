@@ -1,3 +1,4 @@
+import { useBuscaDaUrl } from '@/lib/useBuscaDaUrl';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -19,7 +20,7 @@ import { useToast } from '@/components/ui/Toast';
 
 export function OrdersPage() {
   const [status, setStatus] = useState<SalesOrderStatus | ''>('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useBuscaDaUrl();
   const [creating, setCreating] = useState(false);
 
   const orders = useQuery({

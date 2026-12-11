@@ -40,3 +40,15 @@ describe('validação de formulários', () => {
     expect(movementSchema.safeParse({ kind: 'AJUSTE', quantity: 0, reason: 'inventário' }).success).toBe(false);
   });
 });
+
+describe('números no formato brasileiro', () => {
+  it('aceita 1.500,50 e 2,5 nos campos numéricos', async () => {
+    const { z } = await import('zod');
+    const s = z.coerce.number().positive();
+    expect(s.parse('1.500,50')).toBe(1500.5);
+    expect(s.parse('2,5')).toBe(2.5);
+    expect(s.parse('1.500')).toBe(1500);
+    expect(s.parse('1500.5')).toBe(1500.5);
+    expect(z.coerce.number().parse('')).toBe(0);
+  });
+});
