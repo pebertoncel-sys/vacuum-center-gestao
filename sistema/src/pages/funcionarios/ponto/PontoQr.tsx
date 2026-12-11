@@ -65,7 +65,7 @@ function tempoRestante(ate: string, agora: Date) {
 
 export function PontoQr() {
   const codigos = useCodigos();
-  const { base, local } = useEnderecoPonto();
+  const { base, local, publico } = useEnderecoPonto();
   const agora = useAgora();
   const [telaPonto, setTelaPonto] = useState(false);
   const link = (c: string) => `${base}/ponto/marcar?c=${c}`;
@@ -80,6 +80,12 @@ export function PontoQr() {
         <Alert tone="warning" title="Celulares não abrem “localhost”">
           Esta tela está aberta como <b>localhost</b> e o link público não respondeu. Pela câmera comum o celular não vai abrir o link, mas o botão
           <b> Bater ponto</b> dentro do app (Funcionários › Ponto) lê o QR normalmente.
+        </Alert>
+      )}
+      {!local && !publico && (
+        <Alert tone="warning" title="Endereço sem https">
+          O QR code leva para <b>{base}</b>, que só abre em celulares ligados ao <b>Wi-Fi da empresa</b>. Nesse endereço o iPhone e o Android
+          também não deixam usar a câmera dentro do app. Ligue o link da internet (Configurações › Rede e celulares) para o ponto funcionar em qualquer celular.
         </Alert>
       )}
       <QueryState isLoading={codigos.isLoading} error={codigos.error}>
