@@ -301,3 +301,13 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
 .tema-senai .mobile-chat { background: #0c0c0d; }
 .tema-senai .mobile-chat header { background: #0c0c0d; border-color: #1f1f23; }
 .tema-senai .bg-steel-50\/60 { background-color: #070708; }
+
+/* Quadros do Painel que levam a outra página */
+.stat-link { cursor: pointer; text-decoration: none; color: inherit; transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease; }
+.stat-link:hover { border-color: #b9c6e8; box-shadow: 0 10px 24px -14px #23336855; }
+.stat-link:hover .stat-seta { color: #315cdd; transform: translateX(2px); }
+.stat-seta { transition: transform 160ms ease, color 160ms ease; }
+.stat-link:active { transform: scale(.98); }
+.stat-link:focus-visible { outline: 2px solid #315cdd; outline-offset: 2px; }
+.tema-senai .stat-link:hover { border-color: #7a0a12; }
+.tema-senai .stat-link:hover .stat-seta { color: #ff3b47; }

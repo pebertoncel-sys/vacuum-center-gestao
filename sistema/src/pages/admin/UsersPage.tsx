@@ -56,7 +56,11 @@ const ACTION_ICON: Record<UserAction, JSX.Element> = {
 
 export function UsersPage() {
   const [tab, setTab] = useState<'users' | 'invites'>('users');
-  const [statusFilter, setStatusFilter] = useState<UserStatus | 'ALL'>('ALL');
+  // O Painel pode abrir esta tela já filtrada (ex.: ?status=PENDING para cadastros pendentes)
+  const [statusFilter, setStatusFilter] = useState<UserStatus | 'ALL'>(() => {
+    const v = new URLSearchParams(window.location.search).get('status');
+    return v === 'PENDING' || v === 'ACTIVE' || v === 'SUSPENDED' || v === 'ARCHIVED' ? v : 'ALL';
+  });
   const [search, setSearch] = useState('');
   const [inviteOpen, setInviteOpen] = useState(false);
   const [pending, setPending] = useState<{ user: Profile; action: UserAction } | null>(null);

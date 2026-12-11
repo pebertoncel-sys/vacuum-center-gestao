@@ -1,6 +1,6 @@
 import Showcase from '../../portable/Showcase';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, Boxes, Calculator, CalendarClock, ClipboardList, Factory, Gauge, Receipt, ShoppingCart, Users } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
@@ -28,6 +28,7 @@ interface Summary {
 
 export function DashboardPage() {
   const { access, can } = useAuth();
+  const navigate = useNavigate();
   const summary = useQuery({
     queryKey: ['dashboard'],
     queryFn: async () => unwrap(await supabase.rpc('dashboard_summary')) as Summary,
@@ -55,13 +56,14 @@ export function DashboardPage() {
         <div className="dash-stats grid grid-flow-row-dense grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {s?.production && (
             <>
-              <StatCard label="OPs em aberto" value={s.production.open} hint={`${s.production.in_progress} em andamento`} tone="info" icon={<Factory className="h-4 w-4" />} />
-              <StatCard label="OPs atrasadas" value={s.production.late} hint={`${s.production.paused} pausadas`} tone={s.production.late ? 'danger' : 'success'} icon={<AlertTriangle className="h-4 w-4" />} />
+              <StatCard label="OPs em aberto" to="/producao" value={s.production.open} hint={`${s.production.in_progress} em andamento`} tone="info" icon={<Factory className="h-4 w-4" />} />
+              <StatCard label="OPs atrasadas" to="/producao" value={s.production.late} hint={`${s.production.paused} pausadas`} tone={s.production.late ? 'danger' : 'success'} icon={<AlertTriangle className="h-4 w-4" />} />
             </>
           )}
           {s?.equipment && (
             <StatCard
               label="Equipamentos operando"
+              to="/producao/equipamentos"
               value={`${s.equipment.OPERANDO ?? 0} / ${Object.values(s.equipment).reduce((a, b) => a + (b ?? 0), 0)}`}
               hint={`${s.equipment.PARADA ?? 0} parados · ${s.equipment.MANUTENCAO ?? 0} em manutenção`}
               tone={(s.equipment.PARADA ?? 0) > 0 ? 'warning' : 'success'}
@@ -69,28 +71,28 @@ export function DashboardPage() {
             />
           )}
           {s?.inventory && (
-            <StatCard label="Itens em nível crítico" value={s.inventory.critical} hint={`${s.inventory.low} abaixo do mínimo`} tone={s.inventory.critical ? 'danger' : 'success'} icon={<Boxes className="h-4 w-4" />} />
+            <StatCard label="Itens em nível crítico" to="/estoque/alertas" value={s.inventory.critical} hint={`${s.inventory.low} abaixo do mínimo`} tone={s.inventory.critical ? 'danger' : 'success'} icon={<Boxes className="h-4 w-4" />} />
           )}
           {s?.orders && (
             <>
-              <StatCard label="Pedidos em carteira" value={s.orders.open} hint={`${s.orders.ready} prontos para entrega`} tone="accent" icon={<ShoppingCart className="h-4 w-4" />} />
-              <StatCard label="Valor em carteira" className="col-span-2 sm:col-span-1" value={formatCurrency(s.orders.value_open)} hint={`${s.orders.draft} rascunhos`} tone="neutral" />
+              <StatCard label="Pedidos em carteira" to="/pedidos" value={s.orders.open} hint={`${s.orders.ready} prontos para entrega`} tone="accent" icon={<ShoppingCart className="h-4 w-4" />} />
+              <StatCard label="Valor em carteira" to="/pedidos" className="col-span-2 sm:col-span-1" value={formatCurrency(s.orders.value_open)} hint={`${s.orders.draft} rascunhos`} tone="neutral" />
             </>
           )}
           {s?.maintenance && (
-            <StatCard label="Manutenções em 7 dias" value={s.maintenance.next_7d} hint={`${s.maintenance.overdue} atrasadas · ${s.maintenance.preventive_due} preventivas a agendar`} tone={s.maintenance.overdue ? 'warning' : 'info'} icon={<CalendarClock className="h-4 w-4" />} />
+            <StatCard label="Manutenções em 7 dias" to="/manutencao/cronograma" value={s.maintenance.next_7d} hint={`${s.maintenance.overdue} atrasadas · ${s.maintenance.preventive_due} preventivas a agendar`} tone={s.maintenance.overdue ? 'warning' : 'info'} icon={<CalendarClock className="h-4 w-4" />} />
           )}
           {s?.users && (
-            <StatCard label="Cadastros pendentes" value={s.users.pending} hint={`${s.users.active} ativos · ${s.users.open_invites} convites abertos`} tone={s.users.pending ? 'warning' : 'neutral'} icon={<Users className="h-4 w-4" />} />
+            <StatCard label="Cadastros pendentes" to="/admin/usuarios?status=PENDING" value={s.users.pending} hint={`${s.users.active} ativos · ${s.users.open_invites} convites abertos`} tone={s.users.pending ? 'warning' : 'neutral'} icon={<Users className="h-4 w-4" />} />
           )}
           {s?.requests && (
-            <StatCard label="Requisições pendentes" value={s.requests.pending} hint={`${s.requests.in_flow} em separação · ${s.requests.attention} com saldo insuficiente`} tone={s.requests.attention ? 'danger' : s.requests.pending ? 'warning' : 'success'} icon={<ClipboardList className="h-4 w-4" />} />
+            <StatCard label="Requisições pendentes" to="/estoque/requisicoes" value={s.requests.pending} hint={`${s.requests.in_flow} em separação · ${s.requests.attention} com saldo insuficiente`} tone={s.requests.attention ? 'danger' : s.requests.pending ? 'warning' : 'success'} icon={<ClipboardList className="h-4 w-4" />} />
           )}
           {s?.finance && (
-            <StatCard label="Gastos do mês" className="col-span-2 sm:col-span-1" value={formatCurrency(s.finance.expenses_month)} hint={`Mês anterior: ${formatCurrency(s.finance.expenses_prev_month)}`} tone="accent" icon={<Receipt className="h-4 w-4" />} />
+            <StatCard label="Gastos do mês" to="/gastos" className="col-span-2 sm:col-span-1" value={formatCurrency(s.finance.expenses_month)} hint={`Mês anterior: ${formatCurrency(s.finance.expenses_prev_month)}`} tone="accent" icon={<Receipt className="h-4 w-4" />} />
           )}
           {s?.costs && (
-            <StatCard label="Custo das OPs abertas" className="col-span-2 sm:col-span-1" value={formatCurrency(s.costs.open_orders_cost)} hint="Materiais, mão de obra, energia e outros" tone="info" icon={<Calculator className="h-4 w-4" />} />
+            <StatCard label="Custo das OPs abertas" to="/custos" className="col-span-2 sm:col-span-1" value={formatCurrency(s.costs.open_orders_cost)} hint="Materiais, mão de obra, energia e outros" tone="info" icon={<Calculator className="h-4 w-4" />} />
           )}
         </div>
       </QueryState>
@@ -100,7 +102,9 @@ export function DashboardPage() {
           <ul className="space-y-3 p-4">
             {s.employees.map((d) => (
               <li key={d.department}>
-                <p className="mb-1 text-sm">{d.department} · {d.count}</p><ProgressBar value={d.count} max={Math.max(...s.employees!.map((x) => x.count))} label={`${d.department}: ${d.count}`} />
+                <Link to="/funcionarios" className="-mx-2 block rounded-lg px-2 py-1 hover:bg-steel-50 active:bg-steel-100">
+                  <p className="mb-1 text-sm">{d.department} · {d.count}</p><ProgressBar value={d.count} max={Math.max(...s.employees!.map((x) => x.count))} label={`${d.department}: ${d.count}`} />
+                </Link>
               </li>
             ))}
           </ul>
@@ -132,7 +136,7 @@ export function DashboardPage() {
               }
             >
               {orders.data?.slice(0, 8).map((o) => (
-                <tr key={o.id} className="hover:bg-steel-50/60">
+                <tr key={o.id} className="cursor-pointer hover:bg-steel-50/60" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navigate(`/producao/ordens/${o.id}`); }}>
                   <td className="td">
                     <Link to={`/producao/ordens/${o.id}`} className="code font-medium text-steel-900 hover:underline">
                       {o.code}
@@ -162,9 +166,9 @@ export function DashboardPage() {
       {s?.equipment && can('equipment.read') && (
         <p className="mt-6 flex flex-wrap gap-2 text-xs text-steel-500">
           {Object.entries(s.equipment).map(([k, v]) => (
-            <span key={k} className="inline-flex items-center gap-1">
+            <Link key={k} to="/producao/equipamentos" className="inline-flex items-center gap-1 rounded-full hover:opacity-80">
               <StatusBadge map={EQUIPMENT_STATUS} value={k as EquipmentStatus} /> {v}
-            </span>
+            </Link>
           ))}
         </p>
       )}

@@ -1,5 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import clsx from 'clsx';
+import { Link } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
 import type { Tone } from '@/lib/labels';
 
 const toneClass: Record<Tone, string> = {
@@ -49,9 +51,9 @@ export function Card({ title, actions, children, className, bodyClassName }: { t
   );
 }
 
-export function StatCard({ label, value, hint, tone = 'neutral', icon, className }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode; className?: string }) {
-  return (
-    <div className={clsx('card stat-card relative overflow-hidden p-4', className)}>
+export function StatCard({ label, value, hint, tone = 'neutral', icon, className, to }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode; className?: string; to?: string }) {
+  const corpo = (
+    <>
       <span className={clsx('absolute inset-y-0 left-0 w-1', dotClass[tone])} aria-hidden />
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium uppercase tracking-wide text-steel-500">{label}</p>
@@ -59,8 +61,13 @@ export function StatCard({ label, value, hint, tone = 'neutral', icon, className
       </div>
       <p className="mt-2 text-2xl font-semibold tabular-nums text-steel-900">{value}</p>
       {hint && <p className="mt-1 text-xs text-steel-500">{hint}</p>}
-    </div>
+      {to && <ChevronRight className="stat-seta absolute bottom-3 right-3 h-4 w-4 text-steel-300" aria-hidden />}
+    </>
   );
+  // Com "to", o quadro inteiro vira um atalho para a página daquele número.
+  return to
+    ? <Link to={to} className={clsx('card stat-card stat-link relative block overflow-hidden p-4', className)}>{corpo}</Link>
+    : <div className={clsx('card stat-card relative overflow-hidden p-4', className)}>{corpo}</div>;
 }
 
 export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: string; actions?: ReactNode; eyebrow?: string }) {

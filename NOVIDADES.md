@@ -4,6 +4,7 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 10/12/2026
+- **Painel**: cada número agora é um atalho. Tocar em "OPs em aberto", "Pedidos em carteira", "Requisições", "Gastos do mês" e outros abre a página certa (cadastros pendentes já abrem filtrados). As linhas das OPs, os setores da equipe e os status dos equipamentos também abrem suas telas.
 - Celular: a conversa volta a abrir em tela inteira (a barra de baixo cobria o campo de mensagem e outros botões). No tema escuro, a logo passa a ser a do **SENAI**, e a conversa fica toda escura.
 - **Relatórios de trabalho**: cada funcionário da produção, manutenção, eletricista, ferramentaria e assistência técnica registra o que fez (deu certo ou teve problema). O **chefe do setor** confere, aprova ou devolve com uma observação e, ao aprovar, pode concluir a etapa da OP ou a manutenção ligada. TI e Administração acompanham todos.
 - Novos setores (Financeiro, Eletricista geral, Ferramentaria, Assistência técnica, Almoxarifado) e marcação de **chefe do setor**. O antigo "Administração" passa a se chamar **TI**; o novo **Administração** (para o dono) vê toda a empresa, menos a parte técnica. "Pedidos e Vendas" aparece como **Comercial**.
