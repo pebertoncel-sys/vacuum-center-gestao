@@ -7,7 +7,9 @@ import { ListPlus, Pencil, Search } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { NovaTarefaModal } from '@/pages/tarefas/NovaTarefa';
 import { supabase, unwrap } from '@/lib/supabase';
-import { formatDate } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
+import { formatarHoras, tempoDeCasa, DIAS_SEMANA, type Remuneracao } from '@/lib/salario';
+import { jornadaInicial, SalarioJornadaCampos, salvarJornada, useRemuneracoes, type JornadaForm } from './SalarioJornada';
 import { ROLE_LABELS, USER_STATUS } from '@/lib/labels';
 import { assignmentSchema } from '@/lib/validation';
 import { orNull, useDepartments, useEmployees, useJobFunctions } from '@/lib/pickers';
@@ -29,6 +31,9 @@ export function EmployeesPage() {
   const [editing, setEditing] = useState<EmployeeRow | null>(null);
   const [tarefaPara, setTarefaPara] = useState<string | null>(null);
   const { access, can } = useAuth();
+  const verSalario = can('payroll.read');
+  const remuneracoes = useRemuneracoes(verSalario);
+  const remPor = useMemo(() => new Map((remuneracoes.data ?? []).map((r) => [r.employee_id, r])), [remuneracoes.data]);
   const meuSetor = access?.profile.role;
   const podeTarefa = (e: EmployeeRow) =>
     can('tasks.assign') && e.status === 'ACTIVE' && (meuSetor === 'admin' || meuSetor === 'administracao' || e.role === meuSetor);
@@ -73,6 +78,8 @@ export function EmployeesPage() {
                 <th className="th">Setor</th>
                 <th className="th">Função</th>
                 <th className="th">Entrada</th>
+                {verSalario && <th className="th">Contrato e jornada</th>}
+                {verSalario && <th className="th">Salário · hora</th>}
                 <th className="th">Situação</th>
                 <th className="th text-right">Ações</th>
               </>
@@ -87,7 +94,9 @@ export function EmployeesPage() {
                 <td className="td text-steel-600">{ROLE_LABELS[e.role]}{e.is_sector_lead && <span className="block text-xs font-medium text-heat-700">Chefe</span>}</td>
                 <td className="td">{e.department_name ?? <span className="text-steel-400">—</span>}</td>
                 <td className="td">{e.job_function_name ?? <span className="text-steel-400">—</span>}</td>
-                <td className="td whitespace-nowrap">{formatDate(e.hire_date)}</td>
+                <td className="td whitespace-nowrap">{formatDate(e.hire_date)}{tempoDeCasa(e.hire_date) && <span className="block text-xs text-steel-500">{tempoDeCasa(e.hire_date)}</span>}</td>
+                {verSalario && <td className="td"><ContratoCelula r={remPor.get(e.id)} /></td>}
+                {verSalario && <td className="td whitespace-nowrap"><SalarioCelula r={remPor.get(e.id)} /></td>}
                 <td className="td"><StatusBadge map={USER_STATUS} value={e.status} /></td>
                 <td className="td text-right">
                   <div className="flex flex-wrap justify-end gap-1">
@@ -95,7 +104,7 @@ export function EmployeesPage() {
                       <Button size="sm" icon={<ListPlus className="h-3.5 w-3.5" aria-hidden />} onClick={() => setTarefaPara(e.id)}>Tarefa</Button>
                     )}
                     <Can permission="employees.manage">
-                      <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(e)}>Vínculo</Button>
+                      <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(e)}>Editar</Button>
                     </Can>
                   </div>
                 </td>
@@ -104,7 +113,7 @@ export function EmployeesPage() {
           </Table>
         </QueryState>
       </Card>
-      {editing && <AssignmentModal employee={editing} onClose={() => setEditing(null)} />}
+      {editing && <AssignmentModal employee={editing} remuneracao={remPor.get(editing.id)} onClose={() => setEditing(null)} />}
       {tarefaPara && <NovaTarefaModal para={tarefaPara} onClose={() => setTarefaPara(null)} />}
     </>
   );
@@ -112,8 +121,13 @@ export function EmployeesPage() {
 
 type AssignmentForm = z.input<typeof assignmentSchema>;
 
-function AssignmentModal({ employee, onClose }: { employee: EmployeeRow; onClose: () => void }) {
+function AssignmentModal({ employee, remuneracao, onClose }: { employee: EmployeeRow; remuneracao?: Remuneracao; onClose: () => void }) {
   const toast = useToast();
+  const { can } = useAuth();
+  const podeSalario = can('payroll.manage');
+  const [jornada, setJornada] = useState<JornadaForm>(() => jornadaInicial(remuneracao));
+  // Só grava salário/jornada se já existia ou se alguém preencheu um valor
+  const temValor = !!remuneracao || !!(jornada.tipo === 'CNPJ' && jornada.base === 'HORA' ? jornada.porHora : jornada.mensal).trim();
   const qc = useQueryClient();
   const departments = useDepartments();
   const functions = useJobFunctions();
@@ -136,16 +150,18 @@ function AssignmentModal({ employee, onClose }: { employee: EmployeeRow; onClose
           p_hire_date: orNull(v.hire_date),
         }),
       );
+      if (podeSalario && temValor) await salvarJornada(employee.id, jornada);
     },
     onSuccess: () => {
-      toast.success('Vínculo atualizado e registrado na auditoria.');
+      toast.success('Cadastro atualizado e registrado na auditoria.');
       void qc.invalidateQueries({ queryKey: ['employees'] });
+      void qc.invalidateQueries({ queryKey: ['employee-compensation'] });
       onClose();
     },
   });
 
   return (
-    <Modal open onClose={onClose} title="Vínculo do funcionário" description={employee.full_name}
+    <Modal open onClose={onClose} title="Cadastro do funcionário" description={employee.full_name}
       footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button type="submit" form="assign-form" loading={save.isPending}>Salvar</Button></>}>
       <form id="assign-form" className="space-y-4" noValidate onSubmit={handleSubmit((d) => save.mutate(d))}>
         {save.error && <Alert tone="error">{save.error.message}</Alert>}
@@ -162,7 +178,39 @@ function AssignmentModal({ employee, onClose }: { employee: EmployeeRow; onClose
           </Select>
         </Field>
         <Field label="Data de entrada"><Input type="date" {...register('hire_date')} /></Field>
+        {podeSalario && <SalarioJornadaCampos f={jornada} set={setJornada} />}
       </form>
     </Modal>
+  );
+}
+
+const diasTexto = (dias: number[]) => {
+  const k = [...dias].sort().join(',');
+  if (k === '1,2,3,4,5') return 'Seg a Sex';
+  if (k === '1,2,3,4,5,6') return 'Seg a Sáb';
+  if (k === '0,1,2,3,4,5,6') return 'Todos os dias';
+  return DIAS_SEMANA.filter((d) => dias.includes(d.n)).map((d) => d.curto).join(', ');
+};
+
+function ContratoCelula({ r }: { r?: Remuneracao }) {
+  if (!r) return <span className="text-steel-400">—</span>;
+  return (
+    <>
+      <Badge tone={r.contract_type === 'CLT' ? 'info' : 'accent'}>{r.contract_type === 'CLT' ? 'CLT' : 'CNPJ'}</Badge>
+      <span className="mt-1 block text-xs text-steel-500">{diasTexto(r.work_days)} · {r.start_time.slice(0, 5)}–{r.end_time.slice(0, 5)}</span>
+      <span className="block text-xs text-steel-500">{formatarHoras(Number(r.weekly_hours))}/semana</span>
+    </>
+  );
+}
+
+function SalarioCelula({ r }: { r?: Remuneracao }) {
+  if (!r) return <span className="text-steel-400">Não informado</span>;
+  return (
+    <>
+      <span className="font-medium tabular-nums">{r.hourly_rate != null ? `${formatCurrency(Number(r.hourly_rate))}/h` : '—'}</span>
+      <span className="block text-xs text-steel-500 tabular-nums">
+        {r.monthly_estimate != null ? `${formatCurrency(Number(r.monthly_estimate))}/mês${r.pay_basis === 'HORA' ? ' (estimado)' : ''}` : ''}
+      </span>
+    </>
   );
 }

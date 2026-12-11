@@ -63,6 +63,7 @@
 .tema-senai .hover\:text-red-600:hover{color:rgba(252,165,165,1)}
 .tema-senai .hover\:text-slate-800:hover{color:rgba(240,240,241,1)}
 .tema-senai .hover\:text-steel-800:hover{color:rgba(240,240,241,1)}
+.tema-senai .hover\:text-steel-900:hover{color:rgba(245,245,245,1)}
 .tema-senai .placeholder\:text-steel-400::placeholder{color:rgba(139,139,148,1)}
 .tema-senai .ring-amber-200{--tw-ring-color:rgba(245,158,11,0.4)}
 .tema-senai .ring-blue-200{--tw-ring-color:rgba(59,130,246,0.4)}
