@@ -377,3 +377,20 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
 
 /* Campo da busca rápida: sem contorno extra (a caixa já mostra onde digitar) */
 .busca-rapida input:focus, .busca-rapida input:focus-visible { outline: none; box-shadow: none; }
+
+/* Tema escuro: janela de fotos e 3D das máquinas (vitrine). Antes ficava branca com o texto claro sumindo. */
+.tema-escuro .vcDialog[open] { background: #121b35; color: #eef2fb; }
+.tema-escuro .vcDialog header { background: #121b35; border-bottom-color: #24304f; }
+.tema-escuro .vcDialog header button { background: #1a2546; color: #d6deec; }
+.tema-escuro .viewer { background: radial-gradient(#1c2a55, #121b35); }
+.tema-escuro .viewer small { color: #8291ad; }
+.tema-escuro .tools { background: #0d152c; }
+.tema-escuro .tools button { background: transparent; color: #c3cde3; }
+.tema-escuro .tools button:hover, .tema-escuro .tools button[aria-pressed=true] { background: #31499b; color: #fff; }
+.tema-escuro .catalogViewer { background: transparent; }
+/* A foto tem fundo branco: fica num quadro branco arredondado só do tamanho dela */
+.tema-escuro .catalogPhoto { display: block; margin: 0 auto; width: auto; max-width: 100%; background: #fff; border-radius: 12px; }
+.tema-escuro .catalogStrip button { border-color: #2b3860; }
+.tema-escuro .catalogStrip button[aria-pressed=true] { border-color: #9ab8fa; }
+.tema-escuro .studioControls button { background: #0d152c; color: #d6deec; border-color: #2b3860; }
+.tema-escuro .studioControls button[aria-pressed=true] { background: #31499b; color: #fff; }

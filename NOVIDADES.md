@@ -4,6 +4,7 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Tema escuro**: a janela de fotos e 3D das máquinas (Painel › Estúdio de máquinas) agora fica escura; antes ficava branca e o título sumia.
 - **Entrar como totem só com senha**: na tela de entrar há o botão **"Entrar como totem"**, que pede só a senha do totem (sem e-mail). O tablet passa a mostrar só os dois QR codes do ponto, sem a conta de ninguém aberta.
   - A senha de cada totem é definida pela Administração ou pela TI em Funcionários › Ponto › Totens, que podem **ver a senha** (botão do olho) e **mudar quando precisar**. Ao mudar, os tablets daquele totem saem na hora e pedem a senha nova.
   - Proteção contra chute: depois de 10 senhas erradas, a entrada de totem fica bloqueada por 15 minutos (os tablets já ligados continuam funcionando).
