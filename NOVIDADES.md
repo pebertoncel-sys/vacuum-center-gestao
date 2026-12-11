@@ -4,6 +4,7 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Entrar como totem: escolher o totem**: agora o tablet primeiro escolhe qual totem ele é (ex.: Entrada da fábrica) e depois digita a senha daquele totem. O tablet lembra o último totem escolhido. Dois totens podem ter a mesma senha.
 - **Senhas dos totens também em Configurações › Segurança**: além de Funcionários › Ponto › Totens, a TI pode ver e mudar a senha dos totens de ponto na aba Segurança das Configurações.
 - **Tema escuro**: a janela de fotos e 3D das máquinas (Painel › Estúdio de máquinas) agora fica escura; antes ficava branca e o título sumia.
 - **Entrar como totem só com senha**: na tela de entrar há o botão **"Entrar como totem"**, que pede só a senha do totem (sem e-mail). O tablet passa a mostrar só os dois QR codes do ponto, sem a conta de ninguém aberta.

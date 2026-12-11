@@ -70,7 +70,7 @@ export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) 
         </p>
       ) : (
       <Alert tone="info" title="Totem: tablet fixo só para o ponto, sem conta de ninguém">
-        No tablet, toque em <b>Entrar como totem</b> na tela de entrar e digite a <b>senha do totem</b> (sem e-mail). Ele <b>só mostra os dois QR codes</b>:
+        No tablet, toque em <b>Entrar como totem</b> na tela de entrar, escolha o totem e digite a <b>senha dele</b> (sem e-mail). Ele <b>só mostra os dois QR codes</b>:
         não abre o sistema, não vê dados e não muda nada. Se a senha vazar, é só <b>mudar a senha</b>: os tablets daquele totem saem na hora.
       </Alert>
       )}
@@ -114,7 +114,7 @@ export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) 
   );
 }
 
-const DICA_SENHA = 'De 6 a 40 caracteres. Cada totem precisa de uma senha diferente. Evite datas de aniversário e sequências como 123456.';
+const DICA_SENHA = 'De 6 a 40 caracteres. Evite datas de aniversário e sequências como 123456.';
 
 function NovoTotem({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
@@ -158,7 +158,7 @@ function NovoTotem({ onClose }: { onClose: () => void }) {
           <p className="text-steel-700">Para ligar um tablet como totem, faça <b>um</b> destes:</p>
           <div className="rounded-xl border border-steel-200 p-4">
             <p className="font-semibold text-steel-900">No tablet: “Entrar como totem”</p>
-            <p className="mt-1 text-sm text-steel-600">Abra o sistema no tablet, toque em <b>Entrar como totem</b> e digite a senha que você acabou de criar. Não precisa de e-mail.</p>
+            <p className="mt-1 text-sm text-steel-600">Abra o sistema no tablet, toque em <b>Entrar como totem</b>, escolha este totem na lista e digite a senha que você acabou de criar. Não precisa de e-mail.</p>
           </div>
           <div className="rounded-xl border border-steel-200 p-4">
             <p className="font-semibold text-steel-900">Você está usando o próprio tablet agora</p>

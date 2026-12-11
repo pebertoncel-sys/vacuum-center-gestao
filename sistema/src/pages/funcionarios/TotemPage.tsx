@@ -2,12 +2,13 @@
 // Não usa conta de ninguém: entra só com a senha do totem (definida pela Administração/TI)
 // e recebe uma chave própria que só serve para mostrar os QR codes.
 import { useEffect, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { MonitorSmartphone } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { esquecerChaveTotem, guardarChaveTotem, lerChaveTotem, useEnderecoPonto } from '@/lib/ponto';
 import { AuthLayout } from '@/components/layout/AuthLayout';
-import { Field } from '@/components/ui/Form';
+import { Field, Select } from '@/components/ui/Form';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Button } from '@/components/ui/Button';
 import { Alert, Spinner } from '@/components/ui/Feedback';
@@ -67,20 +68,33 @@ function TotemLigado({ chave, onSaiu }: { chave: string; onSaiu: () => void }) {
 }
 
 function EntrarComoTotem({ aviso, onEntrou }: { aviso: string | null; onEntrou: (chave: string) => void }) {
+  const [totem, setTotem] = useState(() => { try { return localStorage.getItem('vc-totem-ultimo') ?? ''; } catch { return ''; } });
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [entrando, setEntrando] = useState(false);
+  const lista = useQuery({
+    queryKey: ['totens-para-entrar'],
+    queryFn: async () => unwrap(await supabase.rpc('ponto_totens_para_entrar')) as { id: string; nome: string }[],
+  });
+  // Um só totem: já vem escolhido. Totem lembrado que sumiu: limpa a escolha.
+  useEffect(() => {
+    if (!lista.data) return;
+    if (lista.data.length === 1) setTotem(lista.data[0].id);
+    else if (totem && !lista.data.some((t) => t.id === totem)) setTotem('');
+  }, [lista.data, totem]);
 
   const entrar = async (e: FormEvent) => {
     e.preventDefault();
+    if (!totem) { setErro('Escolha qual totem é este aparelho.'); return; }
     if (!senha) { setErro('Digite a senha do totem.'); return; }
     setEntrando(true); setErro(null);
     try {
       // O tablet não pode ficar com a conta de ninguém aberta
       const { data } = await supabase.auth.getSession();
       if (data.session) await supabase.auth.signOut();
-      const r = unwrap(await supabase.rpc('ponto_totem_entrar', { p_senha: senha })) as { chave?: string; erro?: string };
-      if (!r.chave) { setErro(r.erro ?? 'Senha do totem incorreta.'); setSenha(''); return; }
+      const r = unwrap(await supabase.rpc('ponto_totem_entrar', { p_totem: totem, p_senha: senha })) as { chave?: string; erro?: string };
+      if (!r.chave) { setErro(r.erro ?? 'Senha do totem incorreta.'); setSenha(''); void lista.refetch(); return; }
+      try { localStorage.setItem('vc-totem-ultimo', totem); } catch { /* sem armazenamento */ }
       onEntrou(r.chave);
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível entrar. Tente de novo.');
@@ -90,12 +104,23 @@ function EntrarComoTotem({ aviso, onEntrou }: { aviso: string | null; onEntrou: 
   };
 
   return (
-    <AuthLayout title="Entrar como totem" subtitle="Tablet fixo para bater o ponto. Digite a senha do totem: não precisa de e-mail.">
+    <AuthLayout title="Entrar como totem" subtitle="Tablet fixo para bater o ponto. Escolha qual totem é este aparelho e digite a senha dele: não precisa de e-mail.">
       <form onSubmit={entrar} noValidate className="space-y-5">
         {aviso && <Alert tone="warning">{aviso}</Alert>}
         {erro && <Alert tone="error">{erro}</Alert>}
+        <Field label="Qual totem?" required>
+          {lista.isLoading ? <p className="py-2 text-sm text-steel-500">Carregando os totens…</p>
+            : !lista.data?.length ? (
+              <Alert tone="warning">Nenhum totem com senha ainda. A Administração ou a TI criam em Funcionários › Ponto › Totens (ou Configurações › Segurança).</Alert>
+            ) : (
+              <Select value={totem} onChange={(e) => { setTotem(e.target.value); setErro(null); }}>
+                <option value="">Escolha o totem…</option>
+                {lista.data.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+              </Select>
+            )}
+        </Field>
         <Field label="Senha do totem" required hint="Quem define a senha é a Administração ou a TI, em Funcionários › Ponto › Totens.">
-          <PasswordInput autoFocus autoComplete="off" value={senha} onChange={(e) => setSenha(e.target.value)} />
+          <PasswordInput autoComplete="off" value={senha} disabled={!lista.data?.length} onChange={(e) => setSenha(e.target.value)} />
         </Field>
         <Button type="submit" className="w-full" loading={entrando} icon={<MonitorSmartphone className="h-4 w-4" aria-hidden />}>
           Entrar como totem
