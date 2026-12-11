@@ -1,12 +1,12 @@
 // Etiquetas NFC do ponto: a Administração/TI grava, pelo celular ou tablet, uma etiqueta fixa de
-// Entrada/saída ou de Intervalo. O funcionário encosta o próprio celular na etiqueta e o ponto é marcado.
+// Entrada/saída ou de Intervalo. O funcionário marca o ponto em Ponto › Marcar ponto por NFC, aproximando o celular.
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Coffee, LogIn, Nfc, Power } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
-import { useEnderecoPonto } from '@/lib/ponto';
+import { lerRegistro, motivoErro, podeGravarNfc, type LeitorNfc, type RegistroNfc } from '@/lib/nfc';
 import { Badge, Card, Table } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Form';
@@ -20,18 +20,6 @@ interface Etiqueta {
   gravado_em: string | null; desativado_em: string | null; usado_em: string | null; usos: number;
 }
 
-// Web NFC (Chrome no Android). O TypeScript ainda não traz esses tipos.
-interface RegistroNfc { recordType: string; mediaType?: string; encoding?: string; data?: DataView }
-interface LeituraNfc { serialNumber?: string; message?: { records: RegistroNfc[] } }
-interface LeitorNfc {
-  scan: (opts?: { signal?: AbortSignal }) => Promise<void>;
-  write: (msg: { records: { recordType: string; data: string }[] }, opts?: { overwrite?: boolean; signal?: AbortSignal }) => Promise<void>;
-  makeReadOnly?: (opts?: { signal?: AbortSignal }) => Promise<void>;
-  onreading: ((ev: LeituraNfc) => void) | null;
-  onreadingerror: ((ev: Event) => void) | null;
-}
-declare global { interface Window { NDEFReader?: new () => LeitorNfc } }
-export const podeGravarNfc = () => typeof window !== 'undefined' && typeof window.NDEFReader === 'function';
 const aparelhoDeToque = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 
 const TIPOS = {
@@ -64,8 +52,8 @@ export function EtiquetasNfc() {
       actions={pode ? <Button size="sm" icon={<Nfc className="h-4 w-4" aria-hidden />} onClick={() => setGravando(true)}>Gravar ponto em NFC</Button> : undefined}>
       <div className="space-y-3 border-b border-steel-100 p-4 text-sm text-steel-600">
         <p>
-          Grave uma <b>etiqueta NFC</b> e cole num lugar fixo (entrada, refeitório…). O funcionário <b>encosta o próprio celular</b> na etiqueta
-          e o ponto é marcado na hora, sem ler QR code.
+          Grave uma <b>etiqueta NFC</b> e cole num lugar fixo (entrada, refeitório…). O funcionário abre <b>Ponto › Marcar ponto por NFC</b>
+          e <b>aproxima o próprio celular</b> da etiqueta, como num pagamento por aproximação. Fora dessa tela a etiqueta não faz nada.
         </p>
         {!pode && (
           <Alert tone="info">
@@ -112,35 +100,8 @@ interface Lida {
   doPonto: { tipo: 'T' | 'I'; nome: string; ativa: boolean; usos: number } | null;
 }
 
-/** Transforma um registro NFC em texto para mostrar. */
-function lerRegistro(r: RegistroNfc): { tipo: string; texto: string } {
-  const decodificar = (enc?: string) => {
-    try { return r.data ? new TextDecoder(enc || 'utf-8').decode(r.data) : ''; } catch { return ''; }
-  };
-  switch (r.recordType) {
-    case 'empty': return { tipo: 'Vazio', texto: '(sem conteúdo)' };
-    case 'url': case 'absolute-url': return { tipo: 'Link', texto: decodificar() };
-    case 'text': return { tipo: 'Texto', texto: decodificar(r.encoding) };
-    case 'mime': return { tipo: `Arquivo (${r.mediaType ?? 'desconhecido'})`, texto: `${r.data?.byteLength ?? 0} bytes` };
-    case 'smart-poster': return { tipo: 'Cartaz inteligente', texto: 'link com título' };
-    default: return { tipo: r.recordType || 'Desconhecido', texto: r.data ? `${r.data.byteLength} bytes` : '' };
-  }
-}
-
-const motivoErro = (e: unknown) => {
-  const n = (e as Error)?.name;
-  const m = (e as Error)?.message;
-  const base = n === 'NotAllowedError' ? 'O celular não deixou usar o NFC. Toque em Permitir quando o Chrome perguntar e veja se o NFC está ligado nas configurações do celular.'
-    : n === 'NotSupportedError' ? 'Este celular não tem NFC, ele está desligado, ou esta etiqueta não é compatível.'
-    : n === 'NotReadableError' ? 'O NFC do celular está ocupado. Feche outros apps que usam NFC e tente de novo.'
-    : n === 'NetworkError' ? 'A etiqueta se afastou antes de terminar. Encoste de novo e segure parado até confirmar.'
-    : 'Não deu para usar a etiqueta. Encoste de novo e segure parado até confirmar.';
-  return `${base}${n ? ` (${n}${m ? `: ${m}` : ''})` : ''}`;
-};
-
 function GravarEtiqueta({ onClose }: { onClose: () => void }) {
   const toast = useToast();
-  const { base, publico } = useEnderecoPonto();
   const [passo, setPasso] = useState<Passo>('ler');
   const [lendo, setLendo] = useState(false);
   const [lida, setLida] = useState<Lida | null>(null);
@@ -209,7 +170,9 @@ function GravarEtiqueta({ onClose }: { onClose: () => void }) {
     try {
       if (!leitor.current) leitor.current = new window.NDEFReader();
       const nfc = leitor.current;
-      await nfc.write({ records: [{ recordType: 'url', data: `${base}/ponto/marcar?c=${criada.codigo}` }] }, { overwrite: true });
+      // Só o código, sem link: a etiqueta não abre nada sozinha. Ela só marca o ponto pela tela
+      // "Marcar ponto por NFC" do app (o leitor fica desligado fora dela).
+      await nfc.write({ records: [{ recordType: 'text', data: criada.codigo, lang: 'pt' }] }, { overwrite: true });
       let travou = false;
       if (travar && nfc.makeReadOnly) {
         try { await nfc.makeReadOnly(); travou = true; } catch { /* algumas etiquetas não travam: segue gravada */ }
@@ -308,11 +271,6 @@ function GravarEtiqueta({ onClose }: { onClose: () => void }) {
             <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={travar} onChange={(e) => setTravar(e.target.checked)} />
             <span><b>Travar a etiqueta depois de gravar</b>: ninguém consegue trocar o conteúdo dela. Não dá para desfazer: depois disso ela nunca mais pode ser apagada ou regravada.</span>
           </label>
-          {!publico && (
-            <Alert tone="warning">
-              O sistema ainda não tem o link seguro da internet ligado: a etiqueta vai abrir <b>{base}</b>, que só funciona com o celular na rede da empresa.
-            </Alert>
-          )}
         </div>
       )}
 
@@ -335,7 +293,7 @@ function GravarEtiqueta({ onClose }: { onClose: () => void }) {
       {passo === 'feito' && (
         <div className="space-y-3 text-steel-700">
           <Alert tone="success">Etiqueta de <b>{tipo && TIPOS[tipo].label.toLowerCase()}</b> gravada.</Alert>
-          <p>Cole a etiqueta no lugar. Para marcar o ponto, o funcionário <b>desbloqueia o celular e encosta na etiqueta</b>: o ponto abre e é registrado sozinho.</p>
+          <p>Cole a etiqueta no lugar. Para marcar o ponto, o funcionário abre <b>Ponto › Marcar ponto por NFC</b> no app e <b>aproxima o celular da etiqueta</b>, como num pagamento por aproximação.</p>
           <p className="text-sm text-steel-500">Se a etiqueta sumir ou for copiada, desative ela na lista.</p>
         </div>
       )}

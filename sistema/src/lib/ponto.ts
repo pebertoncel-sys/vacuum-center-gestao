@@ -74,7 +74,10 @@ export function extrairCodigo(texto: string): string | null {
 }
 
 export interface ResultadoPonto { id: string; kind: TipoMarcacao; punched_at: string; nome: string }
-export async function registrarPonto(codigo: string): Promise<ResultadoPonto> {
+export async function registrarPonto(codigo: string, peloAppNfc = false): Promise<ResultadoPonto> {
+  if (codigo.startsWith('VCPN-')) {
+    return unwrap(await supabase.rpc('registrar_ponto_nfc', { p_codigo: codigo, p_pelo_app: peloAppNfc })) as ResultadoPonto;
+  }
   return unwrap(await supabase.rpc('registrar_ponto', { p_codigo: codigo })) as ResultadoPonto;
 }
 

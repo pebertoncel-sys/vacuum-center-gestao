@@ -6,10 +6,13 @@
 .tema-escuro .bg-emerald-50{background-color:rgba(16,185,129,0.12)}
 .tema-escuro .bg-emerald-50\/50{background-color:rgba(16,185,129,0.06)}
 .tema-escuro .bg-heat-100{background-color:rgba(63,96,187,0.18)}
+.tema-escuro .bg-heat-200\/60{background-color:rgba(63,96,187,0.168)}
+.tema-escuro .bg-heat-300\/50{background-color:rgba(63,96,187,0.225)}
 .tema-escuro .bg-heat-50{background-color:rgba(63,96,187,0.12)}
 .tema-escuro .bg-heat-50\/40{background-color:rgba(63,96,187,0.048)}
 .tema-escuro .bg-heat-50\/60{background-color:rgba(63,96,187,0.072)}
 .tema-escuro .bg-heat-500{background-color:rgba(63,96,187,1)}
+.tema-escuro .bg-heat-600{background-color:rgba(49,73,155,1)}
 .tema-escuro .bg-red-50{background-color:rgba(239,68,68,0.12)}
 .tema-escuro .bg-red-50\/50{background-color:rgba(239,68,68,0.06)}
 .tema-escuro .bg-red-50\/60{background-color:rgba(239,68,68,0.072)}

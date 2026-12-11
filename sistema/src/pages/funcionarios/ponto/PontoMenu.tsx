@@ -1,19 +1,20 @@
 // Ponto do funcionário em menu simples: Entrada ou saída · Intervalo · Consultar horas trabalhadas.
 // Cada opção abre a sua própria página (/funcionarios/ponto/entrada-saida, /intervalo, /horas).
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, CheckCircle2, ChevronRight, Clock, Coffee, FilePenLine, LogIn, ScanLine, Timer } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Clock, Coffee, FilePenLine, LogIn, Nfc, ScanLine, Timer, XCircle } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { toIsoDate } from '@/lib/format';
 import {
   extrairCodigo, formatarMinutos, hora, periodo, registrarPonto, resumir, situacaoAgora, TIPO_MARCACAO, usePontoDias,
   type DiaPonto, type ResultadoPonto,
 } from '@/lib/ponto';
+import { motivoErro, podeGravarNfc, textoDaLeitura } from '@/lib/nfc';
 import { Card, StatCard } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
-import { QueryState } from '@/components/ui/Feedback';
+import { Alert, QueryState } from '@/components/ui/Feedback';
 import { Leitor, podeLerCodigo } from '@/components/ui/Mobile';
 import { useToast } from '@/components/ui/Toast';
 import { DiasTabela, FiltroPeriodo } from './PontoComum';
@@ -91,6 +92,10 @@ export function PontoMenu() {
         <Opcao to="/funcionarios/ponto/intervalo" icone={<Coffee className="h-7 w-7" aria-hidden />}
           titulo="Intervalo" destaque={agora.estado === 'intervalo'}
           texto={agora.estado === 'intervalo' ? 'Voltar do intervalo.' : 'Sair para o almoço ou café.'} />
+        {podeGravarNfc() && (
+          <Opcao to="/funcionarios/ponto/nfc" icone={<Nfc className="h-7 w-7" aria-hidden />}
+            titulo="Marcar ponto por NFC" texto="Aproxime o celular da etiqueta do ponto, como num pagamento." />
+        )}
         <Opcao to="/funcionarios/ponto/horas" icone={<Timer className="h-7 w-7" aria-hidden />}
           titulo="Consultar horas trabalhadas" texto="Dias, horas, faltas e saldo do mês." />
         <Opcao to="/funcionarios/ponto/ajustes" icone={<FilePenLine className="h-7 w-7" aria-hidden />}
@@ -193,6 +198,131 @@ export function PontoAjustesPage() {
     <div className="mx-auto max-w-3xl">
       <Topo titulo="Ajustes do ponto" descricao="Seu ponto só muda com a sua autorização." />
       <AjustesDoFuncionario />
+    </div>
+  );
+}
+
+/**
+ * Marcar ponto por NFC: o leitor de NFC só fica ligado enquanto esta tela está aberta
+ * (como pagar por aproximação). Fora dela a etiqueta não faz nada.
+ */
+export function PontoNfcPage() {
+  const qc = useQueryClient();
+  const { access } = useAuth();
+  const { hoje, agora } = useHoje();
+  const [estado, setEstado] = useState<'ativando' | 'pronto' | 'tocar' | 'registrando' | 'feito' | 'erro' | 'sem-nfc'>(
+    podeGravarNfc() ? 'ativando' : 'sem-nfc');
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [feito, setFeito] = useState<ResultadoPonto | null>(null);
+  const escuta = useRef<AbortController | null>(null);
+
+  const parar = () => { escuta.current?.abort(); escuta.current = null; };
+
+  const ligar = async () => {
+    if (!window.NDEFReader) { setEstado('sem-nfc'); return; }
+    parar();
+    setAviso(null);
+    const c = new AbortController(); escuta.current = c;
+    const nfc = new window.NDEFReader();
+    let ocupado = false;
+    nfc.onreading = (ev) => {
+      if (ocupado) return;
+      const codigo = extrairCodigo(textoDaLeitura(ev));
+      if (!codigo?.startsWith('VCPN-')) { navigator.vibrate?.(150); setAviso('Esta etiqueta não é do ponto. Aproxime da etiqueta do ponto da empresa.'); return; }
+      ocupado = true;
+      parar();
+      setEstado('registrando');
+      registrarPonto(codigo, true)
+        .then((r) => { navigator.vibrate?.([40, 60, 40]); setFeito(r); setEstado('feito'); void qc.invalidateQueries({ queryKey: ['ponto-dias'] }); })
+        .catch((e: unknown) => { navigator.vibrate?.([150, 80, 150]); setAviso(e instanceof Error ? e.message : 'Não foi possível registrar o ponto.'); setEstado('erro'); });
+    };
+    nfc.onreadingerror = () => setAviso('Não deu para ler. Segure o celular parado perto da etiqueta.');
+    try {
+      await nfc.scan({ signal: c.signal });
+      setEstado('pronto');
+    } catch (e) {
+      const n = (e as Error).name;
+      if (n === 'AbortError') return;
+      // Primeira vez: o Chrome pede um toque para liberar o NFC.
+      if (n === 'NotAllowedError') { setEstado('tocar'); return; }
+      setAviso(motivoErro(e)); setEstado('erro');
+    }
+  };
+
+  useEffect(() => {
+    if (podeGravarNfc()) void ligar();
+    return () => parar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const proximoT = agora.estado === 'trabalhando' ? 'saída' : agora.estado === 'intervalo' ? 'volta do intervalo' : 'entrada';
+  const proximoI = agora.estado === 'intervalo' ? 'volta do intervalo' : agora.estado === 'trabalhando' ? 'início do intervalo' : null;
+  const nome = access?.profile.full_name ?? '';
+
+  return (
+    <div className="mx-auto max-w-md">
+      <Topo titulo="Marcar ponto por NFC" descricao="Aproxime o celular da etiqueta do ponto, como num pagamento por aproximação." />
+      {estado === 'feito' && feito ? (
+        <Card>
+          <div className="flex flex-col items-center gap-3 p-6 text-center">
+            <CheckCircle2 className="h-20 w-20 text-emerald-600" aria-hidden />
+            <p className="text-sm font-medium uppercase tracking-wide text-steel-500">Ponto registrado</p>
+            <p className="text-2xl font-semibold text-steel-900">{TIPO_MARCACAO[feito.kind].label}</p>
+            <p className="text-5xl font-semibold tabular-nums text-steel-900">{hora(feito.punched_at)}</p>
+            <Link to={VOLTAR} className="mt-2 w-full"><Button className="w-full">Voltar ao ponto</Button></Link>
+          </div>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {/* cartão do ponto */}
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-steel-900 via-steel-800 to-heat-800 p-5 text-white shadow-lg">
+            <p className="text-xs font-semibold uppercase tracking-widest text-white/70">Vacuum Center · Ponto</p>
+            <p className="mt-6 truncate text-xl font-semibold">{nome}</p>
+            <p className="text-sm text-white/70">{agora.estado === 'fora' ? 'Fora do expediente' : agora.estado === 'trabalhando' ? `Trabalhando desde ${hora(agora.desde)}` : `Em intervalo desde ${hora(agora.desde)}`}</p>
+            <Nfc className="absolute right-5 top-5 h-7 w-7 text-white/80" aria-hidden />
+          </div>
+
+          {/* área de aproximação */}
+          <div className="flex flex-col items-center gap-4 rounded-3xl border border-steel-200 bg-white px-4 py-8 text-center" aria-live="polite">
+            <div className="relative flex h-36 w-36 items-center justify-center">
+              {estado === 'pronto' && <>
+                <span className="absolute inset-0 animate-ping rounded-full bg-heat-200/60" />
+                <span className="absolute inset-4 animate-ping rounded-full bg-heat-300/50 [animation-delay:300ms]" />
+              </>}
+              <span className={clsx('relative flex h-24 w-24 items-center justify-center rounded-full',
+                estado === 'erro' ? 'bg-red-50 text-red-600' : estado === 'pronto' || estado === 'registrando' ? 'bg-heat-600 text-white' : 'bg-steel-100 text-steel-500')}>
+                {estado === 'erro' ? <XCircle className="h-12 w-12" aria-hidden /> : <Nfc className={clsx('h-12 w-12', estado === 'registrando' && 'animate-pulse')} aria-hidden />}
+              </span>
+            </div>
+            {estado === 'ativando' && <p className="text-steel-600">Ligando o NFC…</p>}
+            {estado === 'pronto' && <>
+              <p className="text-lg font-semibold text-steel-900">Aproxime da etiqueta</p>
+              <p className="text-sm text-steel-600">Encoste a parte de trás do celular na etiqueta do ponto e segure parado.</p>
+            </>}
+            {estado === 'registrando' && <p className="text-lg font-semibold text-steel-900">Registrando o ponto…</p>}
+            {estado === 'tocar' && <>
+              <p className="text-steel-700">Toque para ligar o NFC. Na primeira vez o Chrome pede permissão: toque em <b>Permitir</b>.</p>
+              <Button icon={<Nfc className="h-4 w-4" aria-hidden />} onClick={() => void ligar()}>Ligar NFC</Button>
+            </>}
+            {estado === 'erro' && <>
+              <p className="text-lg font-semibold text-steel-900">Ponto não registrado</p>
+              <Button icon={<Nfc className="h-4 w-4" aria-hidden />} onClick={() => void ligar()}>Tentar de novo</Button>
+            </>}
+            {estado === 'sem-nfc' && (
+              <p className="text-steel-700">Este aparelho não lê NFC pelo app. Use um celular <b>Android</b> com NFC ligado, no <b>Chrome</b>, abrindo o sistema pelo <b>link seguro (https)</b>. Ou marque pelo QR code.</p>
+            )}
+            {aviso && <Alert tone={estado === 'erro' ? 'error' : 'warning'}>{aviso}</Alert>}
+          </div>
+
+          {(estado === 'pronto' || estado === 'tocar' || estado === 'ativando') && (
+            <p className="text-center text-sm text-steel-600">
+              Etiqueta de entrada/saída: <b className="text-steel-900">{proximoT}</b>
+              {proximoI && <> · Etiqueta de intervalo: <b className="text-steel-900">{proximoI}</b></>}
+            </p>
+          )}
+          {hoje && <Situacao hoje={hoje} />}
+        </div>
+      )}
     </div>
   );
 }
