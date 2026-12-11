@@ -6,8 +6,9 @@ import { PontoMenu } from './ponto/PontoMenu';
 import { PontoHoras } from './ponto/PontoHoras';
 import { PontoQr } from './ponto/PontoQr';
 import { PontoTotens } from './ponto/PontoTotens';
+import { AjustesGestor, useAjustes } from './ponto/PontoAjustes';
 
-type Aba = 'horas' | 'qr' | 'totens' | 'meu';
+type Aba = 'horas' | 'ajustes' | 'qr' | 'totens' | 'meu';
 
 export function PontoPage() {
   const { can } = useAuth();
@@ -17,8 +18,10 @@ export function PontoPage() {
   const [aba, setAba] = useState<Aba>(() => {
     const a = params.get('aba') as Aba | null;
     if (!gestor || lerAoAbrir) return 'meu';
-    return a === 'qr' || a === 'meu' || a === 'totens' ? a : 'horas';
+    return a === 'qr' || a === 'meu' || a === 'totens' || a === 'ajustes' ? a : 'horas';
   });
+  const ajustes = useAjustes(null);
+  const abertos = (ajustes.data ?? []).filter((x) => x.status === 'AUTORIZADO' && gestor).length;
 
   return (
     <>
@@ -30,6 +33,7 @@ export function PontoPage() {
         <div className="mb-5">
           <Tabs value={aba} onChange={setAba} tabs={[
             { id: 'horas', label: 'Horas e faltas' },
+            { id: 'ajustes', label: 'Ajustes', count: abertos || undefined },
             { id: 'qr', label: 'QR codes do ponto' },
             { id: 'totens', label: 'Totens' },
             { id: 'meu', label: 'Meu ponto' },
@@ -37,6 +41,7 @@ export function PontoPage() {
         </div>
       )}
       {aba === 'horas' && gestor && <PontoHoras />}
+      {aba === 'ajustes' && gestor && <AjustesGestor />}
       {aba === 'qr' && gestor && <PontoQr />}
       {aba === 'totens' && gestor && <PontoTotens />}
       {(aba === 'meu' || !gestor) && <PontoMenu />}

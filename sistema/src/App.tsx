@@ -53,6 +53,7 @@ const MarcarPontoPage = page(() => import('@/pages/funcionarios/MarcarPontoPage'
 const PontoEntradaSaidaPage = page(() => import('@/pages/funcionarios/ponto/PontoMenu'), 'PontoEntradaSaidaPage');
 const PontoIntervaloPage = page(() => import('@/pages/funcionarios/ponto/PontoMenu'), 'PontoIntervaloPage');
 const PontoHorasPage = page(() => import('@/pages/funcionarios/ponto/PontoMenu'), 'PontoHorasPage');
+const PontoAjustesPage = page(() => import('@/pages/funcionarios/ponto/PontoMenu'), 'PontoAjustesPage');
 const TasksPage = page(() => import('@/pages/tarefas/TasksPage'), 'TasksPage');
 const MessagesPage = page(() => import('@/pages/mensagens/MessagesPage'), 'MessagesPage');
 const ExpensesPage = page(() => import('@/pages/financeiro/ExpensesPage'), 'ExpensesPage');
@@ -118,6 +119,7 @@ export default function App() {
           <Route path="funcionarios/ponto/entrada-saida" element={<Guard p="timeclock.punch"><PontoEntradaSaidaPage /></Guard>} />
           <Route path="funcionarios/ponto/intervalo" element={<Guard p="timeclock.punch"><PontoIntervaloPage /></Guard>} />
           <Route path="funcionarios/ponto/horas" element={<Guard p="timeclock.punch"><PontoHorasPage /></Guard>} />
+          <Route path="funcionarios/ponto/ajustes" element={<Guard p="timeclock.punch"><PontoAjustesPage /></Guard>} />
           <Route path="ponto/marcar" element={<Guard p="timeclock.punch"><MarcarPontoPage /></Guard>} />
 
           <Route path="gastos" element={<Guard p="expenses.read"><ExpensesPage /></Guard>} />

@@ -115,7 +115,7 @@ export function PontoHoras() {
   );
 }
 
-function DetalheFuncionario({ id, nome, dias, onClose }: { id: string; nome: string; dias: DiaPonto[]; onClose: () => void }) {
+export function DetalheFuncionario({ id, nome, dias, onClose, diaInicial }: { id: string; nome: string; dias: DiaPonto[]; onClose: () => void; diaInicial?: string }) {
   const [corrigindo, setCorrigindo] = useState<Marcacao | null>(null);
   const [lancando, setLancando] = useState<string | null>(null);
   const t = resumir(dias);
@@ -127,11 +127,11 @@ function DetalheFuncionario({ id, nome, dias, onClose }: { id: string; nome: str
     <Modal open onClose={onClose} size="lg" title={`Ponto de ${nome}`}
       description={`${t.diasTrabalhados} dia(s) trabalhado(s) · ${t.faltas} falta(s) · ${formatarMinutos(t.minutos)} trabalhadas · saldo ${formatarMinutos(t.saldo, true)}`}
       footer={<>
-        <Button variant="secondary" className="mr-auto" onClick={() => setLancando(toIsoDate(new Date()))}>Lançar marcação</Button>
+        <Button variant="secondary" className="mr-auto" onClick={() => setLancando(diaInicial ?? toIsoDate(new Date()))}>Lançar marcação</Button>
         <Button onClick={onClose}>Fechar</Button>
       </>}>
       <div className="space-y-3">
-        <Alert tone="info">Toque numa marcação para corrigir o horário ou anular. A correção não muda o salário; o original e o motivo ficam guardados.</Alert>
+        <Alert tone="info">Toque numa marcação para corrigir o horário ou anular. Só dá para mudar dias que o funcionário <b>autorizou</b> (Ponto › Ajustes). A correção não muda o salário; o original e o motivo ficam guardados.</Alert>
         {ordenados.length
           ? <DiasTabela dias={ordenados} onMarcacao={(m) => setCorrigindo(m)} onAdicionar={(d) => setLancando(d.dia)} />
           : <p className="py-6 text-center text-sm text-steel-500">Nenhuma marcação no período.</p>}

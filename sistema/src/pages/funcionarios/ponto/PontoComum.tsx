@@ -109,7 +109,7 @@ function useCorrecao(onClose: () => void) {
   });
 }
 
-const AVISO = 'A correção não muda o salário cadastrado. O horário original e o motivo ficam guardados, e o funcionário recebe um aviso.';
+const AVISO = 'Só vale para dias que o funcionário autorizou (Ponto › Ajustes). A correção não muda o salário cadastrado. O horário original e o motivo ficam guardados, e o funcionário recebe um aviso.';
 
 export function CorrigirModal({ m, nome, onClose }: { m: Marcacao; nome: string; onClose: () => void }) {
   const [tipo, setTipo] = useState<TipoMarcacao>(m.kind);

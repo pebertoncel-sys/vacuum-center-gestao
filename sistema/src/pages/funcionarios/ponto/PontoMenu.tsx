@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ArrowLeft, CheckCircle2, ChevronRight, Clock, Coffee, LogIn, ScanLine, Timer } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Clock, Coffee, FilePenLine, LogIn, ScanLine, Timer } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { toIsoDate } from '@/lib/format';
 import {
@@ -17,6 +17,7 @@ import { QueryState } from '@/components/ui/Feedback';
 import { Leitor, podeLerCodigo } from '@/components/ui/Mobile';
 import { useToast } from '@/components/ui/Toast';
 import { DiasTabela, FiltroPeriodo } from './PontoComum';
+import { AjustesDoFuncionario, useAjustes } from './PontoAjustes';
 
 const VOLTAR = '/funcionarios/ponto?aba=meu';
 
@@ -78,6 +79,8 @@ function Opcao({ to, icone, titulo, texto, destaque }: { to: string; icone: Reac
 /** O menu: situação de agora e as três opções. */
 export function PontoMenu() {
   const { hoje, agora } = useHoje();
+  const ajustes = useAjustes();
+  const esperando = (ajustes.data ?? []).filter((a) => a.status === 'AGUARDANDO').length;
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <Situacao hoje={hoje} />
@@ -90,6 +93,9 @@ export function PontoMenu() {
           texto={agora.estado === 'intervalo' ? 'Voltar do intervalo.' : 'Sair para o almoço ou café.'} />
         <Opcao to="/funcionarios/ponto/horas" icone={<Timer className="h-7 w-7" aria-hidden />}
           titulo="Consultar horas trabalhadas" texto="Dias, horas, faltas e saldo do mês." />
+        <Opcao to="/funcionarios/ponto/ajustes" icone={<FilePenLine className="h-7 w-7" aria-hidden />}
+          titulo="Ajustes do ponto" destaque={esperando > 0}
+          texto={esperando ? `${esperando} pedido(s) esperando sua autorização.` : 'Autorizar correções ou pedir uma alteração.'} />
       </nav>
     </div>
   );
@@ -177,6 +183,16 @@ function BaterPonto({ tipo }: { tipo: 'T' | 'I' }) {
         )}
       </div>
       {lendo && <Leitor onClose={() => setLendo(false)} onRead={(v) => { setLendo(false); bater.mutate(v); }} />}
+    </div>
+  );
+}
+
+/** Ajustes do ponto: autorizar correções da empresa, pedir alteração e ver o histórico. */
+export function PontoAjustesPage() {
+  return (
+    <div className="mx-auto max-w-3xl">
+      <Topo titulo="Ajustes do ponto" descricao="Seu ponto só muda com a sua autorização." />
+      <AjustesDoFuncionario />
     </div>
   );
 }

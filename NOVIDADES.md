@@ -4,6 +4,7 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Ajustes do ponto só com autorização do funcionário**: para corrigir, anular ou lançar marcações, a Administração/TI envia um pedido (período e motivo) e o funcionário autoriza no app, ciente de que o ponto pode ser corrigido (ou recusa). Ao **finalizar**, o período trava de novo e ele recebe o resumo do que mudou; nova mudança só com nova autorização. O funcionário também pode **pedir alteração** do próprio ponto em Ponto › Ajustes do ponto. Nova aba **Ajustes** no Ponto da Administração/TI.
 - **Entrar com o banco fora do ar**: quem já entrou no aparelho pelo menos uma vez consegue entrar mesmo com o banco desligado (o aparelho guarda só uma impressão protegida da senha, nunca a senha). A pessoa vê os dados guardados no aparelho e o que lançar fica na fila; quando o banco volta, o app entra de verdade sozinho e envia tudo. Quem já estava dentro continua dentro.
 - **O servidor não fecha mais quando o banco não responde**: o app continua abrindo e o servidor religa o banco sozinho (abre o Docker Desktop e liga o banco de novo).
 - **Celulares pelo Wi-Fi do hotspot** agora também guardam os dados no aparelho (antes isso só funcionava pelo link seguro da internet).
