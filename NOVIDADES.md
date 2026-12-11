@@ -4,6 +4,9 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 10/12/2026
+- **Sem tela branca**: depois de uma atualização, o app e o navegador se recuperam sozinhos ao voltar ou ao trocar de tela, em vez de ficarem brancos. Se uma tela der erro, só ela mostra o aviso com "Recarregar", e o menu continua funcionando.
+- **Tudo clicável**: em todas as telas, tocar numa linha abre o detalhe, o histórico ou a página dela, no celular e no computador. Nos Alertas, o item abre direto em Materiais. Os quadros de números de Alertas, Gastos e Pagamentos filtram a lista, e os de Setores abrem a Equipe. Os avisos de Notificações abrem inteiros.
+- No tema escuro, a logo **SENAI** mostra embaixo "Serviço Nacional de Aprendizagem Industrial".
 - **Equipe › Editar**: novo bloco **Salário e jornada**. Escolha **CLT** ou **CNPJ (PJ)** (com CNPJ e pagamento mensal ou por hora), horário de entrada e saída, intervalo e dias da semana. O sistema calcula na hora as horas por dia, semana e mês e o **valor da hora**. A lista da Equipe mostra contrato, jornada, valor da hora e tempo de casa. Só quem vê pagamentos enxerga esses dados, e toda mudança vai para a auditoria.
 - **Painel**: cada número agora é um atalho. Tocar em "OPs em aberto", "Pedidos em carteira", "Requisições", "Gastos do mês" e outros abre a página certa (cadastros pendentes já abrem filtrados). As linhas das OPs, os setores da equipe e os status dos equipamentos também abrem suas telas.
 - Celular: a conversa volta a abrir em tela inteira (a barra de baixo cobria o campo de mensagem e outros botões). No tema escuro, a logo passa a ser a do **SENAI**, e a conversa fica toda escura.

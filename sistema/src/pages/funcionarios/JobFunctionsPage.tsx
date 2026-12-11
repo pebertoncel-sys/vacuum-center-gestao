@@ -63,7 +63,7 @@ export function JobFunctionsPage() {
                 <td className="td">
                   <Can permission="employees.manage">
                     <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(f)} aria-label={`Editar ${f.name}`} />
+                      <Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(f)} data-principal aria-label={`Editar ${f.name}`} />
                       <Button size="sm" variant="ghost" icon={<Power className="h-3.5 w-3.5" aria-hidden />} onClick={() => toggle.mutate(f)} aria-label={f.active ? `Desativar ${f.name}` : `Reativar ${f.name}`} />
                     </div>
                   </Can>

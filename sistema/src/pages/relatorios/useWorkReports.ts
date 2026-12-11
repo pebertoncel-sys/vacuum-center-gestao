@@ -16,6 +16,13 @@ export function targetLabel(r: WorkReportRow) {
   return r.stage_label ?? r.maintenance_label ?? '—';
 }
 
+/** Para onde o vínculo do relatório leva (etapa da OP ou manutenção). */
+export function targetHref(r: WorkReportRow): string | null {
+  if (r.maintenance_order_id) return '/manutencao/cronograma';
+  if (r.production_stage_id) return '/producao';
+  return null;
+}
+
 /** Envia arquivos (balde "relatorios", pasta = id do relatório) e links para o relatório. */
 export async function enviarAnexosRelatorio(reportId: string, anexos: NovoAnexo[]) {
   const falhas: string[] = [];

@@ -1,3 +1,4 @@
+import { ErroGeral } from './ErroGeral';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
@@ -243,7 +244,8 @@ export function AppShell() {
       <ConnectionBar />
       <main id="conteudo" tabIndex={-1} className="px-4 pb-28 pt-4 outline-none sm:px-6 lg:ml-64 lg:px-10 lg:py-8">
         <div key={location.pathname} className="route-enter mx-auto max-w-7xl">
-          <Outlet />
+          {/* Erro numa tela fica só nela: menu, barras e as outras telas continuam funcionando */}
+          <ErroGeral tela key={location.pathname}><Outlet /></ErroGeral>
         </div>
       </main>
       <BottomNav onMenu={() => setMobileOpen(true)} />

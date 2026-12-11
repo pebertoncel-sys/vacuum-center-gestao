@@ -8,6 +8,10 @@ import { ToastProvider } from './components/ui/Toast';
 import './index.css';
 import './tema-senai.css';
 import { iniciarTelaCheiaAutomatica } from '@/lib/telaCheia';
+import { iniciarRecuperacao } from '@/lib/recuperacao';
+import { ErroGeral } from '@/components/layout/ErroGeral';
+
+iniciarRecuperacao();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,6 +25,7 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <ErroGeral>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ToastProvider>
@@ -30,6 +35,7 @@ createRoot(document.getElementById('root')!).render(
         </ToastProvider>
       </BrowserRouter>
     </QueryClientProvider>
+    </ErroGeral>
   </StrictMode>,
 );
 

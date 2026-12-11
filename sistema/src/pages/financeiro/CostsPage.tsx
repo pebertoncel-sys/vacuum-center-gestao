@@ -72,7 +72,7 @@ export function CostsPage() {
             {rows.map((c) => (
               <tr key={c.production_order_id}>
                 <td className="td">
-                  <button type="button" className="code font-medium underline-offset-2 hover:underline" onClick={() => setDetail(c)}>{c.code}</button>
+                  <button type="button" className="code font-medium underline-offset-2 hover:underline" onClick={() => setDetail(c)} data-principal>{c.code}</button>
                   <p className="text-xs text-steel-500">{c.title}</p>
                 </td>
                 <td className="td"><StatusBadge map={PRODUCTION_STATUS} value={c.status} /></td>

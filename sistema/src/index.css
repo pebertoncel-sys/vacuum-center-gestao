@@ -311,3 +311,22 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
 .stat-link:focus-visible { outline: 2px solid #315cdd; outline-offset: 2px; }
 .tema-senai .stat-link:hover { border-color: #7a0a12; }
 .tema-senai .stat-link:hover .stat-seta { color: #ff3b47; }
+
+/* Linhas de tabela que abrem algo: clicáveis por inteiro, no computador e no celular */
+.linha-clicavel { cursor: pointer; }
+.linha-clicavel:hover { background-color: #f3f6fd; }
+.linha-clicavel:active { background-color: #e9eefb; }
+.tema-senai .linha-clicavel:hover { background-color: #1a0a0c; }
+.tema-senai .linha-clicavel:active { background-color: #2a0c10; }
+@media (max-width: 1023px) {
+  .responsive-table tbody > tr.linha-clicavel { position: relative; }
+  .responsive-table tbody > tr.linha-clicavel::after { content: '›'; position: absolute; right: 12px; bottom: 8px; font-size: 20px; line-height: 1; color: #94a3b8; pointer-events: none; }
+}
+.stat-ativo { box-shadow: 0 0 0 2px #315cdd inset; }
+.tema-senai .stat-ativo { box-shadow: 0 0 0 2px #e30613 inset; }
+@media (max-width: 1023px) {
+  /* Tema SENAI: cartões das tabelas no celular também escuros */
+  .tema-senai .responsive-table tbody > tr { background: #141416; border-color: #26262b !important; box-shadow: none; }
+  .tema-senai .responsive-table tbody > tr > td::before { color: #9ca3af; }
+  .tema-senai .responsive-table tbody > tr.linha-clicavel::after { color: #ff3b47; }
+}

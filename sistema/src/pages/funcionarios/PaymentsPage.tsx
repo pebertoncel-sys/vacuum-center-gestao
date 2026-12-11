@@ -63,8 +63,8 @@ export function PaymentsPage() {
         }
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
-        <StatCard label="A pagar" value={formatCurrency(totals.pending)} tone={totals.pending ? 'warning' : 'success'} />
-        <StatCard label="Pago (registros listados)" value={formatCurrency(totals.paid)} tone="success" />
+        <StatCard onClick={() => setStatus((s) => (s === 'PENDENTE' ? '' : 'PENDENTE'))} ativo={status === 'PENDENTE'} label="A pagar" value={formatCurrency(totals.pending)} tone={totals.pending ? 'warning' : 'success'} />
+        <StatCard onClick={() => setStatus((s) => (s === 'PAGO' ? '' : 'PAGO'))} ativo={status === 'PAGO'} label="Pago (registros listados)" value={formatCurrency(totals.paid)} tone="success" />
       </div>
       <Card>
         <div className="flex gap-3 border-b border-steel-100 p-4">

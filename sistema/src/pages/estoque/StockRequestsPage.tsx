@@ -99,7 +99,7 @@ export function StockRequestsPage() {
             {rows.map((r) => (
               <tr key={r.id}>{sel.cell(r.id)}
                 <td className="td">
-                  <button type="button" className="code font-medium text-steel-800 underline-offset-2 hover:underline" onClick={() => setDetail(r)}>{r.code}</button>
+                  <button type="button" className="code font-medium text-steel-800 underline-offset-2 hover:underline" onClick={() => setDetail(r)} data-principal>{r.code}</button>
                   {r.requires_attention && OPEN.includes(r.status) && (
                     <span className="ml-2"><Badge tone="danger"><AlertTriangle className="h-3 w-3" aria-hidden />Saldo insuficiente</Badge></span>
                   )}

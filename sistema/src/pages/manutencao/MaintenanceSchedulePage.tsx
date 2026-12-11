@@ -69,7 +69,7 @@ export function MaintenanceSchedulePage() {
   const sel = useSelection(orders.data);
   const renderRows = (list: MaintenanceOrder[]) =>
     list.map((o) => (
-      <tr key={o.id}>
+      <tr key={o.id} data-href="/manutencao/maquinas?aba=instaladas" title="Ver a máquina e o histórico">
         {sel.cell(o.id, o.code)}
         <td className="td whitespace-nowrap">{formatDateTime(o.scheduled_for)}</td>
         <td className="td code">{o.code}</td>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -17,7 +17,7 @@ import { Field, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
-import { enviarAnexosRelatorio, targetLabel, useWorkReports } from './useWorkReports';
+import { enviarAnexosRelatorio, targetHref, targetLabel, useWorkReports } from './useWorkReports';
 import { ListaAnexos, SeletorAnexos, type NovoAnexo } from '@/components/ui/Anexos';
 
 export function MyWorkReportsPage() {
@@ -53,12 +53,12 @@ export function MyWorkReportsPage() {
                     )}
                   </div>
                 </td>
-                <td className="td code text-xs">{targetLabel(r)}</td>
+                <td className="td code text-xs">{targetHref(r) ? <Link to={targetHref(r)!} className="hover:underline">{targetLabel(r)}</Link> : targetLabel(r)}</td>
                 <td className="td"><StatusBadge map={WORK_REPORT_STATUS} value={r.status} /></td>
                 <td className="td">
                   <div className="flex justify-end">
                     {r.status === 'DEVOLVIDO' && (
-                      <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(r)}>Corrigir</Button>
+                      <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(r)} data-principal>Corrigir</Button>
                     )}
                   </div>
                 </td>

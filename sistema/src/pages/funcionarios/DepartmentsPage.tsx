@@ -77,8 +77,8 @@ export function DepartmentsPage() {
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <StatCard label="Setores ativos" value={(departments.data ?? []).filter((d) => d.active).length} tone="info" />
-        <StatCard label="Funcionários vinculados" value={(employees.data?.length ?? 0) - unassigned} tone="success" />
-        <StatCard label="Sem setor" value={unassigned} tone={unassigned ? 'warning' : 'success'} hint="Defina em Funcionários › Equipe" />
+        <StatCard to="/funcionarios" label="Funcionários vinculados" value={(employees.data?.length ?? 0) - unassigned} tone="success" />
+        <StatCard to="/funcionarios?setor=__none__" label="Sem setor" value={unassigned} tone={unassigned ? 'warning' : 'success'} hint="Defina em Funcionários › Equipe" />
       </div>
       <Card>
         <QueryState isLoading={departments.isLoading} error={departments.error} isEmpty={!departments.data?.length} emptyTitle="Nenhum setor cadastrado">
@@ -139,7 +139,7 @@ export function DepartmentsPage() {
                 <td className="td">
                   <Can permission="employees.manage">
                     <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(d)} aria-label={`Editar ${d.name}`} />
+                      <Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(d)} aria-label={`Editar ${d.name}`} data-principal />
                       <Button size="sm" variant="ghost" icon={<Power className="h-3.5 w-3.5" aria-hidden />} onClick={() => toggle.mutate(d)} aria-label={d.active ? `Desativar ${d.name}` : `Reativar ${d.name}`} />
                     </div>
                   </Can>

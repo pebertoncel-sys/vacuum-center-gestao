@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Undo2 } from 'lucide-react';
@@ -13,7 +14,7 @@ import { Field, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
-import { targetLabel, useWorkReports } from './useWorkReports';
+import { targetHref, targetLabel, useWorkReports } from './useWorkReports';
 import { ListaAnexos } from '@/components/ui/Anexos';
 
 type TabId = 'pending' | 'APROVADO' | 'DEVOLVIDO';
@@ -59,7 +60,7 @@ export function ReviewWorkReportsPage() {
                 <td className="td whitespace-nowrap text-xs">{formatDateTime(r.submitted_at)}</td>
                 <td className="td"><StatusBadge map={WORK_REPORT_RESULT} value={r.result} /></td>
                 <td className="td"><p className="max-w-md whitespace-pre-line">{r.description}</p><ListaAnexos bucket="relatorios" itens={r.attachments ?? []} /></td>
-                <td className="td code text-xs">{targetLabel(r)}</td>
+                <td className="td code text-xs">{targetHref(r) ? <Link to={targetHref(r)!} className="hover:underline">{targetLabel(r)}</Link> : targetLabel(r)}</td>
                 <td className="td">
                   {tab === 'pending' ? (
                     <StatusBadge map={WORK_REPORT_STATUS} value={r.status} />

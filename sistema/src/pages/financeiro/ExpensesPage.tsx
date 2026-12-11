@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatCurrency, formatDate, toIsoDate } from '@/lib/format';
@@ -69,8 +70,8 @@ export function ExpensesPage() {
       />
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <StatCard label="Total no período filtrado" value={formatCurrency(total)} tone="info" hint={`${rows.length} lançamentos`} />
-        <StatCard label="Gastos do mês" value={formatCurrency(thisMonth)} tone="accent" />
-        <StatCard label="Maior categoria" value={byCategory[0]?.name ?? '—'} hint={byCategory[0] ? formatCurrency(byCategory[0].value) : undefined} />
+        <StatCard onClick={() => { setFrom(monthStart(0)); setTo(toIsoDate(new Date())); }} ativo={from === monthStart(0)} label="Gastos do mês" value={formatCurrency(thisMonth)} tone="accent" />
+        <StatCard label="Maior categoria" onClick={() => { const k = Object.entries(EXPENSE_CATEGORY).find(([, l]) => l === byCategory[0]?.name)?.[0] as ExpenseCategory | undefined; if (k) setCategory((c) => (c === k ? '' : k)); }} ativo={!!category && EXPENSE_CATEGORY[category] === byCategory[0]?.name} value={byCategory[0]?.name ?? '—'} hint={byCategory[0] ? formatCurrency(byCategory[0].value) : undefined} />
       </div>
 
       {byCategory.length > 0 && (
@@ -112,7 +113,7 @@ export function ExpensesPage() {
                   {e.notes && <p className="text-xs text-steel-500">{e.notes}</p>}
                 </td>
                 <td className="td">{e.departments?.name ?? '—'}</td>
-                <td className="td code">{e.production_orders?.code ?? '—'}</td>
+                <td className="td code">{e.production_orders?.code && e.production_order_id ? <Link to={`/producao/ordens/${e.production_order_id}`} className="hover:underline">{e.production_orders.code}</Link> : '—'}</td>
                 <td className="td text-right tabular-nums">{formatCurrency(Number(e.amount))}</td>
               </tr>
             ))}

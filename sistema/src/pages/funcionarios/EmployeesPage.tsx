@@ -27,7 +27,7 @@ export function EmployeesPage() {
   const employees = useEmployees();
   const departments = useDepartments();
   const [search, setSearch] = useState('');
-  const [department, setDepartment] = useState('');
+  const [department, setDepartment] = useState(() => new URLSearchParams(window.location.search).get('setor') ?? '');
   const [editing, setEditing] = useState<EmployeeRow | null>(null);
   const [tarefaPara, setTarefaPara] = useState<string | null>(null);
   const { access, can } = useAuth();
@@ -104,7 +104,7 @@ export function EmployeesPage() {
                       <Button size="sm" icon={<ListPlus className="h-3.5 w-3.5" aria-hidden />} onClick={() => setTarefaPara(e.id)}>Tarefa</Button>
                     )}
                     <Can permission="employees.manage">
-                      <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(e)}>Editar</Button>
+                      <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(e)} data-principal>Editar</Button>
                     </Can>
                   </div>
                 </td>

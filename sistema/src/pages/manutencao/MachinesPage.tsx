@@ -18,7 +18,7 @@ import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 
 export function MachinesPage() {
-  const [tab, setTab] = useState<'models' | 'installed'>('models');
+  const [tab, setTab] = useState<'models' | 'installed'>(() => (new URLSearchParams(window.location.search).get('aba') === 'instaladas' ? 'installed' : 'models'));
   return (
     <>
       <PageHeader eyebrow="Manutenção e Suporte" title="Fichas técnicas" description="Catálogo de modelos (automáticas, semiautomáticas e seladoras) e o histórico de cada máquina instalada em cliente." />
@@ -161,7 +161,7 @@ function InstalledTab() {
                 <td className="td">{m.customers?.name}</td>
                 <td className="td">{formatDate(m.installed_at)}</td>
                 <td className="td">{m.warranty_until ? <Badge tone={inWarranty ? 'success' : 'neutral'}>{inWarranty ? `Até ${formatDate(m.warranty_until)}` : 'Vencida'}</Badge> : '—'}</td>
-                <td className="td text-right"><Button size="sm" variant="secondary" onClick={() => setSelected(m)}>Histórico</Button></td>
+                <td className="td text-right"><Button size="sm" variant="secondary" onClick={() => setSelected(m)} data-principal>Histórico</Button></td>
               </tr>
             );
           })}

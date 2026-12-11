@@ -43,7 +43,7 @@ export function CustomersPage() {
                 <td className="td code">{formatCnpj(c.cnpj)}</td>
                 <td className="td text-steel-600"><div className="flex flex-wrap items-center justify-end gap-3 sm:justify-start"><div><p>{c.email ?? '—'}</p><p className="text-xs">{c.phone}</p></div><ContactLinks phone={c.phone} email={c.email} nome={c.name} /></div></td>
                 <td className="td text-steel-600">{c.city ? `${c.city}/${c.state ?? ''}` : '—'}</td>
-                <td className="td text-right"><Can permission="orders.write"><Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(c)}>Editar</Button></Can></td>
+                <td className="td text-right"><Can permission="orders.write"><Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(c)} data-principal>Editar</Button></Can></td>
               </tr>
             ))}
           </Table>

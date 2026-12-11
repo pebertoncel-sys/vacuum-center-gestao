@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import clsx from 'clsx';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import type { Tone } from '@/lib/labels';
 
@@ -51,7 +51,7 @@ export function Card({ title, actions, children, className, bodyClassName }: { t
   );
 }
 
-export function StatCard({ label, value, hint, tone = 'neutral', icon, className, to }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode; className?: string; to?: string }) {
+export function StatCard({ label, value, hint, tone = 'neutral', icon, className, to, onClick, ativo }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode; className?: string; to?: string; onClick?: () => void; ativo?: boolean }) {
   const corpo = (
     <>
       <span className={clsx('absolute inset-y-0 left-0 w-1', dotClass[tone])} aria-hidden />
@@ -61,10 +61,15 @@ export function StatCard({ label, value, hint, tone = 'neutral', icon, className
       </div>
       <p className="mt-2 text-2xl font-semibold tabular-nums text-steel-900">{value}</p>
       {hint && <p className="mt-1 text-xs text-steel-500">{hint}</p>}
-      {to && <ChevronRight className="stat-seta absolute bottom-3 right-3 h-4 w-4 text-steel-300" aria-hidden />}
+      {(to || onClick) && <ChevronRight className="stat-seta absolute bottom-3 right-3 h-4 w-4 text-steel-300" aria-hidden />}
     </>
   );
   // Com "to", o quadro inteiro vira um atalho para a página daquele número.
+  // Com "onClick", o quadro filtra a lista da própria tela (toque de novo para tirar o filtro)
+  if (onClick) {
+    return <button type="button" onClick={onClick} aria-pressed={!!ativo}
+      className={clsx('card stat-card stat-link relative block w-full overflow-hidden p-4 text-left', ativo && 'stat-ativo', className)}>{corpo}</button>;
+  }
   return to
     ? <Link to={to} className={clsx('card stat-card stat-link relative block overflow-hidden p-4', className)}>{corpo}</Link>
     : <div className={clsx('card stat-card relative overflow-hidden p-4', className)}>{corpo}</div>;
@@ -100,11 +105,25 @@ function rotularCelulas(table: HTMLTableElement) {
       if (cel.colSpan > 1 && !cel.hasAttribute('data-full')) cel.setAttribute('data-full', '');
       col += cel.colSpan || 1;
     });
+    // Linha que abre algo (detalhe, histórico ou página): fica clicável por inteiro
+    const abre = alvoDaLinha(tr as HTMLTableRowElement) !== null;
+    if (abre !== tr.classList.contains('linha-clicavel')) tr.classList.toggle('linha-clicavel', abre);
   });
 }
 
+/** O que tocar na linha abre: data-href da linha, o botão marcado data-principal ou o primeiro link interno. */
+function alvoDaLinha(tr: HTMLTableRowElement): string | HTMLElement | null {
+  if (tr.dataset.href) return tr.dataset.href;
+  const principal = tr.querySelector<HTMLElement>('[data-principal]:not(:disabled)');
+  if (principal) return principal;
+  return tr.querySelector<HTMLAnchorElement>('a[href^="/"]');
+}
+
+const INTERATIVO = 'a, button, input, select, textarea, label, summary, [role=button], [role=checkbox], [role=switch], [contenteditable]';
+
 export function Table({ head, children, caption }: { head: ReactNode; children: ReactNode; caption?: string }) {
   const ref = useRef<HTMLTableElement>(null);
+  const navigate = useNavigate();
   useEffect(() => {
     const t = ref.current;
     if (!t) return;
@@ -120,7 +139,15 @@ export function Table({ head, children, caption }: { head: ReactNode; children: 
         <thead className="bg-steel-50/60">
           <tr>{head}</tr>
         </thead>
-        <tbody className="divide-y divide-steel-100">{children}</tbody>
+        <tbody className="divide-y divide-steel-100" onClick={(e) => {
+          const el = e.target as HTMLElement;
+          if (el.closest(INTERATIVO) || window.getSelection()?.toString()) return; // botões e textos selecionados seguem normais
+          const tr = el.closest('tr');
+          const alvo = tr && alvoDaLinha(tr);
+          if (!alvo) return;
+          if (typeof alvo === 'string') navigate(alvo);
+          else alvo.click();
+        }}>{children}</tbody>
       </table>
     </div>
   );

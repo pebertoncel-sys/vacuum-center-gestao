@@ -72,7 +72,7 @@ export function ToolingPage() {
                 <td className="td"><span className="inline-flex items-center gap-1 text-steel-700"><MapPin className="h-3.5 w-3.5 text-steel-400" aria-hidden />{t.location}</span></td>
                 <td className="td"><StatusBadge map={TOOL_STATUS} value={t.status} /></td>
                 <td className="td text-right">
-                  <Button size="sm" variant="secondary" onClick={() => setMoving(t)}>Detalhes</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setMoving(t)} data-principal>Detalhes</Button>
                 </td>
               </tr>
             ))}

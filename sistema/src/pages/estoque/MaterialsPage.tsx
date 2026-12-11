@@ -22,7 +22,7 @@ import { useToast } from '@/components/ui/Toast';
 
 export function MaterialsPage() {
   const [category, setCategory] = useState<MaterialCategory | ''>('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('busca') ?? '');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Material | null>(null);
   const [moving, setMoving] = useState<{ material: Material; kind: MovementKind } | null>(null);
@@ -134,7 +134,7 @@ export function MaterialsPage() {
                           </>
                         )}
                       </Can>
-                      <Button size="sm" variant="ghost" icon={<History className="h-3.5 w-3.5" aria-hidden />} onClick={() => setHistory(m)} aria-label={`Histórico de ${m.sku}`} />
+                      <Button size="sm" variant="ghost" icon={<History className="h-3.5 w-3.5" aria-hidden />} onClick={() => setHistory(m)} aria-label={`Histórico de ${m.sku}`} data-principal />
                     </div>
                   </td>
                 </tr>
