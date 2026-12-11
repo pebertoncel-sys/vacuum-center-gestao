@@ -236,7 +236,7 @@ export function AtalhosMobile() {
         {mostrar.map((i) => <Bloco key={i.path} item={i} n={cont[i.path]} />)}
       </div>
       {itens.length > 8 && (
-        <button type="button" onClick={() => setTudo((v) => !v)} className="mt-2 w-full py-1 text-center text-xs font-semibold text-heat-600">
+        <button type="button" onClick={() => setTudo((v) => !v)} className="alvo-toque mt-2 w-full py-1 text-center text-xs font-semibold text-heat-600">
           {tudo ? 'Mostrar menos' : `Ver tudo (${itens.length})`}
         </button>
       )}

@@ -218,7 +218,7 @@ export function AppShell() {
   useEffect(() => { const t = window.setTimeout(precarregarTelas, 2500); return () => window.clearTimeout(t); }, []);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-dvh">
       <a href="#conteudo" className="skip-link">
         Pular para o conteúdo
       </a>

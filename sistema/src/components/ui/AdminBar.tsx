@@ -42,14 +42,16 @@ export function useSelection<T extends { id: string | number }>(rows: T[] | unde
     /** Coloque no começo do cabeçalho da tabela. */
     head: enabled ? (
       <th className="th w-8">
-        <input type="checkbox" className="h-4 w-4" checked={allOn} onChange={toggleAll} aria-label="Selecionar todos" />
+        <label className="alvo-caixa"><input type="checkbox" className="h-4 w-4" checked={allOn} onChange={toggleAll} aria-label="Selecionar todos" /></label>
       </th>
     ) : null,
     /** Coloque no começo de cada linha. */
     cell: (id: string | number, label?: string) => (enabled ? (
       <td className="td w-8">
-        <input type="checkbox" className="h-4 w-4" checked={current.has(String(id))} onChange={() => toggle(id)}
-          onClick={(e) => e.stopPropagation()} aria-label={`Selecionar ${label ?? id}`} />
+        <label className="alvo-caixa" onClick={(e) => e.stopPropagation()}>
+          <input type="checkbox" className="h-4 w-4" checked={current.has(String(id))} onChange={() => toggle(id)}
+            onClick={(e) => e.stopPropagation()} aria-label={`Selecionar ${label ?? id}`} />
+        </label>
       </td>
     ) : null),
   };

@@ -250,7 +250,7 @@ export function TasksPage() {
       <div className="my-4 flex flex-wrap gap-2">
         {(['pendentes', 'feitas', 'todas'] as Filtro[]).map((f) => (
           <button key={f} type="button" onClick={() => setFiltro(f)}
-            className={`rounded-full px-3 py-1 text-sm font-medium ${filtro === f ? 'bg-steel-900 text-white' : 'bg-steel-100 text-steel-700 hover:bg-steel-200'}`}>
+            className={`alvo-toque rounded-full px-3 py-1 text-sm font-medium ${filtro === f ? 'bg-steel-900 text-white' : 'bg-steel-100 text-steel-700 hover:bg-steel-200'}`}>
             {f === 'pendentes' ? 'Pendentes' : f === 'feitas' ? 'Feitas e canceladas' : 'Todas'}
           </button>
         ))}

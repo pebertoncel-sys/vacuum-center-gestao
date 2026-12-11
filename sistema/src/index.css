@@ -394,3 +394,16 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
 .tema-escuro .catalogStrip button[aria-pressed=true] { border-color: #9ab8fa; }
 .tema-escuro .studioControls button { background: #0d152c; color: #d6deec; border-color: #2b3860; }
 .tema-escuro .studioControls button[aria-pressed=true] { background: #31499b; color: #fff; }
+
+/* Celular e tablet (toque): área de toque maior em botões e links pequenos, sem mudar a aparência.
+   No computador (mouse) nada muda. A Apple recomenda pelo menos 44 px para o dedo. */
+@media (pointer: coarse) {
+  .alvo-toque { position: relative; }
+  .alvo-toque::after { content: ""; position: absolute; inset: -10px -4px; }
+  .alvo-caixa { display: inline-flex; flex: none; max-width: none; padding: 11px; margin: -11px; }
+  .responsive-table tbody > tr > td > .alvo-caixa { min-width: 44px; max-width: none; }
+  input[type=checkbox], input[type=radio] { min-width: 22px; min-height: 22px; }
+}
+
+/* Navegadores antigos que não conhecem "dvh" usam a altura comum da tela */
+@supports not (min-height: 100dvh) { .min-h-dvh { min-height: 100vh; } }

@@ -150,7 +150,7 @@ export function UsersPage() {
                   type="button"
                   aria-pressed={statusFilter === s}
                   onClick={() => setStatusFilter(s)}
-                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium ${statusFilter === s ? 'bg-steel-800 text-white' : 'bg-steel-100 text-steel-700 hover:bg-steel-200'}`}
+                  className={`alvo-toque rounded-md px-2.5 py-1.5 text-xs font-medium ${statusFilter === s ? 'bg-steel-800 text-white' : 'bg-steel-100 text-steel-700 hover:bg-steel-200'}`}
                 >
                   {s === 'ALL' ? 'Todos' : USER_STATUS[s].label}
                   {s !== 'ALL' && counts[s] ? ` (${counts[s]})` : ''}
