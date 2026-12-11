@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { Coffee, LogIn, Nfc, Power, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
-import { lerRegistro, motivoErro, podeGravarNfc, type LeitorNfc, type RegistroNfc } from '@/lib/nfc';
+import { lerRegistro, motivoErro, podeGravarNfc, TIPO_REGISTRO_PONTO, type LeitorNfc, type RegistroNfc } from '@/lib/nfc';
 import { Badge, Card, Table } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Form';
@@ -148,15 +148,19 @@ function GravarEtiqueta({ onClose }: { onClose: () => void }) {
   const ler = async () => {
     if (!window.NDEFReader) return;
     setErro(null); setLida(null); setLendo(true); setPasso('ler');
+    ocupado.current = false;
+    // Já está escutando: só espera a próxima leitura (desligar e religar com a etiqueta
+    // encostada faria o Android entregá-la para outro app).
+    if (escuta.current) return;
     try {
       if (!leitor.current) leitor.current = new window.NDEFReader();
       const nfc = leitor.current;
-      parar();
       const c = new AbortController(); escuta.current = c;
       nfc.onreading = (ev) => { void aoLer(ev.serialNumber || null, ev.message?.records ?? []); };
       nfc.onreadingerror = () => { void aoLer(null, null); };
       await nfc.scan({ signal: c.signal });
     } catch (e) {
+      escuta.current = null;
       setLendo(false);
       if ((e as Error).name !== 'AbortError') setErro(motivoErro(e));
     }
@@ -174,29 +178,32 @@ function GravarEtiqueta({ onClose }: { onClose: () => void }) {
     onClose();
   };
 
-  // "Sim, apagar e gravar": apaga tudo da etiqueta e grava só o link do ponto.
+  // "Sim, apagar e gravar": apaga tudo da etiqueta e grava só o código do ponto.
   const gravar = async () => {
     if (!criada || !window.NDEFReader) return;
     setErro(null); setGravando(true); ocupado.current = true;
     try {
       if (!leitor.current) leitor.current = new window.NDEFReader();
       const nfc = leitor.current;
-      // Só o código, sem link: a etiqueta não abre nada sozinha. Ela só marca o ponto pela tela
-      // "Marcar ponto por NFC" do app (o leitor fica desligado fora dela).
-      await nfc.write({ records: [{ recordType: 'text', data: criada.codigo, lang: 'pt' }] }, { overwrite: true });
+      // Só o código, num tipo próprio da Vacuum Center (não é link nem texto comum): nenhum outro
+      // app do celular se candidata a abrir a etiqueta. Ela só marca o ponto pela tela
+      // "Marcar ponto por NFC" do app.
+      await nfc.write({ records: [{ recordType: TIPO_REGISTRO_PONTO, data: new TextEncoder().encode(criada.codigo) }] }, { overwrite: true });
       let travou = false;
       if (travar && nfc.makeReadOnly) {
         try { await nfc.makeReadOnly(); travou = true; } catch { /* algumas etiquetas não travam: segue gravada */ }
       }
       unwrap(await supabase.rpc('ponto_nfc_confirmar', { p_id: criada.id, p_gravou: true }));
-      parar();
+      // Não desliga o NFC aqui: ele só desliga ao fechar a janela (a etiqueta ainda está encostada).
+      ocupado.current = true;
       navigator.vibrate?.([40, 60, 40]);
       setPasso('feito');
       toast.success(travar && !travou ? 'Etiqueta gravada (esta etiqueta não permitiu travar).' : 'Etiqueta gravada.');
     } catch (e) {
+      ocupado.current = false;
       setErro(motivoErro(e));
     } finally {
-      setGravando(false); ocupado.current = false;
+      setGravando(false);
     }
   };
 

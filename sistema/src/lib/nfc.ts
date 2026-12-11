@@ -5,12 +5,15 @@ export interface RegistroNfc { recordType: string; mediaType?: string; encoding?
 export interface LeituraNfc { serialNumber?: string; message?: { records: RegistroNfc[] } }
 export interface LeitorNfc {
   scan: (opts?: { signal?: AbortSignal }) => Promise<void>;
-  write: (msg: { records: { recordType: string; data: string; lang?: string }[] }, opts?: { overwrite?: boolean; signal?: AbortSignal }) => Promise<void>;
+  write: (msg: { records: { recordType: string; data: string | BufferSource; lang?: string }[] }, opts?: { overwrite?: boolean; signal?: AbortSignal }) => Promise<void>;
   makeReadOnly?: (opts?: { signal?: AbortSignal }) => Promise<void>;
   onreading: ((ev: LeituraNfc) => void) | null;
   onreadingerror: ((ev: Event) => void) | null;
 }
 declare global { interface Window { NDEFReader?: new () => LeitorNfc } }
+/** Tipo de registro próprio (NDEF "external type"): nenhum outro app do celular abre a etiqueta. */
+export const TIPO_REGISTRO_PONTO = 'vacuumcenter.com.br:ponto';
+
 export const podeGravarNfc = () => typeof window !== 'undefined' && typeof window.NDEFReader === 'function';
 
 /** Transforma um registro NFC em texto para mostrar. */
@@ -24,6 +27,7 @@ export function lerRegistro(r: RegistroNfc): { tipo: string; texto: string } {
     case 'text': return { tipo: 'Texto', texto: decodificar(r.encoding) };
     case 'mime': return { tipo: `Arquivo (${r.mediaType ?? 'desconhecido'})`, texto: `${r.data?.byteLength ?? 0} bytes` };
     case 'smart-poster': return { tipo: 'Cartaz inteligente', texto: 'link com título' };
+    case TIPO_REGISTRO_PONTO: return { tipo: 'Ponto Vacuum Center', texto: decodificar() };
     default: return { tipo: r.recordType || 'Desconhecido', texto: r.data ? `${r.data.byteLength} bytes` : '' };
   }
 }

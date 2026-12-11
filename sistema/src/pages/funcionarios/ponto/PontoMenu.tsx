@@ -215,22 +215,31 @@ export function PontoNfcPage() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [feito, setFeito] = useState<ResultadoPonto | null>(null);
   const escuta = useRef<AbortController | null>(null);
+  // O NFC fica ligado (preso neste app) do começo ao fim da tela, mesmo depois de ler.
+  // Se ele desligasse com a etiqueta ainda encostada, o Android entregaria a etiqueta
+  // para outro app que usa NFC (ex.: app de banco), que abria e travava.
+  const aceitar = useRef(true);
 
   const parar = () => { escuta.current?.abort(); escuta.current = null; };
+
+  const tentarDeNovo = () => {
+    setAviso(null);
+    aceitar.current = true;
+    if (escuta.current) setEstado('pronto'); else void ligar();
+  };
 
   const ligar = async () => {
     if (!window.NDEFReader) { setEstado('sem-nfc'); return; }
     parar();
     setAviso(null);
+    aceitar.current = true;
     const c = new AbortController(); escuta.current = c;
     const nfc = new window.NDEFReader();
-    let ocupado = false;
     nfc.onreading = (ev) => {
-      if (ocupado) return;
+      if (!aceitar.current) return;   // já leu: continua escutando só para segurar a etiqueta aqui
       const codigo = extrairCodigo(textoDaLeitura(ev));
       if (!codigo?.startsWith('VCPN-')) { navigator.vibrate?.(150); setAviso('Esta etiqueta não é do ponto. Aproxime da etiqueta do ponto da empresa.'); return; }
-      ocupado = true;
-      parar();
+      aceitar.current = false;
       setEstado('registrando');
       registrarPonto(codigo, true)
         .then((r) => { navigator.vibrate?.([40, 60, 40]); setFeito(r); setEstado('feito'); void qc.invalidateQueries({ queryKey: ['ponto-dias'] }); })
@@ -241,6 +250,7 @@ export function PontoNfcPage() {
       await nfc.scan({ signal: c.signal });
       setEstado('pronto');
     } catch (e) {
+      escuta.current = null;
       const n = (e as Error).name;
       if (n === 'AbortError') return;
       // Primeira vez: o Chrome pede um toque para liberar o NFC.
@@ -306,7 +316,7 @@ export function PontoNfcPage() {
             </>}
             {estado === 'erro' && <>
               <p className="text-lg font-semibold text-steel-900">Ponto não registrado</p>
-              <Button icon={<Nfc className="h-4 w-4" aria-hidden />} onClick={() => void ligar()}>Tentar de novo</Button>
+              <Button icon={<Nfc className="h-4 w-4" aria-hidden />} onClick={tentarDeNovo}>Tentar de novo</Button>
             </>}
             {estado === 'sem-nfc' && (
               <p className="text-steel-700">Este aparelho não lê NFC pelo app. Use um celular <b>Android</b> com NFC ligado, no <b>Chrome</b>, abrindo o sistema pelo <b>link seguro (https)</b>. Ou marque pelo QR code.</p>
