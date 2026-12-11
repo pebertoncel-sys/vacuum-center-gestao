@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { QueryState } from '@/components/ui/Feedback';
 import { Leitor, podeLerCodigo } from '@/components/ui/Mobile';
 import { useToast } from '@/components/ui/Toast';
+import { aparelhoAtual } from '@/lib/instalarApp';
 import { DiasTabela, FiltroPeriodo } from './PontoComum';
 
 /** Bater o ponto lendo o QR pela câmera (dentro do app). */
@@ -61,7 +62,7 @@ export function MeuPonto({ compacto = false, lerAoAbrir = false }: { compacto?: 
 
   return (
     <div className="space-y-6">
-      <Card title={compacto ? 'Meu ponto' : undefined} actions={compacto ? <Link to="/funcionarios/ponto" className="text-sm font-medium text-heat-700 hover:underline">Ver tudo</Link> : undefined}>
+      <Card title={compacto ? 'Meu ponto' : undefined} actions={compacto ? <Link to="/funcionarios/ponto" className="alvo-toque text-sm font-medium text-heat-700 hover:underline">Ver tudo</Link> : undefined}>
         <div className="space-y-4 p-4 sm:p-5">
           <div className={clsx('flex items-start gap-3 rounded-xl border p-4', painel.cor)}>
             <span className="mt-0.5 shrink-0">{painel.icone}</span>
@@ -81,7 +82,11 @@ export function MeuPonto({ compacto = false, lerAoAbrir = false }: { compacto?: 
             </Button>
           ) : (
             <p className="rounded-xl bg-steel-50 p-3 text-sm text-steel-600">
-              Para bater o ponto, abra a <b>câmera do celular</b> e aponte para o QR code da tela do ponto. O registro abre aqui sozinho.
+              {aparelhoAtual() === 'iphone' ? (
+                <>Para bater o ponto, abra a <b>câmera do iPhone</b> e aponte para o QR code da tela do ponto. O registro abre no <b>Safari</b>: na primeira vez, entre lá com o seu login (o iPhone guarda o login do Safari separado do app).</>
+              ) : (
+                <>Para bater o ponto, abra a <b>câmera do celular</b> e aponte para o QR code da tela do ponto. O registro abre aqui sozinho.</>
+              )}
             </p>
           )}
 
