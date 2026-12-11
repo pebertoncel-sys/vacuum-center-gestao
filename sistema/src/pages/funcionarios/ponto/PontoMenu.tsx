@@ -128,7 +128,7 @@ function BaterPonto({ tipo }: { tipo: 'T' | 'I' }) {
     mutationFn: async (texto: string) => {
       const c = extrairCodigo(texto);
       if (!c) throw new Error('Este QR code não é do ponto. Leia o QR code da tela do ponto.');
-      if (!c.startsWith(`VCP1-${tipo}-`)) {
+      if (!c.startsWith(`VCP1-${tipo}-`) && !c.startsWith(`VCPN-${tipo}-`)) {
         throw new Error(tipo === 'T'
           ? 'Este é o QR de Intervalo. Para entrada ou saída, leia o QR de Trabalho (ou volte e escolha Intervalo).'
           : 'Este é o QR de Trabalho. Para o intervalo, leia o QR de Intervalo (ou volte e escolha Entrada ou saída).');

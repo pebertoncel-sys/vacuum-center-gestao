@@ -12,7 +12,7 @@ export interface Marcacao {
   id: string;
   kind: TipoMarcacao;
   at: string;
-  source: 'QR' | 'MANUAL';
+  source: 'QR' | 'MANUAL' | 'NFC';
   original_at: string | null;
   original_kind: TipoMarcacao | null;
   note: string | null;
@@ -70,7 +70,7 @@ export const diaSemana = (dia: string) => {
 
 /** Pega o código do ponto de dentro do texto lido (link inteiro ou só o código). */
 export function extrairCodigo(texto: string): string | null {
-  return texto.match(/VCP1-[TI]-\d+-[0-9a-f]{20}/)?.[0] ?? null;
+  return texto.match(/VCP1-[TI]-\d+-[0-9a-f]{20}|VCPN-[TI]-[0-9a-f]{12}-[0-9a-f]{20}/)?.[0] ?? null;
 }
 
 export interface ResultadoPonto { id: string; kind: TipoMarcacao; punched_at: string; nome: string }

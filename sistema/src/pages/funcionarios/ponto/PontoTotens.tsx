@@ -18,6 +18,7 @@ import { Alert, QueryState } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirmar } from '@/components/ui/Confirmar';
+import { EtiquetasNfc } from './PontoNfc';
 
 interface Totem {
   id: string; nome: string; tem_senha: boolean; created_at: string; visto_em: string | null;
@@ -106,6 +107,7 @@ export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) 
           </Table>
         </QueryState>
       </Card>
+      {!emSeguranca && <EtiquetasNfc />}
       {novo && <NovoTotem onClose={() => setNovo(false)} />}
       {editando && <RenomearTotem totem={editando} onClose={() => setEditando(null)} />}
       {senhaDe && <MudarSenha totem={senhaDe} onClose={() => setSenhaDe(null)} />}
