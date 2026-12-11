@@ -1,10 +1,16 @@
 // Tela do totem de ponto: tablet fixo que só mostra os dois QR codes.
-// Não usa conta de ninguém: o aparelho tem uma chave própria que só serve para isto.
-import { useEffect, useState } from 'react';
+// Não usa conta de ninguém: entra só com a senha do totem (definida pela Administração/TI)
+// e recebe uma chave própria que só serve para mostrar os QR codes.
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { MonitorX } from 'lucide-react';
+import { MonitorSmartphone } from 'lucide-react';
+import { supabase, unwrap } from '@/lib/supabase';
 import { esquecerChaveTotem, guardarChaveTotem, lerChaveTotem, useEnderecoPonto } from '@/lib/ponto';
-import { Spinner } from '@/components/ui/Feedback';
+import { AuthLayout } from '@/components/layout/AuthLayout';
+import { Field } from '@/components/ui/Form';
+import { PasswordInput } from '@/components/ui/PasswordInput';
+import { Button } from '@/components/ui/Button';
+import { Alert, Spinner } from '@/components/ui/Feedback';
 import { TelaDoPonto, TotemDesativado, useAgora, useCodigos } from './ponto/PontoQr';
 
 function chaveInicial() {
@@ -18,12 +24,9 @@ function chaveInicial() {
 }
 
 export function TotemPage() {
-  const [chave] = useState(chaveInicial);
-  const codigos = useCodigos(chave ?? undefined);
-  const { base } = useEnderecoPonto();
-  const agora = useAgora();
+  const [chave, setChave] = useState(chaveInicial);
+  const [aviso, setAviso] = useState<string | null>(null);
 
-  // Link de ativação aberto com esta tela já aberta: recarrega para usar a chave nova
   useEffect(() => {
     const f = () => { if (/VCT1-[0-9a-f]{64}/.test(window.location.hash)) window.location.reload(); };
     window.addEventListener('hashchange', f);
@@ -31,34 +34,76 @@ export function TotemPage() {
   }, []);
   useEffect(() => { const antes = document.title; document.title = 'Ponto — Vacuum Center'; return () => { document.title = antes; }; }, []);
 
-  const desativado = codigos.error instanceof TotemDesativado;
-  useEffect(() => { if (desativado) esquecerChaveTotem(); }, [desativado]);
+  if (!chave) return <EntrarComoTotem aviso={aviso} onEntrou={(c) => { guardarChaveTotem(c); setAviso(null); setChave(c); }} />;
+  return (
+    <TotemLigado key={chave} chave={chave} onSaiu={() => {
+      esquecerChaveTotem();
+      setAviso('Este totem saiu: a senha dele mudou ou ele foi desativado. Entre de novo com a senha do totem.');
+      setChave(null);
+    }} />
+  );
+}
 
-  if (!chave || desativado) {
-    return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#0b1226] p-8 text-center text-white">
-        <MonitorX className="h-14 w-14 text-blue-300" aria-hidden />
-        <h1 className="text-2xl font-semibold">{desativado ? 'Este totem foi desativado' : 'Este aparelho não é um totem de ponto'}</h1>
-        <p className="max-w-md text-blue-100">
-          Para ativar, a Administração ou a TI entram no sistema neste aparelho e vão em <b>Funcionários › Ponto › Totens</b>.
-        </p>
-        <Link to="/login" className="mt-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/20">Entrar no sistema</Link>
-      </div>
-    );
-  }
+function TotemLigado({ chave, onSaiu }: { chave: string; onSaiu: () => void }) {
+  const codigos = useCodigos(chave);
+  const { base } = useEnderecoPonto();
+  const agora = useAgora();
+  const saiu = codigos.error instanceof TotemDesativado;
+  useEffect(() => { if (saiu) onSaiu(); }, [saiu, onSaiu]);
 
-  if (!codigos.data) {
+  if (!codigos.data || saiu) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#0b1226] p-8 text-center text-white">
-        {codigos.error
+        {codigos.error && !saiu
           ? <><h1 className="text-xl font-semibold">Sem conexão com o sistema</h1><p className="text-blue-100">Tentando de novo sozinho…</p></>
           : <Spinner label="Carregando o ponto…" className="text-white" />}
       </div>
     );
   }
-
   return (
     <TelaDoPonto codigos={codigos.data} agora={agora} link={(c) => `${base}/ponto/marcar?c=${c}`}
       rodape={<><br /><span className="text-xs text-blue-300/80">Totem: {(codigos.data as { nome?: string }).nome}{codigos.error ? ' · sem conexão, tentando de novo' : ''}</span></>} />
+  );
+}
+
+function EntrarComoTotem({ aviso, onEntrou }: { aviso: string | null; onEntrou: (chave: string) => void }) {
+  const [senha, setSenha] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [entrando, setEntrando] = useState(false);
+
+  const entrar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!senha) { setErro('Digite a senha do totem.'); return; }
+    setEntrando(true); setErro(null);
+    try {
+      // O tablet não pode ficar com a conta de ninguém aberta
+      const { data } = await supabase.auth.getSession();
+      if (data.session) await supabase.auth.signOut();
+      const r = unwrap(await supabase.rpc('ponto_totem_entrar', { p_senha: senha })) as { chave?: string; erro?: string };
+      if (!r.chave) { setErro(r.erro ?? 'Senha do totem incorreta.'); setSenha(''); return; }
+      onEntrou(r.chave);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível entrar. Tente de novo.');
+    } finally {
+      setEntrando(false);
+    }
+  };
+
+  return (
+    <AuthLayout title="Entrar como totem" subtitle="Tablet fixo para bater o ponto. Digite a senha do totem: não precisa de e-mail.">
+      <form onSubmit={entrar} noValidate className="space-y-5">
+        {aviso && <Alert tone="warning">{aviso}</Alert>}
+        {erro && <Alert tone="error">{erro}</Alert>}
+        <Field label="Senha do totem" required hint="Quem define a senha é a Administração ou a TI, em Funcionários › Ponto › Totens.">
+          <PasswordInput autoFocus autoComplete="off" value={senha} onChange={(e) => setSenha(e.target.value)} />
+        </Field>
+        <Button type="submit" className="w-full" loading={entrando} icon={<MonitorSmartphone className="h-4 w-4" aria-hidden />}>
+          Entrar como totem
+        </Button>
+        <p className="text-center text-sm text-steel-600">
+          O totem só mostra os QR codes do ponto. <Link to="/login" className="font-medium text-steel-800 underline-offset-4 hover:underline">Entrar com e-mail</Link>
+        </p>
+      </form>
+    </AuthLayout>
   );
 }

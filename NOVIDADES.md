@@ -4,6 +4,9 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Entrar como totem só com senha**: na tela de entrar há o botão **"Entrar como totem"**, que pede só a senha do totem (sem e-mail). O tablet passa a mostrar só os dois QR codes do ponto, sem a conta de ninguém aberta.
+  - A senha de cada totem é definida pela Administração ou pela TI em Funcionários › Ponto › Totens, que podem **ver a senha** (botão do olho) e **mudar quando precisar**. Ao mudar, os tablets daquele totem saem na hora e pedem a senha nova.
+  - Proteção contra chute: depois de 10 senhas erradas, a entrada de totem fica bloqueada por 15 minutos (os tablets já ligados continuam funcionando).
 - **Tema escuro**: nas tabelas (ex.: Usuários), a linha em que o mouse passa fica azul-escura com um leve contorno azul, em vez de ficar branca e apagar o texto.
 - **Totem de ponto** (Funcionários › Ponto › Totens): tablet fixo que mostra os dois QR codes **sem a conta de ninguém aberta**.
   - Administração e TI criam um totem com um nome (ex.: "Entrada da fábrica") e ativam o tablet de dois jeitos: pelo botão "Transformar este aparelho em totem" (a conta sai do tablet na hora) ou lendo o QR code de ativação com a câmera do tablet.

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MonitorSmartphone } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -77,6 +78,10 @@ export function LoginPage() {
         <Button type="submit" className="w-full" loading={isSubmitting}>
           Acessar meu painel
         </Button>
+
+        <Link to="/totem" className="vc-button flex h-11 w-full items-center justify-center gap-2 rounded-md border border-steel-300 bg-white px-4 text-sm font-medium text-steel-800 hover:bg-steel-50">
+          <MonitorSmartphone className="h-4 w-4" aria-hidden /> Entrar como totem
+        </Link>
 
         <p className="text-center text-xs text-steel-500">
           Não tem acesso? Solicite um convite à administração da Vacuum Center.

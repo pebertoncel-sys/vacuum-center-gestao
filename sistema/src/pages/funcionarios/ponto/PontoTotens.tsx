@@ -1,22 +1,26 @@
 // Totens de ponto: tablets fixos que mostram os QR codes sem a conta de ninguém.
-import { useMemo, useState } from 'react';
+// Cada totem entra só com a própria senha (definida aqui pela Administração/TI).
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MonitorSmartphone, Pencil, Plus, Power, ShieldCheck } from 'lucide-react';
-import { qrSvg } from '../../../../qr.mjs';
+import { Eye, EyeOff, KeyRound, Pencil, Plus, Power, ShieldCheck } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
-import { guardarChaveTotem, useEnderecoPonto } from '@/lib/ponto';
+import { guardarChaveTotem } from '@/lib/ponto';
 import { useAuth } from '@/auth/AuthProvider';
 import { Badge, Card, Table } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Form';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirmar } from '@/components/ui/Confirmar';
 
-interface Totem { id: string; nome: string; created_at: string; visto_em: string | null; desativado_em: string | null; criado_por: string | null }
+interface Totem {
+  id: string; nome: string; senha: string | null; created_at: string; visto_em: string | null;
+  desativado_em: string | null; criado_por: string | null; aparelhos: number;
+}
 
 const quando = (iso: string | null) => {
   if (!iso) return 'nunca';
@@ -26,12 +30,26 @@ const quando = (iso: string | null) => {
   return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 };
 
+function SenhaCelula({ senha }: { senha: string | null }) {
+  const [ver, setVer] = useState(false);
+  if (!senha) return <span className="text-sm text-amber-700">Sem senha</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <code className="rounded bg-steel-100 px-1.5 py-0.5 font-mono text-sm text-steel-900">{ver ? senha : '•'.repeat(Math.min(senha.length, 10))}</code>
+      <button type="button" onClick={() => setVer((v) => !v)} className="rounded p-1 text-steel-500 hover:bg-steel-100 hover:text-steel-800" aria-label={ver ? 'Esconder senha' : 'Ver senha'}>
+        {ver ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+      </button>
+    </span>
+  );
+}
+
 export function PontoTotens() {
   const qc = useQueryClient();
   const toast = useToast();
   const confirmar = useConfirmar();
   const [novo, setNovo] = useState(false);
   const [editando, setEditando] = useState<Totem | null>(null);
+  const [senhaDe, setSenhaDe] = useState<Totem | null>(null);
   const totens = useQuery({
     queryKey: ['ponto-totens'],
     refetchInterval: 30_000,
@@ -46,28 +64,33 @@ export function PontoTotens() {
   return (
     <div className="space-y-4">
       <Alert tone="info" title="Totem: tablet fixo só para o ponto, sem conta de ninguém">
-        O totem não usa o login de nenhuma pessoa. Ele recebe uma chave própria que <b>só mostra os dois QR codes</b>: não abre o sistema,
-        não vê dados, não marca ponto e não muda nada. Se um tablet sumir ou for mexido, é só <b>desativar</b> aqui.
+        No tablet, toque em <b>Entrar como totem</b> na tela de entrar e digite a <b>senha do totem</b> (sem e-mail). Ele <b>só mostra os dois QR codes</b>:
+        não abre o sistema, não vê dados e não muda nada. Se a senha vazar, é só <b>mudar a senha</b>: os tablets daquele totem saem na hora.
       </Alert>
       <Card title="Totens de ponto" actions={<Button size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setNovo(true)}>Novo totem</Button>}>
         <QueryState isLoading={totens.isLoading} error={totens.error} isEmpty={!totens.data?.length}
           emptyTitle="Nenhum totem ainda" emptyDescription="Crie um totem para cada tablet que vai ficar fixo na parede ou na entrada.">
           <Table caption="Totens de ponto" head={<>
-            <th className="th">Nome</th><th className="th">Situação</th><th className="th">Última conexão</th><th className="th">Criado</th><th className="th" />
+            <th className="th">Nome</th><th className="th">Senha</th><th className="th">Situação</th><th className="th">Última conexão</th><th className="th">Criado</th><th className="th" />
           </>}>
             {totens.data?.map((t) => (
               <tr key={t.id}>
                 <td className="td font-medium">{t.nome}</td>
+                <td className="td">{t.desativado_em ? '—' : <SenhaCelula senha={t.senha} />}</td>
                 <td className="td">{t.desativado_em ? <Badge tone="neutral">Desativado</Badge> : <Badge tone="success">Ativo</Badge>}</td>
-                <td className="td text-sm text-steel-600">{t.desativado_em ? '—' : quando(t.visto_em)}</td>
+                <td className="td text-sm text-steel-600">{t.desativado_em ? '—' : quando(t.visto_em)}
+                  {!t.desativado_em && t.aparelhos > 1 && <span className="block text-xs">{t.aparelhos} tablets ligados</span>}</td>
                 <td className="td text-sm text-steel-600">{formatDate(t.created_at)}{t.criado_por && <span className="block text-xs">por {t.criado_por}</span>}</td>
                 <td className="td text-right">
                   {!t.desativado_em && (
                     <div className="flex flex-wrap justify-end gap-1">
+                      <Button size="sm" variant="secondary" icon={<KeyRound className="h-3.5 w-3.5" aria-hidden />} onClick={() => setSenhaDe(t)} data-principal>
+                        {t.senha ? 'Mudar senha' : 'Definir senha'}
+                      </Button>
                       <Button size="sm" variant="ghost" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditando(t)}>Renomear</Button>
-                      <Button size="sm" variant="secondary" icon={<Power className="h-3.5 w-3.5" aria-hidden />} loading={desativar.isPending && desativar.variables === t.id}
+                      <Button size="sm" variant="ghost" icon={<Power className="h-3.5 w-3.5" aria-hidden />} loading={desativar.isPending && desativar.variables === t.id}
                         onClick={async () => {
-                          if (await confirmar({ titulo: `Desativar o totem "${t.nome}"?`, mensagem: 'O tablet para de mostrar os QR codes. Para usar de novo, crie um totem novo.', botao: 'Desativar' })) desativar.mutate(t.id);
+                          if (await confirmar({ titulo: `Desativar o totem "${t.nome}"?`, mensagem: 'O tablet para de mostrar os QR codes e a senha deixa de funcionar. Para usar de novo, crie um totem novo.', botao: 'Desativar' })) desativar.mutate(t.id);
                         }}>Desativar</Button>
                     </div>
                   )}
@@ -79,23 +102,25 @@ export function PontoTotens() {
       </Card>
       {novo && <NovoTotem onClose={() => setNovo(false)} />}
       {editando && <RenomearTotem totem={editando} onClose={() => setEditando(null)} />}
+      {senhaDe && <MudarSenha totem={senhaDe} onClose={() => setSenhaDe(null)} />}
     </div>
   );
 }
+
+const DICA_SENHA = 'De 6 a 40 caracteres. Cada totem precisa de uma senha diferente. Evite datas de aniversário e sequências como 123456.';
 
 function NovoTotem({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { signOut } = useAuth();
-  const { base, local } = useEnderecoPonto();
   const [nome, setNome] = useState('');
+  const [senha, setSenha] = useState('');
   const [chave, setChave] = useState<string | null>(null);
+  const pronto = nome.trim().length >= 2 && senha.length >= 6;
   const criar = useMutation({
-    mutationFn: async () => unwrap(await supabase.rpc('ponto_totem_criar', { p_nome: nome })) as { id: string; chave: string },
+    mutationFn: async () => unwrap(await supabase.rpc('ponto_totem_criar', { p_nome: nome, p_senha: senha })) as { id: string; chave: string },
     onSuccess: (r) => { setChave(r.chave); void qc.invalidateQueries({ queryKey: ['ponto-totens'] }); },
   });
-  const link = chave ? `${base}/totem#${chave}` : '';
-  const qr = useMemo(() => (link ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg(link, { margem: 2 }))}` : ''), [link]);
 
   const usarEsteAparelho = async () => {
     if (!chave) return;
@@ -109,30 +134,60 @@ function NovoTotem({ onClose }: { onClose: () => void }) {
       footer={chave
         ? <Button onClick={onClose}>Pronto</Button>
         : <><Button variant="secondary" onClick={onClose}>Cancelar</Button>
-            <Button disabled={nome.trim().length < 2} loading={criar.isPending} onClick={() => criar.mutate()}>Criar totem</Button></>}>
+            <Button disabled={!pronto} loading={criar.isPending} onClick={() => criar.mutate()}>Criar totem</Button></>}>
       {!chave ? (
-        <div className="space-y-4">
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (pronto) criar.mutate(); }}>
           {criar.error && <Alert tone="error">{(criar.error as Error).message}</Alert>}
           <Field label="Nome do totem" required hint="Para saber onde ele fica. Ex.: Entrada da fábrica, Refeitório.">
-            <Input autoFocus value={nome} maxLength={60} onChange={(e) => setNome(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && nome.trim().length >= 2) criar.mutate(); }} />
+            <Input value={nome} maxLength={60} onChange={(e) => setNome(e.target.value)} />
           </Field>
-        </div>
+          <Field label="Senha do totem" required hint={DICA_SENHA}>
+            <PasswordInput autoComplete="new-password" maxLength={40} value={senha} onChange={(e) => setSenha(e.target.value)} showStrength strengthValue={senha} />
+          </Field>
+          <button type="submit" hidden />
+        </form>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
+          <p className="text-steel-700">Para ligar um tablet como totem, faça <b>um</b> destes:</p>
           <div className="rounded-xl border border-steel-200 p-4">
-            <p className="flex items-center gap-2 font-semibold text-steel-900"><MonitorSmartphone className="h-5 w-5" aria-hidden /> Jeito 1: você está com o tablet na mão</p>
-            <p className="mt-1 text-sm text-steel-600">Toque no botão abaixo <b>no próprio tablet</b>. A sua conta sai dele e ele passa a mostrar só os QR codes.</p>
+            <p className="font-semibold text-steel-900">No tablet: “Entrar como totem”</p>
+            <p className="mt-1 text-sm text-steel-600">Abra o sistema no tablet, toque em <b>Entrar como totem</b> e digite a senha que você acabou de criar. Não precisa de e-mail.</p>
+          </div>
+          <div className="rounded-xl border border-steel-200 p-4">
+            <p className="font-semibold text-steel-900">Você está usando o próprio tablet agora</p>
+            <p className="mt-1 text-sm text-steel-600">A sua conta sai do tablet e ele passa a mostrar só os QR codes.</p>
             <Button className="mt-3 w-full sm:w-auto" icon={<ShieldCheck className="h-4 w-4" aria-hidden />} onClick={() => void usarEsteAparelho()}>Transformar este aparelho em totem</Button>
           </div>
-          <div className="rounded-xl border border-steel-200 p-4">
-            <p className="font-semibold text-steel-900">Jeito 2: abrir no tablet pela câmera</p>
-            <p className="mt-1 text-sm text-steel-600">No tablet, abra a câmera e aponte para este QR code. Não precisa entrar com conta nenhuma.</p>
-            <div className="mt-3 flex justify-center"><img src={qr} alt="QR code para ativar o totem" className="w-56 rounded-lg border border-steel-200 bg-white p-2" /></div>
-            {local && <p className="mt-2 text-xs text-amber-700">Atenção: o link público não respondeu, então este QR usa “localhost” e não abre no tablet. Use o Jeito 1.</p>}
-          </div>
-          <Alert tone="warning">Este QR code de ativação só aparece agora. Não mande foto dele: quem tiver o link consegue abrir a tela dos QR codes. Se isso acontecer, desative o totem e crie outro.</Alert>
         </div>
       )}
+    </Modal>
+  );
+}
+
+function MudarSenha({ totem, onClose }: { totem: Totem; onClose: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [senha, setSenha] = useState('');
+  const salvar = useMutation({
+    mutationFn: async () => unwrap(await supabase.rpc('ponto_totem_mudar_senha', { p_id: totem.id, p_senha: senha })),
+    onSuccess: () => {
+      toast.success(totem.senha ? 'Senha mudada. Os tablets deste totem saíram e precisam entrar com a senha nova.' : 'Senha definida.');
+      void qc.invalidateQueries({ queryKey: ['ponto-totens'] });
+      onClose();
+    },
+  });
+  return (
+    <Modal open onClose={onClose} title={totem.senha ? 'Mudar senha do totem' : 'Definir senha do totem'} description={totem.nome}
+      footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button>
+        <Button disabled={senha.length < 6} loading={salvar.isPending} onClick={() => salvar.mutate()}>Salvar senha</Button></>}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (senha.length >= 6) salvar.mutate(); }}>
+        {salvar.error && <Alert tone="error">{(salvar.error as Error).message}</Alert>}
+        <Field label="Nova senha" required hint={DICA_SENHA}>
+          <PasswordInput autoComplete="new-password" maxLength={40} value={senha} onChange={(e) => setSenha(e.target.value)} showStrength strengthValue={senha} />
+        </Field>
+        {totem.senha && <Alert tone="warning">Ao salvar, os tablets ligados neste totem <b>saem na hora</b> e precisam entrar de novo com a senha nova.</Alert>}
+        <button type="submit" hidden />
+      </form>
     </Modal>
   );
 }
