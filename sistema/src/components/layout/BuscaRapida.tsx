@@ -14,6 +14,7 @@ import { ICONS } from './icons';
 interface Opcao { id: string; titulo: string; grupo: string; icone: keyof typeof ICONS; ir: string }
 
 const ACOES: { titulo: string; ir: string; icone: keyof typeof ICONS; precisa: string }[] = [
+  { titulo: 'Bater ponto', ir: '/funcionarios/ponto?ler=1', icone: 'clock', precisa: 'timeclock.punch' },
   { titulo: 'Nova tarefa', ir: '/tarefas?nova=1', icone: 'tasks', precisa: 'tasks.read' },
   { titulo: 'Nova conversa', ir: '/mensagens?nova=1', icone: 'chat', precisa: 'messages.use' },
   { titulo: 'Novo relatório de trabalho', ir: '/relatorios-trabalho?novo=1', icone: 'clipboard', precisa: 'work_reports.create' },

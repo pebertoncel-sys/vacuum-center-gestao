@@ -4,7 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { ListPlus, Pencil, Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Clock, ListPlus, Pencil, Search } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { NovaTarefaModal } from '@/pages/tarefas/NovaTarefa';
 import { supabase, unwrap } from '@/lib/supabase';
@@ -103,6 +104,11 @@ export function EmployeesPage() {
                   <div className="flex flex-wrap justify-end gap-1">
                     {podeTarefa(e) && (
                       <Button size="sm" icon={<ListPlus className="h-3.5 w-3.5" aria-hidden />} onClick={() => setTarefaPara(e.id)}>Tarefa</Button>
+                    )}
+                    {can('timeclock.manage') && (
+                      <Link to={`/funcionarios/ponto?funcionario=${e.id}`} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-steel-300 bg-white px-3 text-sm font-medium text-steel-800 hover:bg-steel-50">
+                        <Clock className="h-3.5 w-3.5" aria-hidden />Ponto
+                      </Link>
                     )}
                     <Can permission="employees.manage">
                       <Button size="sm" variant="secondary" icon={<Pencil className="h-3.5 w-3.5" aria-hidden />} onClick={() => setEditing(e)} data-principal>Editar</Button>

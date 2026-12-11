@@ -51,7 +51,7 @@ export function ScanButton({ onRead, label = 'Ler código' }: { onRead: (valor: 
   );
 }
 
-function Leitor({ onClose, onRead }: { onClose: () => void; onRead: (v: string) => void }) {
+export function Leitor({ onClose, onRead }: { onClose: () => void; onRead: (v: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [erro, setErro] = useState<string | null>(null);
   const aoLer = useRef(onRead);

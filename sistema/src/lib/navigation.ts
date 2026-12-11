@@ -6,7 +6,7 @@ import type { Permission } from '@/types/domain';
 export type IconName =
   | 'dashboard' | 'factory' | 'gauge' | 'boxes' | 'alert' | 'wrench' | 'cart'
   | 'users' | 'building' | 'cog' | 'calendar' | 'shield' | 'scroll' | 'package'
-  | 'clipboard' | 'network' | 'badge' | 'wallet' | 'receipt' | 'calculator' | 'chart' | 'tasks' | 'approve' | 'chat';
+  | 'clipboard' | 'network' | 'badge' | 'wallet' | 'receipt' | 'calculator' | 'chart' | 'tasks' | 'approve' | 'chat' | 'clock';
 
 export interface NavItem {
   path: string;
@@ -69,6 +69,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: 'Funcionários',
     items: [
       { path: '/funcionarios', label: 'Equipe', icon: 'users', permission: 'employees.read' },
+      { path: '/funcionarios/ponto', label: 'Ponto', icon: 'clock', permission: 'timeclock.punch' },
       { path: '/funcionarios/setores', label: 'Setores e áreas', icon: 'network', permission: 'employees.read' },
       { path: '/funcionarios/funcoes', label: 'Funções operacionais', icon: 'badge', permission: 'employees.read' },
       { path: '/funcionarios/pagamentos', label: 'Pagamentos', icon: 'wallet', permission: 'payroll.read' },

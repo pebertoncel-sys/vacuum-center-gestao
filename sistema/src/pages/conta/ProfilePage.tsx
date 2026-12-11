@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { useToast } from '@/components/ui/Toast';
+import { MeuPonto } from '@/pages/funcionarios/ponto/MeuPonto';
 
 interface MyProfile {
   id: string;
@@ -111,6 +112,10 @@ export function ProfilePage() {
           </div>
         )}
       </QueryState>
+
+      {!isCustomer && access?.permissions.includes('timeclock.punch') && (
+        <div className="mt-6"><MeuPonto compacto /></div>
+      )}
 
       {!isCustomer && (
         <Card title="Meus pagamentos" className="mt-6">

@@ -11,7 +11,7 @@ export function RequireAuth() {
   const location = useLocation();
 
   if (loading) return <FullPageSpinner label="Verificando acesso…" />;
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (!access) return <AccountStatusPage status="MISSING" />;
   if (access.profile.status !== 'ACTIVE') return <AccountStatusPage status={access.profile.status} />;
   return <Outlet />;

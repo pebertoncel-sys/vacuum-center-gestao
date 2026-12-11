@@ -42,6 +42,8 @@ export type Permission =
   | 'employees.manage'
   | 'payroll.read'
   | 'payroll.manage'
+  | 'timeclock.punch'
+  | 'timeclock.manage'
   | 'expenses.read'
   | 'expenses.write'
   | 'costs.read'

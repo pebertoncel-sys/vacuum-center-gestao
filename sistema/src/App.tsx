@@ -47,6 +47,8 @@ const EmployeesPage = page(() => import('@/pages/funcionarios/EmployeesPage'), '
 const DepartmentsPage = page(() => import('@/pages/funcionarios/DepartmentsPage'), 'DepartmentsPage');
 const JobFunctionsPage = page(() => import('@/pages/funcionarios/JobFunctionsPage'), 'JobFunctionsPage');
 const PaymentsPage = page(() => import('@/pages/funcionarios/PaymentsPage'), 'PaymentsPage');
+const PontoPage = page(() => import('@/pages/funcionarios/PontoPage'), 'PontoPage');
+const MarcarPontoPage = page(() => import('@/pages/funcionarios/MarcarPontoPage'), 'MarcarPontoPage');
 const TasksPage = page(() => import('@/pages/tarefas/TasksPage'), 'TasksPage');
 const MessagesPage = page(() => import('@/pages/mensagens/MessagesPage'), 'MessagesPage');
 const ExpensesPage = page(() => import('@/pages/financeiro/ExpensesPage'), 'ExpensesPage');
@@ -107,6 +109,8 @@ export default function App() {
           <Route path="funcionarios/setores" element={<Guard p="employees.read"><DepartmentsPage /></Guard>} />
           <Route path="funcionarios/funcoes" element={<Guard p="employees.read"><JobFunctionsPage /></Guard>} />
           <Route path="funcionarios/pagamentos" element={<Guard p="payroll.read"><PaymentsPage /></Guard>} />
+          <Route path="funcionarios/ponto" element={<Guard p={['timeclock.punch', 'timeclock.manage']}><PontoPage /></Guard>} />
+          <Route path="ponto/marcar" element={<Guard p="timeclock.punch"><MarcarPontoPage /></Guard>} />
 
           <Route path="gastos" element={<Guard p="expenses.read"><ExpensesPage /></Guard>} />
           <Route path="custos" element={<Guard p="costs.read"><CostsPage /></Guard>} />

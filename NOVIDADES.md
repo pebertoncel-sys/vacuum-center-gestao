@@ -3,6 +3,15 @@
 Lista das atualizações publicadas. O sistema instalado confere esta página do GitHub
 em **Configurações › Atualizações › Verificar agora**.
 
+## 11/12/2026
+- **Ponto por QR code** (Funcionários › Ponto): registro de presença com dois QR codes, **Trabalho** e **Intervalo**, que mudam sozinhos a cada hora (foto antiga não vale).
+  - O funcionário aponta a câmera do celular para o QR code e o sistema registra a entrada, o início do intervalo, a volta e a saída, no nome dele. No Android também dá para usar o botão "Bater ponto" dentro do app.
+  - Botão **Tela do ponto**: abre os dois QR codes em tela cheia, com relógio, para deixar num tablet ou monitor na entrada.
+  - Cada funcionário vê o próprio ponto na tela Ponto e no **Meu perfil**.
+  - **Administração e TI** veem quem está trabalhando agora, as horas trabalhadas, os dias trabalhados, as faltas e o saldo de horas de cada um, por período, e podem exportar a planilha.
+  - Só Administração e TI corrigem uma marcação errada (mudar horário ou tipo, anular ou lançar uma que faltou), sempre com motivo. A correção **não muda o salário**, o horário original fica guardado e o funcionário recebe um aviso.
+  - As faltas contam a partir de hoje, nos dias da jornada cadastrada de cada funcionário (sem jornada cadastrada: segunda a sexta, 8 horas).
+
 ## 10/12/2026
 - **Modo escuro 100% Vacuum Center**: o modo escuro deixou de usar a logo e as cores do SENAI (preto e vermelho). Agora usa a logo branca da Vacuum Center e o azul-marinho e o azul da marca, em todas as telas, no celular e no computador. O interruptor passou a se chamar "Modo claro / Modo escuro". Quem já usava o escuro continua no escuro, já com o visual novo.
 - **Revisão completa do sistema** (celular e computador, tema claro e escuro, todas as telas):
