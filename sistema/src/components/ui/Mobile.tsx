@@ -37,7 +37,10 @@ export function ShareButton({ title, text, url }: { title: string; text: string;
 
 interface Detector { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> }
 declare global { interface Window { BarcodeDetector?: new (o?: { formats: string[] }) => Detector } }
-export const podeLerCodigo = () => typeof window !== 'undefined' && !!window.BarcodeDetector && !!navigator.mediaDevices?.getUserMedia;
+/** Dá para ler código pela câmera dentro do site? Basta a câmera (https ou localhost).
+ *  Com o leitor do navegador (Android/Chrome) lê QR e código de barras; sem ele (iPhone) lê QR pela biblioteca jsQR. */
+export const podeLerCodigo = () => typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
+const temLeitorNativo = () => typeof window !== 'undefined' && !!window.BarcodeDetector;
 
 /** Lê QR code ou código de barras pela câmera e devolve o texto lido. */
 export function ScanButton({ onRead, label = 'Ler código' }: { onRead: (valor: string) => void; label?: string }) {
@@ -64,12 +67,30 @@ export function Leitor({ onClose, onRead }: { onClose: () => void; onRead: (v: s
         if (parar) return;
         const v = video.current!;
         v.srcObject = stream; await v.play();
-        const det = new window.BarcodeDetector!({ formats: ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'itf', 'data_matrix'] });
+        // Leitor do navegador quando existe; senão (iPhone) a biblioteca jsQR, carregada só agora.
+        let ler: () => Promise<string | null>;
+        if (temLeitorNativo()) {
+          const det = new window.BarcodeDetector!({ formats: ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'itf', 'data_matrix'] });
+          ler = async () => (await det.detect(v))[0]?.rawValue ?? null;
+        } else {
+          const jsQR = (await import('jsqr')).default;
+          if (parar) return;
+          const tela = document.createElement('canvas');
+          const ctx = tela.getContext('2d', { willReadFrequently: true })!;
+          ler = async () => {
+            if (!v.videoWidth) return null;
+            const escala = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)); // imagem menor = leitura mais rápida
+            tela.width = Math.round(v.videoWidth * escala); tela.height = Math.round(v.videoHeight * escala);
+            ctx.drawImage(v, 0, 0, tela.width, tela.height);
+            const img = ctx.getImageData(0, 0, tela.width, tela.height);
+            return jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' })?.data ?? null;
+          };
+        }
         const loop = async () => {
           if (parar) return;
           try {
-            const r = await det.detect(v);
-            if (r[0]?.rawValue) { navigator.vibrate?.(60); aoLer.current(r[0].rawValue.trim()); return; }
+            const valor = await ler();
+            if (valor) { navigator.vibrate?.(60); aoLer.current(valor.trim()); return; }
           } catch { /* quadro ainda sem imagem */ }
           setTimeout(loop, 180);
         };
@@ -83,7 +104,7 @@ export function Leitor({ onClose, onRead }: { onClose: () => void; onRead: (v: s
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black" role="dialog" aria-modal="true" aria-label="Ler código pela câmera">
       <div className="flex items-center justify-between px-4 text-white" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
-        <span className="py-3 text-sm font-medium">Aponte para o QR code ou código de barras</span>
+        <span className="py-3 text-sm font-medium">{temLeitorNativo() ? 'Aponte para o QR code ou código de barras' : 'Aponte para o QR code'}</span>
         <button type="button" onClick={onClose} className="rounded-full p-2" aria-label="Fechar câmera"><X className="h-6 w-6" /></button>
       </div>
       <div className="relative flex-1">

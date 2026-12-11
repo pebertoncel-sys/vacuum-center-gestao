@@ -4,6 +4,9 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **iPhone: ler QR code pela câmera dentro do app** (ex.: Estoque › Materiais › Ler etiqueta). Antes só funcionava no Android/Chrome; no iPhone agora lê QR code (código de barras continua só no Android). Em Meu ponto, o iPhone mostra a explicação certa: a câmera do iPhone abre o ponto no Safari, e na primeira vez é preciso entrar lá com o login.
+- **Celular e tablet: botões pequenos mais fáceis de tocar** (caixinhas de seleção, X dos avisos, filtros, links "Ver tudo"). A aparência não muda e no computador nada muda. As telas também passam a usar a altura certa do celular, sem cortar o fim quando a barra do navegador aparece.
+- **Ponto › QR codes do ponto**: aviso quando o QR leva a um endereço sem https (só abre no Wi-Fi da empresa), indicando ligar o link da internet em Configurações › Rede e celulares.
 - **Senha dos totens protegida**: agora a senha de cada totem fica guardada de forma que ninguém consegue ver (nem a TI); a tela mostra "Protegida" e, se esquecer, é só mudar. Anote a senha ao criar. Os tablets já ligados continuam funcionando.
 - **Aviso antes de desligar o link da internet**: em Configurações › Rede e celulares, se um totem de ponto estiver usando o link pela internet, o sistema avisa antes de desativar (senão o totem mostra "Sem conexão").
 - **Firewall mais fechado**: o Node.js e o Docker deixaram de ficar liberados em qualquer porta; agora só a porta do app (5173) fica aberta para a rede. O compartilhamento de arquivos do Windows fica bloqueado no Wi-Fi (rede pública). A cópia antiga da apresentação (porta 8080) foi desligada; o apresentacao.ps1 liga de novo quando precisar.

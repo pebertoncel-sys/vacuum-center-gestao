@@ -98,7 +98,7 @@ export function DashboardPage() {
       </QueryState>
 
       {s?.employees && s.employees.length > 0 && (
-        <Card className="mt-8" title="Equipe ativa por setor" actions={<Link to="/funcionarios/setores" className="inline-flex items-center gap-1 text-sm font-medium text-steel-700 hover:underline">Setores <ArrowRight className="h-3.5 w-3.5" aria-hidden /></Link>}>
+        <Card className="mt-8" title="Equipe ativa por setor" actions={<Link to="/funcionarios/setores" className="alvo-toque inline-flex items-center gap-1 text-sm font-medium text-steel-700 hover:underline">Setores <ArrowRight className="h-3.5 w-3.5" aria-hidden /></Link>}>
           <ul className="space-y-3 p-4">
             {s.employees.map((d) => (
               <li key={d.department}>
@@ -116,7 +116,7 @@ export function DashboardPage() {
           className="mt-8"
           title="Ordens de produção em aberto"
           actions={
-            <Link to="/producao" className="inline-flex items-center gap-1 text-sm font-medium text-steel-700 hover:underline">
+            <Link to="/producao" className="alvo-toque inline-flex items-center gap-1 text-sm font-medium text-steel-700 hover:underline">
               Ver todas <ArrowRight className="h-3.5 w-3.5" aria-hidden />
             </Link>
           }

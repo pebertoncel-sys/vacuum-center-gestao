@@ -19,7 +19,7 @@ export class ErroGeral extends Component<{ children: ReactNode; tela?: boolean }
     if (!this.state.erro) return this.props.children;
     return (
       // tela: erro só dentro de uma tela (o menu e as barras continuam funcionando)
-      <div className={this.props.tela ? 'flex items-center justify-center py-16' : 'flex min-h-screen items-center justify-center p-6'} style={this.props.tela ? undefined : { paddingTop: 'env(safe-area-inset-top)' }}>
+      <div className={this.props.tela ? 'flex items-center justify-center py-16' : 'flex min-h-dvh items-center justify-center p-6'} style={this.props.tela ? undefined : { paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="card w-full max-w-sm p-6 text-center">
           <p className="text-lg font-semibold text-steel-900">{this.props.tela ? 'Esta tela não carregou direito' : 'Algo não carregou direito'}</p>
           <p className="mt-2 text-sm text-steel-500">
