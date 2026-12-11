@@ -9,7 +9,7 @@ export function ForbiddenPage() {
       <p className="mt-2 text-sm text-steel-500">
         Seu perfil não tem permissão para este módulo. Se precisar dele, solicite à administração a revisão do seu acesso.
       </p>
-      <Link to="/" className="mt-6 inline-block text-sm font-medium text-steel-800 hover:underline">
+      <Link to="/" className="alvo-toque mt-6 inline-block text-sm font-medium text-steel-800 hover:underline">
         Voltar ao início
       </Link>
     </div>
@@ -22,7 +22,7 @@ export function NotFoundPage() {
       <p className="font-mono text-sm text-heat-600">404</p>
       <h1 className="mt-2 text-xl font-semibold">Página não encontrada</h1>
       <p className="mt-2 text-sm text-steel-500">O endereço não existe ou foi movido.</p>
-      <Link to="/" className="mt-6 inline-block text-sm font-medium text-steel-800 hover:underline">
+      <Link to="/" className="alvo-toque mt-6 inline-block text-sm font-medium text-steel-800 hover:underline">
         Voltar ao início
       </Link>
     </div>

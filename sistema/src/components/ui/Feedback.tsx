@@ -17,7 +17,7 @@ export function FullPageSpinner({ label }: { label?: string }) {
   const [demorou, setDemorou] = useState(false);
   useEffect(() => { const t = window.setTimeout(() => setDemorou(true), 10_000); return () => window.clearTimeout(t); }, []);
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4">
       <Spinner label={label} />
       {demorou && (
         <button type="button" onClick={() => window.location.reload()}

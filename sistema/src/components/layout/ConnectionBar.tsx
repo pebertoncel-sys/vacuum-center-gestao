@@ -69,7 +69,7 @@ export function ConnectionBar() {
   falhas.forEach((f) => faixas.push(
     <div key={f.id} className="flex items-start gap-2 bg-red-50 px-4 py-2.5 text-sm text-red-900">
       <span className="flex-1"><b>Não enviado:</b> {f.descricao} ({new Date(f.em).toLocaleString('pt-BR')}). Motivo: {f.erro}. Lance de novo se ainda precisar.</span>
-      <button type="button" aria-label="Dispensar aviso" className="p-1" onClick={() => descartarFalha(f.id)}><X className="h-4 w-4" /></button>
+      <button type="button" aria-label="Dispensar aviso" className="alvo-toque p-1" onClick={() => descartarFalha(f.id)}><X className="h-4 w-4" /></button>
     </div>,
   ));
   if (app.disponivel) {
@@ -79,7 +79,7 @@ export function ConnectionBar() {
         <span className="flex-1">Instale o Vacuum Center neste aparelho: abre em tela cheia, com ícone próprio.</span>
         <button type="button" className="rounded-lg bg-white px-3 py-1.5 font-semibold text-steel-900"
           onClick={() => { void app.instalar(); }}>Instalar</button>
-        <button type="button" aria-label="Agora não" className="p-1" onClick={() => app.dispensar()}><X className="h-4 w-4" /></button>
+        <button type="button" aria-label="Agora não" className="alvo-toque p-1" onClick={() => app.dispensar()}><X className="h-4 w-4" /></button>
       </div>,
     );
   }
@@ -88,7 +88,7 @@ export function ConnectionBar() {
       <div key="ios" className="flex items-center gap-2 bg-steel-900 px-4 py-2.5 text-sm text-white">
         <Share className="h-4 w-4 shrink-0" aria-hidden />
         <span className="flex-1">Para instalar no iPhone/iPad: toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</span>
-        <button type="button" aria-label="Fechar dica" className="p-1" onClick={() => { guardar('vc-dica-ios'); setDicaIOS(false); }}><X className="h-4 w-4" /></button>
+        <button type="button" aria-label="Fechar dica" className="alvo-toque p-1" onClick={() => { guardar('vc-dica-ios'); setDicaIOS(false); }}><X className="h-4 w-4" /></button>
       </div>,
     );
   }
@@ -99,7 +99,7 @@ export function ConnectionBar() {
         <span className="flex-1">Quer receber avisos do sistema neste aparelho?</span>
         <button type="button" className="rounded-lg bg-white px-3 py-1.5 font-semibold text-steel-900"
           onClick={async () => { await Notification.requestPermission(); guardar('vc-dica-avisos'); setPodeAvisar(false); }}>Ativar</button>
-        <button type="button" aria-label="Agora não" className="p-1" onClick={() => { guardar('vc-dica-avisos'); setPodeAvisar(false); }}><X className="h-4 w-4" /></button>
+        <button type="button" aria-label="Agora não" className="alvo-toque p-1" onClick={() => { guardar('vc-dica-avisos'); setPodeAvisar(false); }}><X className="h-4 w-4" /></button>
       </div>,
     );
   }
