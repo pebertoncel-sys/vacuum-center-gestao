@@ -230,12 +230,28 @@ if ($temAdmin -eq 0 -and $naRede -ne 1) {
             try {
                 $corpo = @{ senha = $senhaRede; nome = $nomeMaq; url = '' } | ConvertTo-Json -Compress
                 $r = Invoke-RestMethod -Method Post -Uri "$end/__sync/entrar" -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($corpo)) -TimeoutSec 30
-                $cfg = (@{ node = $r.node; node_key = $r.key; central_url = $end; machine_name = $r.name; limites = $r.limites } | ConvertTo-Json -Compress -Depth 5).Replace("'", "''")
+                $cfg = (@{ node = $r.node; node_key = $r.key; central_url = $end; central_node = $r.central_node; machine_name = $r.name; limites = $r.limites } | ConvertTo-Json -Compress -Depth 5).Replace("'", "''")
                 $saida = "select public.sync_entrar_configurar('$cfg'::jsonb) ->> 'limpou_exemplos';" | docker exec -i $db psql -U postgres -At -v ON_ERROR_STOP=1 2>&1
                 if ($LASTEXITCODE -ne 0) { Aviso "A principal aceitou, mas nao consegui ligar a rede aqui: $saida"; break }
                 $entrou = $true
                 Ok "Esta maquina entrou na rede como `"$($r.name)`" (maquina $($r.node)). Os dados da principal chegam assim que o sistema ligar."
                 Info 'Entre no sistema com a MESMA conta que voce usa na principal (as contas chegam junto com os dados).'
+                # Abre a porta desta maquina para a rede (link pela internet do Tailscale, vale para outras contas do Tailscale).
+                $tsExe = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+                if (Test-Path $tsExe) {
+                    $fun = (& $tsExe funnel --bg 5173 2>&1 | Out-String)
+                    $linkAut = [regex]::Match($fun, 'https://login\.tailscale\.com/\S+').Value
+                    if ($linkAut) {
+                        Aviso "Para as outras maquinas chegarem nesta, autorize o link pela internet na conta do Tailscale: $linkAut"
+                        Info 'Depois, em Configuracoes > Sincronizar Dados, clique em "Abrir a porta desta maquina".'
+                    } elseif ($LASTEXITCODE -eq 0) {
+                        Ok 'Porta desta maquina aberta pelo link do Tailscale (as outras maquinas da rede chegam aqui).'
+                    } else {
+                        Info 'Entre no Tailscale nesta maquina e, em Configuracoes > Sincronizar Dados, clique em "Abrir a porta desta maquina".'
+                    }
+                } else {
+                    Info 'Sem Tailscale: esta maquina envia e recebe dados, mas as outras nao conseguem chamar ela. Instale o Tailscale para ela virar um ponto completo da malha.'
+                }
             } catch {
                 $msg = $null
                 try { $msg = ($_.ErrorDetails.Message | ConvertFrom-Json).error } catch { }

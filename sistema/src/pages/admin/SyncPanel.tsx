@@ -21,8 +21,8 @@ interface Sync {
   received: number; sent: number; pending: number; conflicts_open: number;
   senha_rede: boolean; senha_rede_em: string | null;
   peers: { peer: string; last_ok: string | null; last_error: string | null }[];
-  nodes: { node: string; name: string; url: string | null; last_seen: string | null; last_ip: string | null; created_at: string }[];
-  conflicts: Conflito[]; sugestao_endereco: string | null; tailscale: string | null;
+  nodes: { node: string; name: string; url: string | null; last_seen: string | null; last_ip: string | null; created_at: string; removido: boolean; eu: boolean }[];
+  conflicts: Conflito[]; sugestao_endereco: string | null; tailscale: string | null; link_publico: string | null;
 }
 
 const offline = import.meta.env.MODE === 'offline';
@@ -58,6 +58,7 @@ export function SyncPanel() {
   const [senhaRede, setSenhaRede] = useState('');
   const [senhaRede2, setSenhaRede2] = useState('');
   const [entrar, setEntrar] = useState({ endereco: '', senha: '', nome: '' });
+  const [linkAutorizar, setLinkAutorizar] = useState<string | null>(null);
 
   const done = (r: { message?: string }) => { if (r.message) toast.success(r.message); qc.invalidateQueries({ queryKey: ['sync'] }); };
   const fail = (e: Error) => toast.error(e.message);
@@ -76,6 +77,10 @@ export function SyncPanel() {
     mutationFn: () => api<{ message: string }>('sync/entrar-rede', entrar),
     onSuccess: (r) => { setEntrar({ endereco: '', senha: '', nome: '' }); done(r); }, onError: fail,
   });
+  const abrirPorta = useMutation({
+    mutationFn: () => api<{ message?: string; link?: string }>('sync/porta', {}),
+    onSuccess: (r) => { setLinkAutorizar(r.link ?? null); done(r); }, onError: fail,
+  });
   const resolver = useMutation({ mutationFn: (id: number | null) => api<{ message: string }>('sync/resolve', { id }), onSuccess: done, onError: fail });
 
   if (!offline) return <Alert tone="info" title="Disponível só na versão local">A sincronização liga as instalações locais da Vacuum Center entre si.</Alert>;
@@ -86,11 +91,14 @@ export function SyncPanel() {
       {q.data && (() => {
         const d = q.data;
         const ehFilial = d.role === 'filial';
+        const outras = d.nodes.filter((n) => !n.eu && !n.removido);
+        const naRede = d.enabled && outras.length > 0;
+        const peer = (node: string) => d.peers.find((p) => p.peer === node);
         return (
           <div className="space-y-4">
             <Card
               title={<span className="inline-flex items-center gap-2"><RefreshCw className="h-4 w-4" /> Sincronizar Dados</span>}
-              actions={<Badge tone={d.enabled ? 'success' : 'neutral'}>{d.enabled ? `Ativa — ${ehFilial ? `filial ${d.node}` : 'central'}` : 'Desligada'}</Badge>}
+              actions={<Badge tone={d.enabled ? 'success' : 'neutral'}>{d.enabled ? (naRede ? `Ativa — máquina ${d.node} da rede` : `Ativa — ${ehFilial ? `filial ${d.node}` : 'central'}`) : 'Desligada'}</Badge>}
             >
               <label className="flex items-start gap-3">
                 <input type="checkbox" className="mt-1 h-5 w-5" checked={d.enabled} disabled={config.isPending}
@@ -109,21 +117,21 @@ export function SyncPanel() {
               </label>
               {d.enabled && (
                 <div className="mt-4 grid gap-3 sm:grid-cols-4">
-                  <StatCard label="Enviados" value={ehFilial ? d.sent : "—"} />
+                  <StatCard label="Enviados" value={naRede || ehFilial ? d.sent : '—'} />
                   <StatCard label="Recebidos" value={d.received} />
-                  <StatCard label="Aguardando envio" value={ehFilial ? d.pending : '—'} />
+                  <StatCard label="Aguardando envio" value={naRede || ehFilial ? d.pending : '—'} />
                   <StatCard label="Conflitos abertos" value={d.conflicts_open} tone={d.conflicts_open ? 'warning' : 'neutral'} />
                 </div>
               )}
-              {d.enabled && ehFilial && (
+              {(naRede || (d.enabled && ehFilial)) && (
                 <div className="mt-3 text-sm text-slate-600">
                   Última sincronização: <b>{quando(d.last_ok)}</b>
-                  {d.last_error && (d.last_error.startsWith('Principal fora do ar')
-                    ? <Alert tone="info" className="mt-2" title="Principal fora do ar: esta máquina segue funcionando">{d.last_error} Quando a principal voltar, tudo é enviado para ela sozinho.</Alert>
-                    : <Alert tone="warning" className="mt-2" title="Sem contato com a principal no momento">{d.last_error} Os dados ficam guardados e são enviados quando a conexão voltar.</Alert>)}
+                  {d.last_error && (d.last_error.startsWith('Fora do ar agora')
+                    ? <Alert tone="info" className="mt-2" title="Algumas máquinas fora do ar: a rede segue funcionando">{d.last_error} Quando elas voltarem, recebem tudo sozinhas.</Alert>
+                    : <Alert tone="warning" className="mt-2" title="Sem contato com as outras máquinas no momento">{d.last_error} Os dados ficam guardados e são enviados quando a conexão voltar.</Alert>)}
                 </div>
               )}
-              {d.enabled && ehFilial && (
+              {(naRede || (d.enabled && ehFilial)) && (
                 <Button className="mt-3" variant="secondary" icon={<RefreshCw className="h-4 w-4" />} loading={agora.isPending} onClick={() => agora.mutate()}>Sincronizar agora</Button>
               )}
             </Card>
@@ -150,16 +158,35 @@ export function SyncPanel() {
               </div>
             </Card>
 
-            {!ehFilial && d.enabled && (
+            {d.enabled && (
+              <Card title={<span className="inline-flex items-center gap-2"><Network className="h-4 w-4" /> Porta desta máquina na rede</span>}
+                actions={<Badge tone={d.link_publico ? 'success' : 'warning'}>{d.link_publico ? 'Aberta' : 'Fechada'}</Badge>}>
+                <p className="mb-3 text-sm text-slate-600">
+                  Com a porta aberta (link pela internet do Tailscale), as outras máquinas da rede chegam nesta, <b>mesmo usando outra conta do Tailscale</b>,
+                  e conseguem enviar e buscar dados aqui. Fechada, esta máquina ainda envia e busca dados nas outras, mas ninguém consegue chamar ela.
+                </p>
+                {d.link_publico
+                  ? <p className="text-sm">Endereço desta máquina para a rede: <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{d.link_publico}</code>
+                      <Button size="sm" variant="ghost" className="ml-1" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.link_publico!)}>Copiar</Button></p>
+                  : <Button icon={<Network className="h-4 w-4" />} loading={abrirPorta.isPending} onClick={() => abrirPorta.mutate()}>Abrir a porta desta máquina</Button>}
+                {linkAutorizar && !d.link_publico && (
+                  <Alert tone="warning" className="mt-3" title="Falta autorizar na conta do Tailscale desta máquina">
+                    Abra <a className="break-all font-mono underline" href={linkAutorizar} target="_blank" rel="noreferrer">{linkAutorizar}</a>, autorize o link pela internet e clique de novo em <b>Abrir a porta desta máquina</b>.
+                  </Alert>
+                )}
+              </Card>
+            )}
+
+            {d.enabled && (
               <Card title={<span className="inline-flex items-center gap-2"><KeyRound className="h-4 w-4" /> Senha da rede</span>}
                 actions={<Badge tone={d.senha_rede ? 'success' : 'warning'}>{d.senha_rede ? 'Definida' : 'Sem senha'}</Badge>}>
                 <p className="mb-3 text-sm text-slate-600">
-                  Quem instalar o sistema numa máquina nova digita o <b>endereço desta principal</b> e esta <b>senha</b> para virar mais um banco de dados da rede.
-                  A senha fica guardada protegida aqui (ninguém consegue ver, só trocar) e nunca vai para o GitHub.
+                  Quem instalar o sistema numa máquina nova digita o <b>endereço de qualquer máquina da rede</b> e esta <b>senha</b> para virar mais um banco de dados da rede.
+                  A senha fica guardada protegida (ninguém consegue ver, só trocar), vale em todas as máquinas da rede e nunca vai para o GitHub.
                   {d.senha_rede_em && <> Definida em {quando(d.senha_rede_em)}.</>}
                 </p>
                 {d.sugestao_endereco && (
-                  <p className="mb-3 text-sm">Endereço desta principal: <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{d.sugestao_endereco}</code>
+                  <p className="mb-3 text-sm">Endereço desta máquina: <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{d.sugestao_endereco}</code>
                     <Button size="sm" variant="ghost" className="ml-1" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.sugestao_endereco!)}>Copiar</Button></p>
                 )}
                 <form className="grid gap-3 sm:grid-cols-[1fr,1fr,auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); if (senhaRede.length >= 10 && senhaRede === senhaRede2) salvarSenhaRede.mutate(); }}>
@@ -175,14 +202,14 @@ export function SyncPanel() {
               </Card>
             )}
 
-            {!ehFilial && d.nodes.length === 0 && !d.senha_rede && (
+            {outras.length === 0 && !d.senha_rede && (
               <Card title={<span className="inline-flex items-center gap-2"><Network className="h-4 w-4" /> Entrar numa rede de bancos</span>}>
                 <p className="mb-3 text-sm text-slate-600">
                   Use esta opção nesta máquina só se ela for <b>mais um ponto</b> de uma rede que já existe. Ela passa a enviar e receber os dados da principal
-                  e, se a principal sair do ar, continua funcionando e trocando dados com as outras máquinas.
+                  e passa a trocar dados com todas as máquinas da rede (em malha): se várias saírem do ar, as que sobrarem seguem com os dados.
                 </p>
                 <form className="grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (entrar.endereco && entrar.senha) entrarRede.mutate(); }}>
-                  <Field label="Endereço da principal" hint="Ex.: https://nome.ts.net">
+                  <Field label="Endereço de uma máquina da rede" hint="Ex.: https://nome.ts.net">
                     <Input value={entrar.endereco} onChange={(e) => setEntrar({ ...entrar, endereco: e.target.value })} placeholder="https://" />
                   </Field>
                   <Field label="Senha da rede">
@@ -214,27 +241,35 @@ export function SyncPanel() {
               </Card>
             ) : null}
 
-            {!ehFilial && (
-              <Card title="Máquinas conectadas a esta central">
-                {d.nodes.length === 0 ? (
-                  <p className="text-sm text-slate-500">Nenhuma máquina adicionada ainda.</p>
-                ) : (
-                  <Table head={<tr><th>Letra</th><th>Nome</th><th>Último contato</th><th>Endereço</th><th>Último IP</th><th /></tr>}>
-                    {d.nodes.map((n) => (
-                      <tr key={n.node}>
-                        <td className="font-mono font-semibold">{n.node}</td><td>{n.name}</td><td>{quando(n.last_seen)}</td>
+            {d.enabled && outras.length > 0 && (
+              <Card title="Máquinas da rede (malha)">
+                <Table head={<tr><th>Letra</th><th>Nome</th><th>Situação</th><th>Última troca com esta</th><th>Endereço</th><th /></tr>}>
+                  {d.nodes.map((n) => {
+                    const p = peer(n.node);
+                    return (
+                      <tr key={n.node} className={n.removido ? 'opacity-50' : ''}>
+                        <td className="font-mono font-semibold">{n.node}</td><td>{n.name}</td>
+                        <td>{n.eu ? <Badge tone="info">Esta máquina</Badge> : n.removido ? <Badge tone="neutral">Removida</Badge>
+                          : p?.last_error ? <Badge tone="warning">Fora do ar</Badge> : p?.last_ok ? <Badge tone="success">No ar</Badge> : <Badge tone="neutral">Aguardando</Badge>}</td>
+                        <td>{n.eu ? '—' : quando(p?.last_ok ?? n.last_seen)}</td>
                         <td className="break-all font-mono text-xs">{n.url ?? '—'}</td>
-                        <td className="font-mono text-xs">{n.last_ip ?? '—'}</td>
                         <td className="text-right">
-                          <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />}
-                            onClick={() => { if (window.confirm(`Remover a máquina "${n.name}"? Ela deixa de sincronizar (os dados que já enviou continuam aqui).`)) removeNode.mutate(n.node); }}>
-                            Remover
-                          </Button>
+                          {!n.eu && !n.removido && (
+                            <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />}
+                              onClick={() => { if (window.confirm(`Remover a máquina "${n.name}" da rede? Todas as máquinas deixam de trocar dados com ela (os dados que ela já enviou continuam).`)) removeNode.mutate(n.node); }}>
+                              Remover
+                            </Button>
+                          )}
                         </td>
                       </tr>
-                    ))}
-                  </Table>
-                )}
+                    );
+                  })}
+                </Table>
+              </Card>
+            )}
+
+            {!ehFilial && !naRede && (
+              <Card title="Adicionar máquina por código (modo antigo)">
                 <div className="mt-4 grid gap-3 sm:grid-cols-[1fr,1fr,auto] sm:items-end">
                   <Field label="Nome da nova máquina"><Input value={novoNome} onChange={(e) => setNovoNome(e.target.value)} placeholder="Ex.: Filial Campinas" /></Field>
                   <Field label="Endereço desta central" hint={d.tailscale ? 'Endereço do Tailscale detectado.' : 'Instale o Tailscale para acesso de outros locais.'}>
@@ -278,12 +313,12 @@ export function SyncPanel() {
 
             <Alert tone="info" title="Como colocar uma máquina nova na rede de bancos">
               <ol className="ml-4 list-decimal space-y-1">
-                <li>Na <b>principal</b>: ative a sincronização, ligue o <b>link pela internet</b> (Rede e celulares) e defina a <b>senha da rede</b> acima.</li>
-                <li>Na <b>máquina nova</b>: rode o instalador e, quando ele perguntar, digite o endereço da principal e a senha da rede.
-                  Ou, numa máquina já instalada, use <b>Entrar numa rede de bancos</b> aqui.</li>
-                <li>Pronto: ela recebe tudo da principal e as contas de acesso passam a valer nela também.</li>
+                <li>Na <b>primeira máquina</b>: ative a sincronização, clique em <b>Abrir a porta desta máquina</b> e defina a <b>senha da rede</b> acima.</li>
+                <li>Na <b>máquina nova</b> (pode ser de outra conta do Tailscale): rode o instalador e, quando ele perguntar, digite o endereço de uma máquina da rede e a senha da rede.
+                  Ou, numa máquina já instalada, use <b>Entrar numa rede de bancos</b> aqui. Depois, abra a porta dela também.</li>
+                <li>Pronto: ela recebe tudo e as contas de acesso passam a valer nela também.</li>
               </ol>
-              <p className="mt-2">Se a principal sair do ar, cada máquina continua funcionando com o próprio banco e elas trocam dados entre si; quando a principal volta, tudo é enviado para ela.
+              <p className="mt-2">A rede é em <b>malha</b>: cada máquina guarda a cópia completa e troca dados com todas as outras que estiverem no ar. Se quase todas caírem, as que sobrarem seguem com todos os dados e entregam tudo às outras quando voltarem.
                 Circulam os dados da Vacuum Center (cadastros, pedidos, produção, estoque, manutenção, pessoas, salários, financeiro, ponto, auditoria e contas de acesso). Configurações locais, totens, hotspot e e-mail ficam em cada máquina.</p>
             </Alert>
           </div>
