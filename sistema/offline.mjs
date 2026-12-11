@@ -331,7 +331,10 @@ async function admin(req, res) {
     if (!(await isTI(req))) return sendJson(res, 403, { error: 'Apenas o TI pode ver e limpar o armazenamento.' });
     return armazenamentoAdmin(req, res, path);
   }
-  if (path.startsWith('/__vc/sync')) return syncAdmin(req, res, path);
+  if (path.startsWith('/__vc/sync')) {
+    if (!(await isTI(req))) return sendJson(res, 403, { error: 'Só contas de TI podem cuidar da rede de bancos.' });
+    return syncAdmin(req, res, path);
+  }
   if (path.startsWith('/__vc/atualizacao')) return atualizacaoAdmin(req, res, path);
   return sendJson(res, 404, { error: 'Rota não encontrada.' });
 }
@@ -372,12 +375,48 @@ function decodeCode(code) {
   try { return JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')); } catch { return null; }
 }
 
+/** Endereço pelo qual as outras máquinas alcançam esta (link público > Tailscale > rede local). */
+let enderecoCache = { em: 0, valor: null };
+function meuEndereco() {
+  if (Date.now() - enderecoCache.em < 60_000) return enderecoCache.valor;
+  enderecoCache = { em: Date.now(), valor: calcularEndereco() };
+  return enderecoCache.valor;
+}
+function calcularEndereco() {
+  const pub = tailscaleInfo().publico;
+  if (pub) return pub;
+  const ts = tailscaleAddress();
+  if (ts) return `http://${ts}:${PORT}`;
+  const lan = lanAddresses()[0];
+  return lan ? `http://${lan.address}:${PORT}` : null;
+}
+
+// Pedidos de entrada na rede por endereço (além do limite guardado no banco).
+const tentativasEntrar = new Map();
+function podeTentarEntrar(ip) {
+  const agora = Date.now();
+  const lista = (tentativasEntrar.get(ip) ?? []).filter((t) => agora - t < 15 * 60_000);
+  lista.push(agora); tentativasEntrar.set(ip, lista);
+  return lista.length <= 10;
+}
+
 async function syncEndpoint(req, res, ip) {
   const path = (req.url ?? '').split('?')[0];
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
+  // Máquina nova pedindo para entrar na rede com a senha da rede (única rota sem chave de máquina).
+  if (path === '/__sync/entrar') {
+    if (!podeTentarEntrar(ip)) return sendJson(res, 429, { error: 'Muitas tentativas. Espere 15 minutos.' });
+    const body = await readBody(req, 5000);
+    const url = typeof body.url === 'string' && /^https?:\/\/[\w.:-]+\/?$/.test(body.url) ? body.url : '';
+    const r = await rpc('sync_entrar', { p_senha: String(body.senha ?? ''), p_nome: String(body.nome ?? ''), p_url: url, p_ip: ip })
+      .catch((e) => ({ erro: e.message }));
+    if (r?.erro) return sendJson(res, 403, { error: r.erro });
+    console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Rede de bancos: "${r.name}" entrou como máquina ${r.node} (${ip}).`);
+    return sendJson(res, 200, r);
+  }
   const body = await readBody(req, 50_000_000);
   if (!(await rpc('sync_node_check', { p_node: body.node, p_key: body.key, p_ip: ip }).catch(() => false))) {
-    return sendJson(res, 401, { error: 'Máquina não autorizada ou sincronização desligada na central.' });
+    return sendJson(res, 401, { error: 'Máquina não autorizada ou sincronização desligada nesta máquina.' });
   }
   if (path === '/__sync/push') {
     const changes = Array.isArray(body.changes) ? body.changes.filter((c) => c.origin === body.node) : [];
@@ -388,61 +427,99 @@ async function syncEndpoint(req, res, ip) {
     const r = await rpc('sync_changes_since', { p_after: Number(body.after) || 0, p_exclude_origin: body.node, p_limit: 500 });
     return sendJson(res, 200, r);
   }
+  // Lista das máquinas da rede (endereço e impressão da chave): cada filial guarda uma cópia
+  // para continuar trocando dados com as outras se a principal sair do ar.
+  if (path === '/__sync/rede') {
+    if (typeof body.url === 'string' && body.url) await rpc('sync_node_url', { p_node: body.node, p_url: body.url }).catch(() => {});
+    return sendJson(res, 200, { maquinas: await rpc('sync_registro') });
+  }
   if (path === '/__sync/ping') return sendJson(res, 200, { ok: true });
   return sendJson(res, 404, { error: 'Rota não encontrada.' });
+}
+
+class ForaDoAr extends Error {}
+
+/** Envia o que esta máquina fez e recebe o que as outras fizeram, com uma máquina da rede. */
+async function trocarCom(url, s, cursor, gravar) {
+  const resumo = { sent: 0, received: 0, conflicts: 0 };
+  const call = async (rota, payload) => {
+    const r = await fetch(`${url.replace(/\/$/, '')}/__sync/${rota}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ node: s.node, key: s.node_key, ...payload }), signal: AbortSignal.timeout(60000),
+    }).catch(() => { throw new ForaDoAr('fora do alcance'); });
+    if (r.status >= 502) throw new ForaDoAr(`respondeu ${r.status}`);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error ?? `Respondeu ${r.status}.`);
+    return j;
+  };
+  let push = cursor.push;
+  for (let i = 0; i < 50; i++) {
+    const out = await rpc('sync_changes_since', { p_after: push, p_only_origin: s.node, p_limit: 500 });
+    if (out.changes.length) resumo.sent += (await call('push', { changes: out.changes })).applied ?? 0;
+    const avancou = out.last_seq > push;
+    push = out.last_seq;
+    await gravar({ push });
+    if (!out.more || !avancou) break;
+  }
+  let pull = cursor.pull;
+  for (let i = 0; i < 50; i++) {
+    const inc = await call('pull', { after: pull });
+    if (inc.changes?.length) {
+      const r = await rpc('sync_apply', { p_changes: inc.changes });
+      resumo.received += r.applied ?? 0; resumo.conflicts += r.conflicts ?? 0;
+    }
+    const avancou = inc.last_seq > pull;
+    pull = Math.max(pull, inc.last_seq ?? pull);
+    await gravar({ pull });
+    if (!inc.more || !avancou) break;
+  }
+  // Número recebido acima da numeração local: a numeração desta máquina pula para cima (evita repetir número).
+  if (resumo.received) await rpc('sync_ajustar_numeracao').catch(() => {});
+  const rede = await call('rede', { url: meuEndereco() ?? '' }).catch(() => null);
+  if (Array.isArray(rede?.maquinas) && rede.maquinas.length) await rpc('sync_registro_salvar', { p: rede.maquinas }).catch(() => {});
+  return resumo;
 }
 
 let sincronizando = false;
 async function syncOnce() {
   if (sincronizando) return { skipped: true };
   sincronizando = true;
-  const resumo = { sent: 0, received: 0, conflicts: 0 };
+  const hora = () => new Date().toLocaleTimeString('pt-BR');
   try {
     const s = await rpc('sync_secret');
     if (!s?.enabled || s.role !== 'filial' || !s.central_url) return { off: true };
-    const call = async (rota, payload) => {
-      const r = await fetch(`${s.central_url}/__sync/${rota}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ node: s.node, key: s.node_key, ...payload }), signal: AbortSignal.timeout(60000),
-      }).catch(() => { throw new Error('Central fora do alcance (sem internet, Tailscale desligado ou central desligada).'); });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error ?? `Central respondeu ${r.status}.`);
-      return j;
-    };
-    // 1) Envia o que foi feito nesta máquina.
-    let push = s.push_cursor;
-    for (let i = 0; i < 50; i++) {
-      const out = await rpc('sync_changes_since', { p_after: push, p_only_origin: s.node, p_limit: 500 });
-      const novos = out.changes.length;
-      if (novos) {
-        const r = await call('push', { changes: out.changes });
-        resumo.sent += r.applied ?? 0;
+    try {
+      const resumo = await trocarCom(s.central_url, s, { push: s.push_cursor, pull: s.pull_cursor },
+        (c) => rpc('sync_record', { p_push: c.push ?? null, p_pull: c.pull ?? null, p_sent: 0, p_error: null }));
+      await rpc('sync_record', { p_push: null, p_pull: null, p_sent: resumo.sent, p_error: null });
+      if (resumo.sent || resumo.received) console.log(`[${hora()}] Sincronizado: ${resumo.sent} enviado(s), ${resumo.received} recebido(s).`);
+      return resumo;
+    } catch (e) {
+      if (!(e instanceof ForaDoAr)) {
+        await rpc('sync_record', { p_push: null, p_pull: null, p_sent: 0, p_error: String(e.message ?? e) }).catch(() => {});
+        return { error: String(e.message ?? e) };
       }
-      const avancou = out.last_seq > push;
-      push = out.last_seq;
-      await rpc('sync_record', { p_push: push, p_pull: null, p_sent: 0, p_error: null });
-      if (!out.more || !avancou) break;
     }
-    // 2) Recebe o que as outras máquinas publicaram.
-    let pull = s.pull_cursor;
-    for (let i = 0; i < 50; i++) {
-      const inc = await call('pull', { after: pull });
-      if (inc.changes?.length) {
-        const r = await rpc('sync_apply', { p_changes: inc.changes });
-        resumo.received += r.applied ?? 0; resumo.conflicts += r.conflicts ?? 0;
+    // Principal fora do ar: esta máquina continua funcionando e troca dados com as outras filiais.
+    const st = await rpc('sync_status');
+    const outras = (st.nodes ?? []).filter((n) => n.node !== s.node && n.url).sort((a, b) => a.node.localeCompare(b.node));
+    for (const n of outras) {
+      const pc = await rpc('sync_peer', { p_peer: n.node });
+      try {
+        const resumo = await trocarCom(n.url, s, { push: Number(pc.push_cursor), pull: Number(pc.pull_cursor) },
+          (c) => rpc('sync_peer_record', { p_peer: n.node, p_push: c.push ?? null, p_pull: c.pull ?? null, p_error: null }));
+        const msg = `Principal fora do ar. Dados trocados com "${n.name}" às ${hora()}.`;
+        await rpc('sync_record', { p_push: null, p_pull: null, p_sent: 0, p_error: msg });
+        if (resumo.sent || resumo.received) console.log(`[${hora()}] Principal fora do ar; com "${n.name}": ${resumo.sent} enviado(s), ${resumo.received} recebido(s).`);
+        return { ...resumo, via: n.name };
+      } catch (e2) {
+        await rpc('sync_peer_record', { p_peer: n.node, p_push: null, p_pull: null, p_error: String(e2.message ?? e2) }).catch(() => {});
       }
-      const avancou = inc.last_seq > pull;
-      pull = Math.max(pull, inc.last_seq ?? pull);
-      await rpc('sync_record', { p_push: null, p_pull: pull, p_sent: 0, p_error: null });
-      if (!inc.more || !avancou) break;
     }
-    await rpc('sync_record', { p_push: null, p_pull: null, p_sent: resumo.sent, p_error: null });
-    if (resumo.sent || resumo.received) {
-      console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Sincronizado: ${resumo.sent} enviado(s), ${resumo.received} recebido(s).`);
-    }
-    return resumo;
+    const msg = 'Principal fora do ar (sem internet, Tailscale desligado ou computador desligado). Esta máquina segue funcionando sozinha e envia tudo quando a rede voltar.';
+    await rpc('sync_record', { p_push: null, p_pull: null, p_sent: 0, p_error: msg }).catch(() => {});
+    return { error: msg };
   } catch (e) {
-    await rpc('sync_record', { p_push: null, p_pull: null, p_sent: resumo.sent, p_error: String(e.message ?? e) }).catch(() => {});
     return { error: String(e.message ?? e) };
   } finally {
     sincronizando = false;
@@ -458,7 +535,7 @@ async function syncAdmin(req, res, path) {
       const lan = lanAddresses()[0];
       return sendJson(res, 200, {
         ...status, conflicts,
-        sugestao_endereco: ts ? `http://${ts}:${PORT}` : lan ? `http://${lan.address}:${PORT}` : null,
+        sugestao_endereco: meuEndereco() ?? (ts ? `http://${ts}:${PORT}` : lan ? `http://${lan.address}:${PORT}` : null),
         tailscale: ts,
       });
     }
@@ -483,6 +560,20 @@ async function syncAdmin(req, res, path) {
       const r = await rpc('sync_configure', { p });
       if (p.enabled) setTimeout(() => syncOnce().catch(() => {}), 500);
       return sendJson(res, 200, { ...r, message: p.enabled === true ? 'Sincronização ativada.' : p.enabled === false ? 'Sincronização desativada.' : 'Configuração salva.' });
+    }
+    if (path === '/__vc/sync/entrar-rede') {
+      const endereco = String(body.endereco ?? '').trim().replace(/\/$/, '');
+      if (!/^https?:\/\/[\w.:-]+$/.test(endereco)) return sendJson(res, 400, { error: 'Informe o endereço da máquina principal, ex.: https://nome.ts.net ou http://100.101.102.103:5173' });
+      const r = await fetch(`${endereco}/__sync/entrar`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ senha: String(body.senha ?? ''), nome: String(body.nome ?? ''), url: meuEndereco() ?? '' }), signal: AbortSignal.timeout(20000),
+      }).catch(() => null);
+      if (!r) return sendJson(res, 400, { error: `Não consegui falar com a principal em ${endereco}. Confira o endereço e se ela está ligada e na internet.` });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) return sendJson(res, 400, { error: j.error ?? `A principal respondeu ${r.status}.` });
+      const st = await rpc('sync_entrar_configurar', { p: { node: j.node, node_key: j.key, central_url: endereco, machine_name: j.name, limites: j.limites ?? {} } });
+      setTimeout(() => syncOnce().catch(() => {}), 500);
+      return sendJson(res, 200, { ...st, message: `Pronto: esta máquina entrou na rede como "${j.name}" (máquina ${j.node}). Os dados da principal estão chegando.` });
     }
     if (path === '/__vc/sync/node-add') {
       const endereco = String(body.address ?? '').trim().replace(/\/$/, '');

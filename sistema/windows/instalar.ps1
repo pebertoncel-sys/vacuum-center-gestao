@@ -12,6 +12,7 @@
 #   VC_PASTA_DESTINO   outra pasta de instalacao     VC_NO_LUGAR=1   instala na propria pasta
 #   VC_AUTOSTART=N     nao ligar junto com o Windows VC_SEM_ATALHOS=1  VC_NAO_INICIAR=1
 #   VC_NODE_PORTATIL=1 usa o Node.js baixado mesmo se o PC ja tiver um
+#   VC_REDE_ENDERECO, VC_REDE_SENHA, VC_REDE_NOME  entra na rede de bancos sem perguntas (VC_REDE_ENDERECO=nao: maquina independente)
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -202,10 +203,55 @@ if (-not (Select-String -Path 'dist-offline\assets\*.js' -SimpleMatch $anon -Lis
 }
 Ok 'Site pronto'
 
-# 7) Primeiro administrador -------------------------------------------------------------------------
-Passo 7 'Conta do administrador'
+# 7) Rede de bancos e primeiro administrador ----------------------------------------------------------
+Passo 7 'Rede de bancos e conta do administrador'
 $temAdmin = (docker exec $db psql -U postgres -At -c "select count(*) from public.profiles where role = 'admin' and status = 'ACTIVE'") -as [int]
-if ($temAdmin -gt 0) {
+$naRede = (docker exec $db psql -U postgres -At -c "select (enabled and role = 'filial')::int from sync.state") -as [int]
+if ($temAdmin -eq 0 -and $naRede -ne 1) {
+    # Maquina nova: pode virar mais um banco de uma rede que ja existe (endereco da principal + senha da rede).
+    $end = $env:VC_REDE_ENDERECO
+    if (-not $end -and $env:VC_ADMIN_EMAIL) { $end = 'nao' }   # instalacao automatica sem rede
+    if (-not $end) {
+        Info 'Esta maquina vai ser mais um ponto de uma rede de bancos que ja existe (outra unidade da empresa)?'
+        Info 'Se sim, digite o endereco da maquina principal (ex.: https://nome.ts.net). Se nao, so aperte Enter.'
+        $end = (Read-Host '      Endereco da principal').Trim()
+    }
+    if ($end -and $end -notmatch '^(?i:n|nao)$') {
+        $end = $end.TrimEnd('/')
+        if ($end -notmatch '^https?://') { $end = "https://$end" }
+        $nomeMaq = $env:VC_REDE_NOME
+        if (-not $nomeMaq) { $nomeMaq = (Read-Host '      Nome desta maquina (ex.: Filial Campinas)').Trim() }
+        $entrou = $false
+        for ($t = 1; $t -le 3 -and -not $entrou; $t++) {
+            if ($env:VC_REDE_SENHA) { $senhaRede = $env:VC_REDE_SENHA } else {
+                $sr = Read-Host '      Senha da rede (quem sabe e a TI)' -AsSecureString
+                $senhaRede = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sr))
+            }
+            try {
+                $corpo = @{ senha = $senhaRede; nome = $nomeMaq; url = '' } | ConvertTo-Json -Compress
+                $r = Invoke-RestMethod -Method Post -Uri "$end/__sync/entrar" -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($corpo)) -TimeoutSec 30
+                $cfg = (@{ node = $r.node; node_key = $r.key; central_url = $end; machine_name = $r.name; limites = $r.limites } | ConvertTo-Json -Compress -Depth 5).Replace("'", "''")
+                $saida = "select public.sync_entrar_configurar('$cfg'::jsonb) ->> 'limpou_exemplos';" | docker exec -i $db psql -U postgres -At -v ON_ERROR_STOP=1 2>&1
+                if ($LASTEXITCODE -ne 0) { Aviso "A principal aceitou, mas nao consegui ligar a rede aqui: $saida"; break }
+                $entrou = $true
+                Ok "Esta maquina entrou na rede como `"$($r.name)`" (maquina $($r.node)). Os dados da principal chegam assim que o sistema ligar."
+                Info 'Entre no sistema com a MESMA conta que voce usa na principal (as contas chegam junto com os dados).'
+            } catch {
+                $msg = $null
+                try { $msg = ($_.ErrorDetails.Message | ConvertFrom-Json).error } catch { }
+                if (-not $msg) { $msg = "Nao consegui falar com a principal em $end (confira o endereco e a internet)." }
+                Aviso $msg
+                if ($env:VC_REDE_SENHA) { break }
+            }
+            $senhaRede = $null; $corpo = $null
+        }
+        if (-not $entrou) { Aviso 'Esta maquina segue como sistema independente. Para entrar na rede depois: Configuracoes > Sincronizar Dados > Entrar numa rede de bancos.' }
+        else { $naRede = 1 }
+    }
+}
+if ($naRede -eq 1 -and $temAdmin -eq 0) {
+    Ok 'Maquina da rede de bancos: as contas vem da principal. Entre com a mesma conta de la.'
+} elseif ($temAdmin -gt 0) {
     Ok 'Ja existe um administrador. Entre com a conta que voce ja tem.'
 } else {
     Info 'Crie a sua conta para entrar no sistema (as outras pessoas voce convida depois, la dentro).'

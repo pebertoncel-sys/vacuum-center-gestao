@@ -72,12 +72,12 @@ export function SettingsPage() {
           { id: 'general', label: 'Geral' },
           { id: 'access', label: 'Regras de acesso' },
           { id: 'network', label: 'Rede e celulares' },
-          { id: 'sync', label: 'Sincronizar Dados' },
+          ...(ti ? [{ id: 'sync' as const, label: 'Sincronizar Dados' }] : []),
           { id: 'updates', label: 'Atualizações' },
           ...(ti ? [{ id: 'storage' as const, label: 'Armazenamento' }] : []),
         ]}
       />
-      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : tab === 'network' ? <NetworkPanel /> : tab === 'sync' ? <SyncPanel /> : tab === 'updates' ? <UpdatesPanel /> : tab === 'storage' ? (ti ? <StoragePanel /> : null) : <SettingsForm group={tab} />}
+      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : tab === 'network' ? <NetworkPanel /> : tab === 'sync' ? (ti ? <SyncPanel /> : null) : tab === 'updates' ? <UpdatesPanel /> : tab === 'storage' ? (ti ? <StoragePanel /> : null) : <SettingsForm group={tab} />}
         {tab === 'security' && can('timeclock.manage') && <div className="mt-6"><PontoTotens emSeguranca /></div>}</div>
     </>
   );

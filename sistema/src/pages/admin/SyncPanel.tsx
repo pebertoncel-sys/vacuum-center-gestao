@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCheck, Copy, Link2, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { CheckCheck, Copy, KeyRound, Link2, Network, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { supabase, unwrap } from '@/lib/supabase';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Badge, Card, StatCard, Table } from '@/components/ui/Data';
 import { Field, Input, Textarea } from '@/components/ui/Form';
 import { Button } from '@/components/ui/Button';
@@ -17,7 +19,9 @@ interface Sync {
   enabled: boolean; role: 'central' | 'filial'; node: string; machine_name: string; central_url: string | null; connected: boolean;
   last_ok: string | null; last_error: string | null; last_error_at: string | null;
   received: number; sent: number; pending: number; conflicts_open: number;
-  nodes: { node: string; name: string; last_seen: string | null; last_ip: string | null; created_at: string }[];
+  senha_rede: boolean; senha_rede_em: string | null;
+  peers: { peer: string; last_ok: string | null; last_error: string | null }[];
+  nodes: { node: string; name: string; url: string | null; last_seen: string | null; last_ip: string | null; created_at: string }[];
   conflicts: Conflito[]; sugestao_endereco: string | null; tailscale: string | null;
 }
 
@@ -32,7 +36,7 @@ const TABELAS: Record<string, string> = {
   'public.maintenance_orders': 'Manutenção', 'public.equipment': 'Equipamentos', 'public.equipment_devices': 'Dispositivos',
   'public.equipment_readings': 'Leituras', 'public.departments': 'Setores', 'public.job_functions': 'Funções',
   'public.payroll_payments': 'Pagamentos', 'public.expenses': 'Despesas', 'public.profiles': 'Usuários e funcionários',
-  'public.role_permissions': 'Regras de acesso', 'public.audit_logs': 'Auditoria', 'auth.users': 'Contas de acesso', 'auth.identities': 'Contas de acesso',
+  'public.role_permissions': 'Regras de acesso', 'public.employee_compensation': 'Salários e jornadas', 'public.audit_logs': 'Auditoria', 'auth.users': 'Contas de acesso', 'auth.identities': 'Contas de acesso',
 };
 
 const quando = (d: string | null) => (d ? new Date(d).toLocaleString('pt-BR') : '—');
@@ -51,6 +55,9 @@ export function SyncPanel() {
   const [novoNome, setNovoNome] = useState('');
   const [endereco, setEndereco] = useState('');
   const [codigoGerado, setCodigoGerado] = useState<{ code: string; node: string; name: string } | null>(null);
+  const [senhaRede, setSenhaRede] = useState('');
+  const [senhaRede2, setSenhaRede2] = useState('');
+  const [entrar, setEntrar] = useState({ endereco: '', senha: '', nome: '' });
 
   const done = (r: { message?: string }) => { if (r.message) toast.success(r.message); qc.invalidateQueries({ queryKey: ['sync'] }); };
   const fail = (e: Error) => toast.error(e.message);
@@ -61,6 +68,14 @@ export function SyncPanel() {
   });
   const removeNode = useMutation({ mutationFn: (node: string) => api<{ message: string }>('sync/node-remove', { node }), onSuccess: done, onError: fail });
   const agora = useMutation({ mutationFn: () => api<{ message: string }>('sync/now', {}), onSuccess: done, onError: (e: Error) => { fail(e); qc.invalidateQueries({ queryKey: ['sync'] }); } });
+  const salvarSenhaRede = useMutation({
+    mutationFn: async () => unwrap(await supabase.rpc('sync_rede_definir_senha', { p_senha: senhaRede })),
+    onSuccess: () => { setSenhaRede(''); setSenhaRede2(''); done({ message: 'Senha da rede salva. Passe para quem for instalar novas máquinas.' }); }, onError: fail,
+  });
+  const entrarRede = useMutation({
+    mutationFn: () => api<{ message: string }>('sync/entrar-rede', entrar),
+    onSuccess: (r) => { setEntrar({ endereco: '', senha: '', nome: '' }); done(r); }, onError: fail,
+  });
   const resolver = useMutation({ mutationFn: (id: number | null) => api<{ message: string }>('sync/resolve', { id }), onSuccess: done, onError: fail });
 
   if (!offline) return <Alert tone="info" title="Disponível só na versão local">A sincronização liga as instalações locais da Vacuum Center entre si.</Alert>;
@@ -103,7 +118,9 @@ export function SyncPanel() {
               {d.enabled && ehFilial && (
                 <div className="mt-3 text-sm text-slate-600">
                   Última sincronização: <b>{quando(d.last_ok)}</b>
-                  {d.last_error && <Alert tone="warning" className="mt-2" title="Sem contato com a central no momento">{d.last_error} Os dados ficam guardados e são enviados quando a conexão voltar.</Alert>}
+                  {d.last_error && (d.last_error.startsWith('Principal fora do ar')
+                    ? <Alert tone="info" className="mt-2" title="Principal fora do ar: esta máquina segue funcionando">{d.last_error} Quando a principal voltar, tudo é enviado para ela sozinho.</Alert>
+                    : <Alert tone="warning" className="mt-2" title="Sem contato com a principal no momento">{d.last_error} Os dados ficam guardados e são enviados quando a conexão voltar.</Alert>)}
                 </div>
               )}
               {d.enabled && ehFilial && (
@@ -133,6 +150,57 @@ export function SyncPanel() {
               </div>
             </Card>
 
+            {!ehFilial && d.enabled && (
+              <Card title={<span className="inline-flex items-center gap-2"><KeyRound className="h-4 w-4" /> Senha da rede</span>}
+                actions={<Badge tone={d.senha_rede ? 'success' : 'warning'}>{d.senha_rede ? 'Definida' : 'Sem senha'}</Badge>}>
+                <p className="mb-3 text-sm text-slate-600">
+                  Quem instalar o sistema numa máquina nova digita o <b>endereço desta principal</b> e esta <b>senha</b> para virar mais um banco de dados da rede.
+                  A senha fica guardada protegida aqui (ninguém consegue ver, só trocar) e nunca vai para o GitHub.
+                  {d.senha_rede_em && <> Definida em {quando(d.senha_rede_em)}.</>}
+                </p>
+                {d.sugestao_endereco && (
+                  <p className="mb-3 text-sm">Endereço desta principal: <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{d.sugestao_endereco}</code>
+                    <Button size="sm" variant="ghost" className="ml-1" icon={<Copy className="h-4 w-4" />} onClick={() => copiar(d.sugestao_endereco!)}>Copiar</Button></p>
+                )}
+                <form className="grid gap-3 sm:grid-cols-[1fr,1fr,auto] sm:items-end" onSubmit={(e) => { e.preventDefault(); if (senhaRede.length >= 10 && senhaRede === senhaRede2) salvarSenhaRede.mutate(); }}>
+                  <Field label={d.senha_rede ? 'Nova senha da rede' : 'Senha da rede'} hint="Pelo menos 10 caracteres.">
+                    <PasswordInput autoComplete="new-password" value={senhaRede} onChange={(e) => setSenhaRede(e.target.value)} showStrength strengthValue={senhaRede} />
+                  </Field>
+                  <Field label="Repita a senha" error={senhaRede2 && senhaRede !== senhaRede2 ? 'As senhas não são iguais.' : undefined}>
+                    <PasswordInput autoComplete="new-password" value={senhaRede2} onChange={(e) => setSenhaRede2(e.target.value)} />
+                  </Field>
+                  <Button type="submit" icon={<KeyRound className="h-4 w-4" />} disabled={senhaRede.length < 10 || senhaRede !== senhaRede2} loading={salvarSenhaRede.isPending}>Salvar senha</Button>
+                </form>
+                {d.senha_rede && <p className="mt-2 text-xs text-slate-500">Trocar a senha não tira as máquinas que já entraram; só vale para as próximas.</p>}
+              </Card>
+            )}
+
+            {!ehFilial && d.nodes.length === 0 && !d.senha_rede && (
+              <Card title={<span className="inline-flex items-center gap-2"><Network className="h-4 w-4" /> Entrar numa rede de bancos</span>}>
+                <p className="mb-3 text-sm text-slate-600">
+                  Use esta opção nesta máquina só se ela for <b>mais um ponto</b> de uma rede que já existe. Ela passa a enviar e receber os dados da principal
+                  e, se a principal sair do ar, continua funcionando e trocando dados com as outras máquinas.
+                </p>
+                <form className="grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (entrar.endereco && entrar.senha) entrarRede.mutate(); }}>
+                  <Field label="Endereço da principal" hint="Ex.: https://nome.ts.net">
+                    <Input value={entrar.endereco} onChange={(e) => setEntrar({ ...entrar, endereco: e.target.value })} placeholder="https://" />
+                  </Field>
+                  <Field label="Senha da rede">
+                    <PasswordInput autoComplete="off" value={entrar.senha} onChange={(e) => setEntrar({ ...entrar, senha: e.target.value })} />
+                  </Field>
+                  <Field label="Nome desta máquina" hint="Ex.: Filial Campinas">
+                    <Input value={entrar.nome} maxLength={60} onChange={(e) => setEntrar({ ...entrar, nome: e.target.value })} />
+                  </Field>
+                  <div className="sm:col-span-3">
+                    <Button type="submit" icon={<Network className="h-4 w-4" />} disabled={!entrar.endereco.trim() || !entrar.senha} loading={entrarRede.isPending}
+                      onClick={(e) => { if (!window.confirm('Entrar na rede? Esta máquina passa a enviar o que tem para a principal e a receber todos os dados dela.')) e.preventDefault(); }}>
+                      Entrar na rede
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+            )}
+
             {ehFilial || !d.enabled ? (
               <Card title={<span className="inline-flex items-center gap-2"><Link2 className="h-4 w-4" /> Conectar como filial</span>}>
                 {ehFilial && d.connected && <p className="mb-3 text-sm">Conectada à central <span className="font-mono">{d.central_url}</span> como filial <b>{d.node}</b>.</p>}
@@ -151,10 +219,11 @@ export function SyncPanel() {
                 {d.nodes.length === 0 ? (
                   <p className="text-sm text-slate-500">Nenhuma máquina adicionada ainda.</p>
                 ) : (
-                  <Table head={<tr><th>Letra</th><th>Nome</th><th>Último contato</th><th>Endereço</th><th /></tr>}>
+                  <Table head={<tr><th>Letra</th><th>Nome</th><th>Último contato</th><th>Endereço</th><th>Último IP</th><th /></tr>}>
                     {d.nodes.map((n) => (
                       <tr key={n.node}>
                         <td className="font-mono font-semibold">{n.node}</td><td>{n.name}</td><td>{quando(n.last_seen)}</td>
+                        <td className="break-all font-mono text-xs">{n.url ?? '—'}</td>
                         <td className="font-mono text-xs">{n.last_ip ?? '—'}</td>
                         <td className="text-right">
                           <Button size="sm" variant="ghost" icon={<Trash2 className="h-4 w-4" />}
@@ -207,13 +276,15 @@ export function SyncPanel() {
               )}
             </Card>
 
-            <Alert tone="info" title="Como ligar máquinas em internets e locais diferentes">
+            <Alert tone="info" title="Como colocar uma máquina nova na rede de bancos">
               <ol className="ml-4 list-decimal space-y-1">
-                <li>Instale o <b>Tailscale</b> (tailscale.com, gratuito) na central e em cada filial, entrando com a mesma conta.</li>
-                <li>Na <b>central</b>: ative a sincronização e clique em <b>Adicionar máquina</b> para gerar o código.</li>
-                <li>Na <b>filial</b>: cole o código em <b>Conectar como filial</b> e ative a sincronização.</li>
+                <li>Na <b>principal</b>: ative a sincronização, ligue o <b>link pela internet</b> (Rede e celulares) e defina a <b>senha da rede</b> acima.</li>
+                <li>Na <b>máquina nova</b>: rode o instalador e, quando ele perguntar, digite o endereço da principal e a senha da rede.
+                  Ou, numa máquina já instalada, use <b>Entrar numa rede de bancos</b> aqui.</li>
+                <li>Pronto: ela recebe tudo da principal e as contas de acesso passam a valer nela também.</li>
               </ol>
-              <p className="mt-2">Só circulam dados da Vacuum Center (cadastros, pedidos, produção, estoque, manutenção, pessoas, financeiro, auditoria e contas de acesso). Configurações locais, hotspot e e-mail ficam em cada máquina.</p>
+              <p className="mt-2">Se a principal sair do ar, cada máquina continua funcionando com o próprio banco e elas trocam dados entre si; quando a principal volta, tudo é enviado para ela.
+                Circulam os dados da Vacuum Center (cadastros, pedidos, produção, estoque, manutenção, pessoas, salários, financeiro, ponto, auditoria e contas de acesso). Configurações locais, totens, hotspot e e-mail ficam em cada máquina.</p>
             </Alert>
           </div>
         );

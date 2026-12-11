@@ -4,6 +4,10 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 11/12/2026
+- **Rede de bancos de dados**: quem instalar o sistema numa máquina nova pode transformá-la em mais um banco da rede. O instalador pergunta o endereço da máquina principal e a **senha da rede**, que a TI define em Configurações › Sincronizar Dados (fica guardada protegida no banco, nunca no GitHub; sem a senha, a máquina fica como sistema separado e não vê nenhum dado). A máquina nova apaga os dados de exemplo, recebe tudo da principal (inclusive as contas, que passam a entrar nela) e passa a enviar e receber dados sempre que estiver online. Numa máquina já instalada, dá para entrar pela tela **Entrar numa rede de bancos**.
+- **Principal fora do ar**: cada máquina da rede continua funcionando com o próprio banco, e as máquinas trocam dados entre si; quando a principal volta, tudo é enviado para ela.
+- **Salários e jornadas** agora também circulam entre as máquinas da rede.
+- **Só a TI** cuida da rede de bancos (aba Sincronizar Dados), e recebe um aviso quando uma máquina nova entra.
 - **Ponto em menu simples**: a tela de Ponto do funcionário agora mostra três botões grandes — **Entrada ou saída**, **Intervalo** e **Consultar horas trabalhadas** — e cada um abre a sua página. Em Entrada ou saída e em Intervalo o sistema avisa se a pessoa ler o QR code errado.
 - **Senha dos totens protegida**: agora a senha de cada totem fica guardada de forma que ninguém consegue ver (nem a TI); a tela mostra "Protegida" e, se esquecer, é só mudar. Anote a senha ao criar. Os tablets já ligados continuam funcionando.
 - **Aviso antes de desligar o link da internet**: em Configurações › Rede e celulares, se um totem de ponto estiver usando o link pela internet, o sistema avisa antes de desativar (senão o totem mostra "Sem conexão").
