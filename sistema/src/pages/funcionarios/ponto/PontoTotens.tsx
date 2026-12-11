@@ -43,7 +43,7 @@ function SenhaCelula({ senha }: { senha: string | null }) {
   );
 }
 
-export function PontoTotens() {
+export function PontoTotens({ emSeguranca = false }: { emSeguranca?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const confirmar = useConfirmar();
@@ -63,11 +63,18 @@ export function PontoTotens() {
 
   return (
     <div className="space-y-4">
+      {emSeguranca ? (
+        <p className="text-sm text-steel-600">
+          Senhas usadas nos tablets fixos de ponto (botão <b>Entrar como totem</b> na tela de entrar). Também ficam em Funcionários › Ponto › Totens.
+          Ao mudar a senha, os tablets daquele totem saem na hora e pedem a senha nova.
+        </p>
+      ) : (
       <Alert tone="info" title="Totem: tablet fixo só para o ponto, sem conta de ninguém">
         No tablet, toque em <b>Entrar como totem</b> na tela de entrar e digite a <b>senha do totem</b> (sem e-mail). Ele <b>só mostra os dois QR codes</b>:
         não abre o sistema, não vê dados e não muda nada. Se a senha vazar, é só <b>mudar a senha</b>: os tablets daquele totem saem na hora.
       </Alert>
-      <Card title="Totens de ponto" actions={<Button size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setNovo(true)}>Novo totem</Button>}>
+      )}
+      <Card title={emSeguranca ? 'Senhas dos totens de ponto' : 'Totens de ponto'} actions={<Button size="sm" icon={<Plus className="h-4 w-4" aria-hidden />} onClick={() => setNovo(true)}>Novo totem</Button>}>
         <QueryState isLoading={totens.isLoading} error={totens.error} isEmpty={!totens.data?.length}
           emptyTitle="Nenhum totem ainda" emptyDescription="Crie um totem para cada tablet que vai ficar fixo na parede ou na entrada.">
           <Table caption="Totens de ponto" head={<>

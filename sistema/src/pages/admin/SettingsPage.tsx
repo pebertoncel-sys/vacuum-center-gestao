@@ -14,6 +14,7 @@ import { SyncPanel } from './SyncPanel';
 import { UpdatesPanel } from './UpdatesPanel';
 import { StoragePanel } from './StoragePanel';
 import { useAuth } from '@/auth/AuthProvider';
+import { PontoTotens } from '@/pages/funcionarios/ponto/PontoTotens';
 
 type Values = Record<string, unknown>;
 
@@ -55,7 +56,7 @@ function fromForm(type: string, v: string | boolean, min?: number, max?: number)
 }
 
 export function SettingsPage() {
-  const { access } = useAuth();
+  const { access, can } = useAuth();
   // Armazenamento: só o TI (perfil administrador com storage.manage)
   const ti = access?.profile.role === 'admin' && !!access?.permissions.includes('storage.manage');
   const [tab, setTab] = useState<'security' | 'smtp' | 'general' | 'access' | 'network' | 'sync' | 'updates' | 'storage'>('security');
@@ -76,7 +77,8 @@ export function SettingsPage() {
           ...(ti ? [{ id: 'storage' as const, label: 'Armazenamento' }] : []),
         ]}
       />
-      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : tab === 'network' ? <NetworkPanel /> : tab === 'sync' ? <SyncPanel /> : tab === 'updates' ? <UpdatesPanel /> : tab === 'storage' ? (ti ? <StoragePanel /> : null) : <SettingsForm group={tab} />}</div>
+      <div className="mt-4">{tab === 'access' ? <AccessMatrix /> : tab === 'network' ? <NetworkPanel /> : tab === 'sync' ? <SyncPanel /> : tab === 'updates' ? <UpdatesPanel /> : tab === 'storage' ? (ti ? <StoragePanel /> : null) : <SettingsForm group={tab} />}
+        {tab === 'security' && can('timeclock.manage') && <div className="mt-6"><PontoTotens emSeguranca /></div>}</div>
     </>
   );
 }
