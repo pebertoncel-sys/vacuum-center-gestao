@@ -3,6 +3,9 @@
 Lista das atualizações publicadas. O sistema instalado confere esta página do GitHub
 em **Configurações › Atualizações › Verificar agora**.
 
+## 12/12/2026
+- **Convites e outras funções voltam sozinhos**: se a parte do sistema que envia os convites por e-mail (e outras funções) parar, o servidor agora religa em até 2 minutos. Antes, só o banco era religado.
+
 ## 11/12/2026
 - **Correção urgente do NFC (abria outro app, como o do banco)**: o app desligava o NFC logo depois de ler, e o Android entregava a etiqueta ainda encostada para outro app que usa NFC, que abria e travava. Agora o NFC fica preso no app até você sair da tela. As etiquetas passam a ser gravadas num formato próprio da Vacuum Center, que nenhum outro app abre. **Regrave as etiquetas atuais** em Ponto › Totens › Gravar ponto em NFC.
 - **Apagar totens e etiquetas NFC desativados**: em Ponto › Totens, os totens e as etiquetas NFC **desativados** ganham o botão **Apagar** (pede confirmação). Os ativos precisam ser desativados antes. As marcações de ponto feitas com eles continuam guardadas.

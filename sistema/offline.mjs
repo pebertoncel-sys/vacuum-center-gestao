@@ -31,18 +31,31 @@ if (!await ready()) {
 
 // ---------- Vigia do banco ----------
 // A cada 30 s confere se o banco responde. Se caiu, religa: abre o Docker Desktop (se estiver
-// fechado) e liga de novo os containers do banco desta instalação. Enquanto isso, o app mostra
+// fechado) e liga de novo os containers do banco desta instalação. Com o banco no ar, a cada
+// 2 minutos também religa as outras peças que pararam (ex.: funções de convite por e-mail). Enquanto isso, o app mostra
 // os dados guardados no aparelho e guarda os lançamentos para enviar depois.
 let bancoNoAr = await ready();
 let bancoCaiuEm = bancoNoAr ? null : Date.now();
 let religandoBanco = false;
 const DOCKER_DESKTOP = [process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs', 'DockerDesktop', 'Docker Desktop.exe'),
   process.env.ProgramFiles && join(process.env.ProgramFiles, 'Docker', 'Docker', 'Docker Desktop.exe')].filter(Boolean).find((c) => existsSync(c));
+let voltasVigia = 0;
+/** Com o banco no ar, religa as outras peças desta instalação que pararam sozinhas
+ *  (ex.: as funções que enviam os convites por e-mail). Confere a cada 2 minutos. */
+function religarPecasParadas() {
+  if (++voltasVigia % 4 !== 1 || religandoBanco) return;
+  const r = spawnSync('docker', ['ps', '-aq', '--filter', `label=com.supabase.cli.project=${PROJECT}`, '--filter', 'status=exited'],
+    { encoding: 'utf8', timeout: 20000, windowsHide: true });
+  const ids = r.stdout?.split(/\s+/).filter(Boolean) ?? [];
+  if (!ids.length) return;
+  console.log(`[${new Date().toLocaleTimeString('pt-BR')}] ${ids.length} parte(s) do sistema estavam paradas: religando.`);
+  spawnSync('docker', ['start', ...ids], { timeout: 120000, windowsHide: true, stdio: 'ignore' });
+}
 async function vigiarBanco() {
   const ok = await ready();
   if (ok !== bancoNoAr) console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Banco ${ok ? 'de volta no ar.' : 'fora do ar: tentando religar.'}`);
   bancoNoAr = ok;
-  if (ok) { bancoCaiuEm = null; return; }
+  if (ok) { bancoCaiuEm = null; religarPecasParadas(); return; }
   bancoCaiuEm ??= Date.now();
   if (religandoBanco) return;
   religandoBanco = true;
