@@ -144,6 +144,11 @@ export async function salvarConta(pessoa: PessoaOffline, pin?: string, bio?: str
   gravarTodos([{ sal: '', impressao: '', em: Date.now(), ...antes, ...pessoa, salva: true, pin: novo, bio }, ...todos.filter((r) => r.id !== pessoa.id)]);
 }
 
+/** Liga a biometria numa conta já salva, sem mexer no PIN. */
+export function ativarBiometria(id: string, bio: string) {
+  gravarTodos(lerTodos().map((r) => (r.id === id ? { ...r, bio } : r)));
+}
+
 /** Confere o PIN. Depois de 5 erros o PIN deixa de valer e só a senha abre a conta. */
 export async function conferirPin(id: string, pin: string): Promise<'ok' | 'errado' | 'bloqueado'> {
   const r = lerTodos().find((x) => x.id === id);

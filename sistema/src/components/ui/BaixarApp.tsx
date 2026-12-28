@@ -16,7 +16,7 @@ const qr = (url: string) => `/__vc/qr.svg?url=${encodeURIComponent(url)}`;
 const offline = import.meta.env.MODE === 'offline';
 
 /** Link https para baixar o app: o do próprio endereço (se já for https) ou o link público do servidor. */
-function useLinkApp() {
+export function useLinkApp() {
   const proprio = window.location.protocol === 'https:' ? window.location.origin : null;
   const [link, setLink] = useState<string | null>(proprio);
   useEffect(() => {

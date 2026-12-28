@@ -20,10 +20,13 @@ async function comLeitor<T>(f: (signal: AbortSignal) => Promise<T>): Promise<T> 
   try { return await f(meu.signal); } finally { abertas--; if (cancelar === meu) cancelar = null; window.dispatchEvent(new Event(FIM_BIOMETRIA)); }
 }
 
-export async function temBiometria(): Promise<boolean> {
+/** Dá para usar a biometria aqui? 'endereco': aberto sem https; 'aparelho': sem leitor ou nada cadastrado nele. */
+export type SituacaoBiometria = 'ok' | 'endereco' | 'aparelho';
+export async function situacaoBiometria(): Promise<SituacaoBiometria> {
+  if (!window.isSecureContext) return 'endereco';
   try {
-    return window.isSecureContext && !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-  } catch { return false; }
+    return window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable() ? 'ok' : 'aparelho';
+  } catch { return 'aparelho'; }
 }
 
 /** Pede a biometria uma vez e devolve o identificador a guardar com a conta. */

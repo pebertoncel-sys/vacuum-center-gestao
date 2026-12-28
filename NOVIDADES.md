@@ -4,6 +4,7 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 27/12/2026
+- **Biometria para quem só tinha PIN**: depois do PIN, o app trancado oferece **Ativar biometria**. Se ela não puder ser usada, a tela explica o motivo e, quando o problema é o endereço, mostra o link seguro.
 - **Biometria ou PIN obrigatório no celular e no tablet**: quem ainda não configurou vê a tela "Proteja seu acesso" ao entrar, e só usa o sistema depois de escolher. No computador nada muda.
 - **App trancado com biometria ou PIN**: em conta com biometria ou PIN configurado, o app abre trancado **todas as vezes** e tranca de novo sempre que sai da tela (segundo plano, troca de app ou tela apagada). Ao destrancar, o que você estava fazendo continua no lugar. Depois de 5 PINs errados, só a biometria ou a senha abrem.
 - **Entrar com biometria ou PIN**: ao salvar a conta no celular, você escolhe entre a **biometria já cadastrada no aparelho** (digital ou rosto), um **PIN** ou a senha. Depois é só tocar no seu nome para entrar direto, com ou sem o banco no ar. Quando o banco volta, o app reconecta sozinho. O app não vê nem guarda a sua digital ou o seu rosto. Quem é suspenso não entra direto no sistema. A biometria precisa do link seguro (https); pelo Wi-Fi do hotspot, use o PIN.

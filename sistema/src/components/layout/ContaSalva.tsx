@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { BadgeCheck, Fingerprint, KeyRound, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { contaSalva, entraDireto, esquecerEntrada, salvarConta, type ContaSalva as Conta } from '@/lib/entradaOffline';
-import { cadastrarBiometria, temBiometria } from '@/lib/biometria';
+import { cadastrarBiometria, situacaoBiometria, type SituacaoBiometria } from '@/lib/biometria';
 import { limparDadosOffline } from '@/lib/offline';
 import { ehIOS } from '@/lib/instalarApp';
 import { AuthLayout } from './AuthLayout';
+import { useLinkApp } from '@/components/ui/BaixarApp';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Data';
@@ -16,6 +17,20 @@ import { useToast } from '@/components/ui/Toast';
 export const aparelhoMovel = () => ehIOS() || /android/i.test(navigator.userAgent);
 export const iniciais = (nome: string) => nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
 
+/** Diz por que a biometria não aparece e o que fazer. */
+export function AvisoSemBiometria({ situacao }: { situacao: SituacaoBiometria | null }) {
+  const link = useLinkApp();
+  if (!situacao || situacao === 'ok') return null;
+  return (
+    <div className="rounded-lg border border-steel-200 bg-steel-50 p-3 text-sm text-steel-700">
+      {situacao === 'endereco' ? <>
+        <p><b>Biometria indisponível neste endereço.</b> O celular só libera a digital ou o rosto pelo link seguro (https). {link ? 'Abra por ele, entre com a sua senha e instale o app de novo.' : 'Peça o link ao administrador.'}</p>
+        {link && <a href={link} target="_blank" rel="noreferrer" className="mt-2 inline-block py-1 font-semibold text-steel-900 underline underline-offset-4">Abrir o link seguro</a>}
+      </> : <p><b>Biometria não encontrada.</b> Cadastre a digital ou o rosto nas configurações do aparelho, feche o app e abra de novo.</p>}
+    </div>
+  );
+}
+
 /** Escolha entre biometria e PIN: a mesma no perfil e na tela obrigatória. */
 function useSalvarConta(onSalva: () => void) {
   const { access } = useAuth();
@@ -23,9 +38,9 @@ function useSalvarConta(onSalva: () => void) {
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
-  const [bioDisponivel, setBioDisponivel] = useState(false);
+  const [situacao, setSituacao] = useState<SituacaoBiometria | null>(null);
   const [modo, setModo] = useState<'bio' | 'pin'>('pin');
-  useEffect(() => { void temBiometria().then((tem) => { if (tem) { setBioDisponivel(true); setModo('bio'); } }); }, []);
+  useEffect(() => { void situacaoBiometria().then((s) => { setSituacao(s); if (s === 'ok') setModo('bio'); }); }, []);
   const p = access!.profile;
   async function salvar() {
     // Na biometria o PIN é reserva (pode ficar vazio); no modo PIN ele é obrigatório.
@@ -55,7 +70,7 @@ function useSalvarConta(onSalva: () => void) {
           <legend className="mb-2 text-sm font-medium text-steel-800">Como quer entrar?</legend>
           <div className="grid gap-2">
             {([['bio', 'Biometria do aparelho', 'Digital ou rosto já cadastrado', Fingerprint], ['pin', 'PIN', '4 números, só neste aparelho', KeyRound]] as const)
-              .filter(([m]) => m !== 'bio' || bioDisponivel).map(([m, nome, dica, Icone]) => (
+              .filter(([m]) => m !== 'bio' || situacao === 'ok').map(([m, nome, dica, Icone]) => (
                 <label key={m} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${modo === m ? 'border-steel-900 bg-steel-50' : 'border-steel-200'}`}>
                   <input type="radio" name="modo-entrada" checked={modo === m} onChange={() => { setModo(m); setErro(null); }} />
                   <Icone className="h-5 w-5 shrink-0 text-steel-700" aria-hidden />
@@ -64,6 +79,7 @@ function useSalvarConta(onSalva: () => void) {
               ))}
           </div>
         </fieldset>
+        <AvisoSemBiometria situacao={situacao} />
         <Field label={modo === 'bio' ? 'PIN reserva (opcional)' : 'PIN de 4 números'} error={erro ?? undefined} hint={modo === 'bio' ? 'Para quando o leitor não reconhecer você.' : undefined}>
           <Input inputMode="numeric" autoComplete="off" maxLength={4} value={pin} style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
             onChange={(e) => { setErro(null); setPin(e.target.value.replace(/\D/g, '')); }} />
