@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { BellRing, CloudOff, Download, RefreshCw, Share, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { descartarFalha, enviarFila, filaFalhas, filaPendente } from '@/lib/offline';
+import { descartarFalha, enviarFila, estaSemConexao, filaFalhas, filaPendente } from '@/lib/offline';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/auth/AuthProvider';
 
@@ -17,7 +17,7 @@ export function ConnectionBar() {
   const toast = useToast();
   const { semBanco } = useAuth();
   const [online, setOnline] = useState(navigator.onLine);
-  const [doCache, setDoCache] = useState(false);
+  const [doCache, setDoCache] = useState(estaSemConexao);
   const [, setVersao] = useState(0);
   const app = useInstalarApp();
   const [dicaIOS, setDicaIOS] = useState(() => ehIOS() && !instalado() && !lembrar('vc-dica-ios'));

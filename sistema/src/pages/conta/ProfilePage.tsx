@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { Share2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -14,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { useToast } from '@/components/ui/Toast';
+import { aparelhoMovel, CartaoContaSalva } from '@/components/layout/ContaSalva';
 import { MeuPonto } from '@/pages/funcionarios/ponto/MeuPonto';
 
 interface MyProfile {
@@ -112,6 +115,20 @@ export function ProfilePage() {
           </div>
         )}
       </QueryState>
+
+      {(aparelhoMovel() || access?.permissions.includes('inventory.read')) && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          {aparelhoMovel() && <CartaoContaSalva />}
+          {access?.permissions.includes('inventory.read') && (
+            <Card title="Compartilhar dados sem internet">
+              <div className="space-y-4 p-4">
+                <p className="text-sm text-steel-600">Passe o estoque atualizado para um colega por perto: Quick Share, Bluetooth, mesma rede ou QR code.</p>
+                <Link to="/perfil/compartilhar" className="vc-button inline-flex h-10 items-center gap-2 rounded-md border border-steel-300 bg-white px-4 text-sm font-medium text-steel-800 hover:bg-steel-50"><Share2 className="h-4 w-4" aria-hidden /> Abrir</Link>
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
 
       {!isCustomer && access?.permissions.includes('timeclock.punch') && (
         <div className="mt-6"><MeuPonto compacto /></div>

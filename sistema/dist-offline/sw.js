@@ -15,6 +15,17 @@ const API = /^\/(rest|auth|storage|functions|realtime)\/v1\/|^\/__(vc|sync)\b/;
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
+  // Arquivo de estoque recebido pelo menu "Compartilhar" do Android (share_target): guarda e abre a tela de receber.
+  if (req.method === 'POST' && new URL(req.url).pathname === '/receber-dados') {
+    e.respondWith((async () => {
+      try {
+        const f = (await req.formData()).get('dados');
+        if (f && typeof f !== 'string' && f.size < 5000000) await (await caches.open('vc-recebido')).put('/__recebido', new Response(await f.text()));
+      } catch { /* arquivo ilegível: a tela abre sem nada */ }
+      return Response.redirect('/perfil/compartilhar', 303);
+    })());
+    return;
+  }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin || API.test(url.pathname)) return;   // banco e servidor: sempre direto

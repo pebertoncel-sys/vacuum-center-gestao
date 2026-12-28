@@ -7,6 +7,7 @@ import { createServer, request } from 'node:http';
 import { readFile, writeFile, mkdir, rm, readdir, stat, statfs } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { randomInt } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { qrSvg, qrTerminal } from './qr.mjs';
@@ -286,12 +287,37 @@ function qrImagem(texto) {
 let linkAppCache = null;
 const SVG = { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' };
 
-async function admin(req, res) {
+// Compartilhar estoque na mesma rede, sem o banco: o app deixa os dados aqui (só na memória) e o colega abre com o código.
+const caixas = new Map();
+const usosCaixa = new Map();
+const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+async function compartilharEndpoint(req, res, path, ip) {
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
+  const agora = Date.now();
+  for (const [k, c] of caixas) if (c.ate < agora) caixas.delete(k);
+  for (const [k, l] of usosCaixa) if (l[l.length - 1] < agora - 10 * 60_000) usosCaixa.delete(k);
+  const usos = (usosCaixa.get(ip) ?? []).filter((t) => agora - t < 10 * 60_000);
+  if (usos.length >= 30) return sendJson(res, 429, { error: 'Muitas tentativas. Espere 10 minutos.' });
+  usosCaixa.set(ip, [...usos, agora]);
+  const body = await readBody(req, 1_000_000);
+  if (path === '/__vc/compartilhar/abrir') {
+    const c = caixas.get(String(body.codigo ?? '').toUpperCase());
+    return c ? sendJson(res, 200, { dados: c.dados }) : sendJson(res, 404, { error: 'Código não encontrado ou vencido.' });
+  }
+  if (typeof body.dados !== 'string' || !body.dados.startsWith('{"app":"vacuum-center"')) return sendJson(res, 400, { error: 'Dados inválidos.' });
+  if (caixas.size >= 40) return sendJson(res, 503, { error: 'Muitos envios ao mesmo tempo. Tente de novo em alguns minutos.' });
+  const codigo = Array.from({ length: 6 }, () => LETRAS[randomInt(LETRAS.length)]).join('');
+  caixas.set(codigo, { dados: body.dados, ate: agora + 10 * 60_000 });
+  return sendJson(res, 200, { codigo });
+}
+
+async function admin(req, res, ip) {
   const path = (req.url ?? '').split('?')[0];
   // Situação do banco (a tela de entrada usa para entrar com os dados do aparelho quando ele cai)
   if (path === '/__vc/saude') {
     return sendJson(res, 200, { banco: bancoNoAr, fora_desde: bancoCaiuEm ? new Date(bancoCaiuEm).toISOString() : null });
   }
+  if (path === '/__vc/compartilhar' || path === '/__vc/compartilhar/abrir') return compartilharEndpoint(req, res, path, ip);
   // Link para baixar o app (https da internet), usado no Painel por qualquer usuário
   if (path === '/__vc/link-app') {
     if (!linkAppCache || Date.now() - linkAppCache.em > 60_000) linkAppCache = { em: Date.now(), publico: tailscaleInfo().publico ?? null };
@@ -986,7 +1012,7 @@ const server = createServer(async (req, res) => {
     if ((req.url ?? '').startsWith('/rest/v1/rpc/ponto_totem_qr') && /\.ts\.net(:\d+)?$/i.test(req.headers.host ?? '')) totemPelaInternetEm = Date.now();
     return proxy(req, res);
   }
-  if ((req.url ?? '').startsWith('/__vc/')) return admin(req, res).catch(() => sendJson(res, 500, { error: 'Falha interna do servidor.' }));
+  if ((req.url ?? '').startsWith('/__vc/')) return admin(req, res, ip).catch(() => sendJson(res, 500, { error: 'Falha interna do servidor.' }));
   const path = (req.url ?? '/').split('?')[0];
   const file = /^\/(assets|brand|icons)\/[\w.-]+\.(js|css|svg|jpg|png|webp|woff2|mp3|json)$/.test(path) || /^\/[\w.-]+\.(svg|png|json|js|webmanifest)$/.test(path) ? path : '/index.html';
   try {

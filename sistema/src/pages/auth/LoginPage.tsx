@@ -6,11 +6,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { supabase } from '@/lib/supabase';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { conferirEntrada, lembrarEntrada } from '@/lib/entradaOffline';
+import { bancoNoAr, conferirEntrada, conferirPin, contasSalvas, lembrarEntrada, type ContaSalva } from '@/lib/entradaOffline';
 import { loginSchema } from '@/lib/validation';
 import { useAuth } from '@/auth/AuthProvider';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { BrandEntrance } from '@/components/layout/BrandEntrance';
+import { EscolherConta, iniciais } from '@/components/layout/ContaSalva';
 import { Field, Input } from '@/components/ui/Form';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Button } from '@/components/ui/Button';
@@ -39,8 +40,35 @@ export function LoginPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({ resolver: zodResolver(loginSchema) });
+
+  // Contas salvas neste aparelho: lista, depois PIN (banco fora do ar) ou senha.
+  const [contas, setContas] = useState(contasSalvas);
+  const [passo, setPasso] = useState<'lista' | 'pin' | 'senha'>(() => (contasSalvas().length ? 'lista' : 'senha'));
+  const [conta, setConta] = useState<ContaSalva | null>(null);
+  const [pin, setPin] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+
+  async function escolher(c: ContaSalva) {
+    setError(null); setConta(c); setPin(''); setOcupado(true);
+    setValue('email', c.email); setValue('password', '');
+    const fora = c.temPin && !(await bancoNoAr());
+    setOcupado(false);
+    setPasso(fora ? 'pin' : 'senha');
+  }
+  async function entrarComPin(valor: string) {
+    if (!conta || ocupado) return;
+    setError(null); setOcupado(true);
+    const r = await conferirPin(conta.id, valor);
+    setOcupado(false); setPin('');
+    if (r === 'ok') { clearSignOutReason(); entrarSemBanco(conta, null); navigate(from, { replace: true }); return; }
+    if (r === 'errado') { setError('PIN incorreto.'); return; }
+    setContas(contasSalvas()); setPasso('senha');
+    setError('PIN errado muitas vezes. Entre com a sua senha.');
+  }
+  const voltarLista = () => { setError(null); setConta(null); setValue('email', ''); setPasso('lista'); };
 
   if (session) return <Navigate to={from} replace />;
 
@@ -73,11 +101,31 @@ export function LoginPage() {
 
   return (
     <BrandEntrance edition="login">{replay =>
-    <AuthLayout title="Bem-vindo de volta." subtitle="Use seu e-mail para acessar o painel." replay={replay}>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+    <AuthLayout title="Bem-vindo de volta." subtitle={passo === 'lista' && contas.length ? 'Escolha sua conta.' : 'Use seu e-mail para acessar o painel.'} replay={replay}>
+      <div className="mb-5 space-y-5 empty:hidden">
         {signOutReason && <Alert tone="info">{signOutReason}</Alert>}
         {notice && <Alert tone="success">{notice}</Alert>}
         {error && <Alert tone="error">{error}</Alert>}
+      </div>
+      {passo === 'lista' && contas.length > 0 ? (
+        <EscolherConta contas={contas} ocupado={ocupado} onEscolher={(c) => void escolher(c)} onOutra={() => { setError(null); setPasso('senha'); }}
+          onRemovida={() => { const r = contasSalvas(); setContas(r); if (!r.length) setPasso('senha'); }} />
+      ) : passo === 'pin' && conta ? (
+        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (pin.length === 4) void entrarComPin(pin); }}>
+          <p className="flex items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-steel-900 text-lg font-semibold text-white">{iniciais(conta.nome ?? conta.email)}</span><b className="min-w-0 truncate">{conta.nome ?? conta.email}</b></p>
+          <Field label="PIN de 4 números" hint="O banco de dados está fora do ar. O PIN abre os dados guardados neste aparelho." required>
+            <Input autoFocus inputMode="numeric" autoComplete="off" maxLength={4} value={pin} disabled={ocupado} style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
+              onChange={(e) => { const v = e.target.value.replace(/\D/g, ''); setPin(v); if (v.length === 4) void entrarComPin(v); }} />
+          </Field>
+          <Button type="submit" className="w-full" loading={ocupado} disabled={pin.length !== 4}>Abrir</Button>
+          <div className="flex justify-between text-sm font-medium text-steel-700">
+            <button type="button" className="underline-offset-4 hover:underline" onClick={voltarLista}>Trocar de conta</button>
+            <button type="button" className="underline-offset-4 hover:underline" onClick={() => { setError(null); setPasso('senha'); }}>Usar a senha</button>
+          </div>
+        </form>
+      ) : (
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+        {contas.length > 0 && <button type="button" className="text-sm font-medium text-steel-700 underline-offset-4 hover:underline" onClick={voltarLista}>Ver contas salvas</button>}
 
         <Field label="E-mail" error={errors.email?.message} required>
           <Input type="email" autoComplete="username" inputMode="email" placeholder="seu@email.com" {...register('email')} />
@@ -105,6 +153,7 @@ export function LoginPage() {
           Não tem acesso? Solicite um convite à administração da Vacuum Center.
         </p>
       </form>
+      )}
     </AuthLayout>}</BrandEntrance>
   );
 }

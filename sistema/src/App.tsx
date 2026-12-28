@@ -63,6 +63,7 @@ const ReportsPage = page(() => import('@/pages/financeiro/ReportsPage'), 'Report
 const MyWorkReportsPage = page(() => import('@/pages/relatorios/MyWorkReportsPage'), 'MyWorkReportsPage');
 const ReviewWorkReportsPage = page(() => import('@/pages/relatorios/ReviewWorkReportsPage'), 'ReviewWorkReportsPage');
 const NotificationsPage = page(() => import('@/pages/conta/NotificationsPage'), 'NotificationsPage');
+const CompartilharPage = page(() => import('@/pages/conta/CompartilharPage'), 'CompartilharPage');
 const ProfilePage = page(() => import('@/pages/conta/ProfilePage'), 'ProfilePage');
 
 function Guard({ p, children }: { p: Permission | Permission[]; children: ReactNode }) {
@@ -130,6 +131,7 @@ export default function App() {
 
           {/* Conta: todo usuário ativo */}
           <Route path="notificacoes" element={<Suspense fallback={<Spinner className="py-10" />}><NotificationsPage /></Suspense>} />
+          <Route path="perfil/compartilhar" element={<Suspense fallback={<Spinner className="py-10" />}><CompartilharPage /></Suspense>} />
           <Route path="perfil" element={<Suspense fallback={<Spinner className="py-10" />}><ProfilePage /></Suspense>} />
           <Route path="historico" element={<Navigate to="/admin/auditoria" replace />} />
 

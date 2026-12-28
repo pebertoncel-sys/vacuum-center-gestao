@@ -7,6 +7,8 @@
  * também pelo Wi-Fi do hotspot (http), separados por pessoa.
  */
 
+import { aplicarSaldos, type LancamentoEstoque, type LinhaEstoque, type Recebidos, SEM_RECEBIDOS } from './compartilhar';
+
 const FILA = 'vc-fila';
 const FALHAS = 'vc-fila-falhas';
 
@@ -15,7 +17,9 @@ const RPC_LEITURA = /^(get_my_access|my_profile|dashboard_summary|list_[a-z_]+|[
 /** Funções do banco que lançam algo e podem esperar a conexão voltar. */
 const RPC_FILA = /^(create_stock_request|transition_stock_request|advance_stage)$/;
 
-export interface ItemFila { id: string; usuario: string | null; url: string; method: string; headers: Record<string, string>; body: string | null; em: string; descricao: string }
+export interface ItemFila { id: string; usuario: string | null; url: string; method: string; headers: Record<string, string>; body: string | null; em: string; descricao: string;
+  /** Versão do registro que o aparelho conhecia (hora do banco) e a tabela principal: o banco confere a prioridade com isso. */
+  base?: string; alvo?: string }
 export interface FalhaFila extends ItemFila { erro: string }
 
 // ---------- Dados guardados no aparelho (IndexedDB, separados por pessoa) ----------
@@ -82,7 +86,27 @@ function resumoTexto(t: string): string {
 
 /** Banco fora do ar: o servidor do sistema respondeu, mas sem o banco por trás. */
 const bancoFora = (r: Response) => r.status === 502 || r.status === 503 || r.status === 504;
+// ---------- Hora do servidor (o relógio do aparelho pode estar errado) ----------
+const RELOGIO = 'vc-relogio';
+let relogio: { dif: number; visto: number } = (() => {
+  try { const v = JSON.parse(localStorage.getItem(RELOGIO) ?? 'null'); if (typeof v?.dif === 'number' && typeof v?.visto === 'number') return v; } catch { /* sem registro */ }
+  return { dif: 0, visto: 0 };
+})();
+/** Anota a hora do servidor em cada resposta do banco: é até quando este aparelho está em dia. */
+function acertarRelogio(r: Response) {
+  const h = Date.parse(r.headers.get('date') ?? '');
+  if (!h) return;
+  const gravarAgora = h - relogio.visto > 5_000;
+  relogio = { dif: h - Date.now(), visto: h };
+  if (gravarAgora) try { localStorage.setItem(RELOGIO, JSON.stringify(relogio)); } catch { /* sem espaço */ }
+}
+/** Agora, na hora do banco. */
+export const horaServidor = (local = Date.now()) => local + relogio.dif;
+/** Última vez (hora do banco) em que este aparelho falou com o banco; null se nunca. */
+export const ultimoContato = () => (relogio.visto ? new Date(relogio.visto) : null);
+
 let semConexao = false;
+export const estaSemConexao = () => semConexao || !navigator.onLine;
 function marcarConexao(ok: boolean) {
   if (ok && semConexao) { semConexao = false; window.dispatchEvent(new Event('vc-com-conexao')); }
   if (!ok) { semConexao = true; window.dispatchEvent(new Event('vc-sem-conexao')); }
@@ -177,6 +201,7 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
       const g = await lerResposta(chave);
       if (!g) return null;
       marcarConexao(false);
+      if (tabela === 'materials') g.corpo = comSaldosProvisorios(g.corpo, horaServidor(g.em));
       return new Response(g.corpo, { status: g.status, headers: { 'content-type': g.tipo, 'x-vc-guardado': '1' } });
     };
     let r: Response;
@@ -194,7 +219,7 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
       marcarConexao(false);
       return r;
     }
-    marcarConexao(true);
+    marcarConexao(true); acertarRelogio(r);
     if (r.ok && method !== 'HEAD' && usuarioDados) {
       const copia = r.clone();
       copia.text().then((corpo) => guardarResposta(chave, { status: r.status, tipo: r.headers.get('content-type') ?? 'application/json', corpo, em: Date.now() })).catch(() => {});
@@ -204,17 +229,19 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
 
   const headers = cabecalhos(init?.headers);
   const enfileirar = () => {
-    const item: ItemFila = { id: idNovo(), usuario: usuarioDoToken(headers['authorization']) ?? usuarioDados, url, method, headers, body, em: new Date().toISOString(), descricao: descrever(method, tabela, rpc) };
+    const item: ItemFila = { id: idNovo(), usuario: usuarioDoToken(headers['authorization']) ?? usuarioDados, url, method, headers, body, em: new Date(horaServidor()).toISOString(), descricao: descrever(method, tabela, rpc),
+      base: relogio.visto ? new Date(relogio.visto).toISOString() : undefined, alvo: tabela ?? ALVO_RPC[rpc ?? ''] };
     gravar(FILA, [...filaPendente(), item]);
+    void anotarVersao(item);
     window.dispatchEvent(new Event('vc-sem-conexao'));
     return respostaFalsa(method, headers, body);
   };
   // Se já há coisas na fila, o novo lançamento entra atrás delas (a ordem importa).
-  if (podeFila && (!navigator.onLine || filaPendente().length)) return enfileirar();
+  if (podeFila && (!navigator.onLine || filaPendente().some((f) => !f.usuario || f.usuario === usuarioDados))) return enfileirar();
   try {
     const r = await fetchComPrazo(input, init, 30_000);
     if (bancoFora(r)) { if (podeFila) return enfileirar(); marcarConexao(false); return r; }
-    marcarConexao(true);
+    marcarConexao(true); acertarRelogio(r);
     return r;
   } catch (e) {
     if (podeFila) return enfileirar();
@@ -227,6 +254,76 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
 function idNovo(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** Tabela principal de cada função que entra na fila. */
+const ALVO_RPC: Record<string, string> = { transition_stock_request: 'stock_requests', advance_stage: 'production_stages', create_stock_request: 'stock_requests' };
+
+/** Todas as respostas guardadas de uma tabela, da pessoa atual. */
+async function guardadasDe(tabela: string): Promise<Guardado[]> {
+  const db = await abrirBancoLocal();
+  if (!db) return [];
+  const p = `${usuarioDados ?? '-'}|/rest/v1/${tabela}?`;
+  return new Promise((ok) => {
+    try {
+      const r = db.transaction('respostas').objectStore('respostas').getAll(IDBKeyRange.bound(p, `${p}\uffff`));
+      r.onsuccess = () => ok(r.result as Guardado[]); r.onerror = () => ok([]);
+    } catch { ok([]); }
+  });
+}
+const linhasDe = (g: Guardado): Record<string, unknown>[] => { try { const v = JSON.parse(g.corpo); return Array.isArray(v) ? v : v ? [v] : []; } catch { return []; } };
+
+/** Registro mudado por um lançamento (id do filtro ou do corpo da função). */
+function registroDoItem(i: ItemFila): string | null {
+  const f = new URL(i.url, location.origin).searchParams.get('id');
+  if (f?.startsWith('eq.')) return f.slice(3);
+  try { const c = JSON.parse(i.body ?? 'null'); return c?.p_request_id ?? c?.p_stage_id ?? null; } catch { return null; }
+}
+/** Troca a "última conversa com o banco" pela versão exata do registro que estava na tela, se ela estiver guardada. */
+async function anotarVersao(item: ItemFila) {
+  const id = registroDoItem(item);
+  if (!id || !item.alvo) return;
+  let versao = '';
+  for (const g of await guardadasDe(item.alvo)) for (const l of linhasDe(g)) {
+    if (l.id === id && typeof l.updated_at === 'string' && l.updated_at > versao) versao = l.updated_at;
+  }
+  if (versao) gravar(FILA, filaPendente().map((f) => (f.id === item.id ? { ...f, base: versao } : f)));
+}
+
+// ---------- Estoque compartilhado entre aparelhos (provisório, até falar com o banco) ----------
+const chaveRecebidos = () => `vc-recebidos:${usuarioDados ?? '-'}`;
+export function lerRecebidos(): Recebidos {
+  try { const v = JSON.parse(localStorage.getItem(chaveRecebidos()) ?? 'null'); return v?.saldos && Array.isArray(v?.lancamentos) ? v : SEM_RECEBIDOS; } catch { return SEM_RECEBIDOS; }
+}
+export function gravarRecebidos(r: Recebidos) {
+  localStorage.setItem(chaveRecebidos(), JSON.stringify(r)); avisar();
+}
+export const limparRecebidos = () => { localStorage.removeItem(chaveRecebidos()); avisar(); };
+
+/** Movimentações de estoque que este aparelho lançou e ainda não enviou. */
+export function movimentosNaFila(autor = ''): LancamentoEstoque[] {
+  return filaPendente().filter((i) => i.usuario === usuarioDados && i.method === 'POST' && i.alvo === 'stock_movements').flatMap((i) => {
+    let c: unknown = null;
+    try { c = JSON.parse(i.body ?? 'null'); } catch { /* corpo inválido */ }
+    return (Array.isArray(c) ? c : c ? [c] : []).map((m, n) => ({
+      id: `${i.id}:${n}`, material_id: String(m.material_id), kind: m.kind, quantity: Number(m.quantity), reason: String(m.reason ?? ''), em: i.em, autor, pendente: horaServidor(),
+    }));
+  });
+}
+function comSaldosProvisorios(corpo: string, visto: number): string {
+  const rec = lerRecebidos(), meus = movimentosNaFila();
+  if (!meus.length && !rec.lancamentos.length && !Object.keys(rec.saldos).length) return corpo;
+  try {
+    const v = JSON.parse(corpo);
+    return Array.isArray(v) ? JSON.stringify(aplicarSaldos(v, visto, rec, meus)) : corpo;
+  } catch { return corpo; }
+}
+/** Estoque guardado neste aparelho, como veio do banco (sem os provisórios). */
+export async function estoqueGuardado(): Promise<{ linhas: LinhaEstoque[]; visto: number } | null> {
+  const listas = (await guardadasDe('materials')).map((g) => ({ g, l: linhasDe(g) as unknown as LinhaEstoque[] }))
+    .filter((x) => x.l.length > 0 && x.l.every((m) => m.current_stock !== undefined && !!m.id && !!m.sku));
+  const melhor = listas.sort((a, b) => b.l.length - a.l.length || b.g.em - a.g.em)[0];
+  return melhor ? { linhas: melhor.l, visto: horaServidor(melhor.g.em) } : null;
 }
 
 let enviando = false;
@@ -242,15 +339,17 @@ export async function enviarFila(tokenAtual: () => Promise<string | null>): Prom
     for (const item of filaPendente().filter((f) => !f.usuario || f.usuario === eu)) {
       const headers = { ...item.headers };
       if (token) headers['authorization'] = `Bearer ${token}`;
+      // O banco usa isto para dar preferência a quem está conectado e ao responsável do setor (e não repetir envio).
+      headers['x-vc-offline'] = JSON.stringify({ id: item.id, em: item.em, base: item.base, t: item.alvo });
       let r: Response;
       try { r = await fetch(item.url, { method: item.method, headers, body: item.body }); } catch { break; }   // ainda sem conexão
       if (r.status >= 500) break;   // servidor fora: tenta depois
       gravar(FILA, filaPendente().filter((f) => f.id !== item.id));
-      if (r.ok) enviados++;
+      let erro = `Erro ${r.status}`, codigo = '';
+      if (!r.ok) try { const j = await r.json(); erro = j?.message ?? j?.error ?? erro; codigo = j?.code ?? ''; } catch { /* sem detalhe */ }
+      if (r.ok || codigo === 'VC001') enviados++;   // VC001: já tinha chegado (a resposta se perdeu)
       else {
         falhas++;
-        let erro = `Erro ${r.status}`;
-        try { const j = await r.json(); erro = j?.message ?? j?.error ?? erro; } catch { /* sem detalhe */ }
         gravar(FALHAS, [...filaFalhas(), { ...item, erro }]);
       }
     }
@@ -262,4 +361,5 @@ export async function enviarFila(tokenAtual: () => Promise<string | null>): Prom
 export async function limparDadosOffline(usuario?: string | null) {
   if (typeof caches !== 'undefined') await caches.delete('vc-dados-v1').catch(() => {});   // formato antigo
   await apagarRespostas(usuario ? `${usuario}|` : '');
+  try { if (usuario) localStorage.removeItem(`vc-recebidos:${usuario}`); } catch { /* ok */ }
 }

@@ -3,6 +3,13 @@
 Lista das atualizações publicadas. O sistema instalado confere esta página do GitHub
 em **Configurações › Atualizações › Verificar agora**.
 
+## 27/12/2026
+- **Salvar a conta no celular**: depois de entrar, o app pergunta se você quer salvar a conta naquele aparelho, com um PIN de 4 números opcional. A conta aparece na tela de entrada e, com o banco fora do ar, abre só com o PIN. Depois de 5 PINs errados, só a senha abre. Quem salvou a conta e toca em **Sair** continua com ela no aparelho; para apagar, use **Remover** (na tela de entrada ou em Meu perfil).
+- **Aviso ao abrir com o banco fora do ar**: o app explica que o que for mudado sem conexão pode não bater depois, porque as máquinas conectadas ao banco têm prioridade.
+- **Prioridade dos dados sem conexão**: ao enviar o que foi feito sem conexão, uma alteração não passa mais por cima do que uma máquina conectada mudou. Entre dois aparelhos sem conexão, vale o do responsável ou chefe do setor. O que não for aceito aparece no topo com o motivo, e o mesmo lançamento nunca entra duas vezes.
+- **Compartilhar estoque sem internet**: em Meu perfil › Compartilhar dados, passe os saldos e os lançamentos ainda não enviados por Quick Share, Bluetooth, código na mesma rede, QR code ou arquivo. Senhas e preços não vão. O que chega é provisório: vale até o aparelho falar com o banco.
+- **Correção**: o botão Sair não funcionava com o banco fora do ar.
+
 ## 12/12/2026
 - **Convites e outras funções voltam sozinhos**: se a parte do sistema que envia os convites por e-mail (e outras funções) parar, o servidor agora religa em até 2 minutos. Antes, só o banco era religado.
 

@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react';
+import { BadgeCheck, KeyRound, X } from 'lucide-react';
+import { useAuth } from '@/auth/AuthProvider';
+import { contaSalva, esquecerEntrada, salvarConta, type ContaSalva as Conta } from '@/lib/entradaOffline';
+import { limparDadosOffline } from '@/lib/offline';
+import { ehIOS } from '@/lib/instalarApp';
+import { Brand } from './Brand';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Data';
+import { Field, Input } from '@/components/ui/Form';
+import { useConfirmar } from '@/components/ui/Confirmar';
+import { useToast } from '@/components/ui/Toast';
+
+export const aparelhoMovel = () => ehIOS() || /android/i.test(navigator.userAgent);
+export const iniciais = (nome: string) => nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
+
+const RECUSAS = 'vc-conta-nao';
+const recusou = (id: string) => { try { return (JSON.parse(localStorage.getItem(RECUSAS) ?? '[]') as string[]).includes(id); } catch { return false; } };
+function anotarRecusa(id: string) {
+  try { localStorage.setItem(RECUSAS, JSON.stringify([...new Set([...(JSON.parse(localStorage.getItem(RECUSAS) ?? '[]') as string[]), id])])); } catch { /* sem espaço */ }
+}
+
+function JanelaSalvar({ onClose, onSalva }: { onClose: () => void; onSalva: () => void }) {
+  const { access } = useAuth();
+  const toast = useToast();
+  const [pin, setPin] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const p = access!.profile;
+  async function salvar() {
+    if (pin && pin.length !== 4) { setErro('O PIN tem 4 números.'); return; }
+    setSalvando(true);
+    await salvarConta({ id: p.id, email: p.email, nome: p.full_name }, pin || undefined);
+    toast.success('Conta salva neste aparelho.');
+    onSalva();
+  }
+  return (
+    <Modal open onClose={onClose} title="Salvar sua conta neste aparelho?"
+      footer={<><Button variant="secondary" onClick={onClose}>Agora não</Button><Button onClick={() => void salvar()} loading={salvando}>Salvar conta</Button></>}>
+      <div className="space-y-4">
+        <Brand />
+        <div className="flex items-center gap-3 rounded-lg border border-steel-200 p-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-steel-900 text-lg font-semibold text-white">{iniciais(p.full_name)}</span>
+          <span className="min-w-0"><b className="block truncate text-steel-900">{p.full_name}</b><span className="block truncate text-sm text-steel-500">{p.email}</span></span>
+        </div>
+        <p className="text-sm text-steel-600">Sua conta aparece na tela de entrada. Com um PIN, você abre o app mesmo com o banco de dados fora do ar, vendo os dados guardados aqui.</p>
+        <Field label="PIN de 4 números (opcional)" error={erro ?? undefined} hint="Sem PIN, o app pede a sua senha. Salve só em aparelho seu.">
+          <Input inputMode="numeric" autoComplete="off" maxLength={4} value={pin} style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
+            onChange={(e) => { setErro(null); setPin(e.target.value.replace(/\D/g, '')); }} />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+/** Depois de entrar no celular ou tablet: pergunta uma vez se quer salvar a conta neste aparelho. */
+export function PerguntarSalvarConta() {
+  const { access, semBanco } = useAuth();
+  const id = access?.profile.id;
+  const [aberta, setAberta] = useState(false);
+  useEffect(() => { setAberta(!!id && !semBanco && aparelhoMovel() && !contaSalva(id) && !recusou(id)); }, [id, semBanco]);
+  if (!aberta || !id) return null;
+  return <JanelaSalvar onClose={() => { anotarRecusa(id); setAberta(false); }} onSalva={() => setAberta(false)} />;
+}
+
+/** Apaga deste aparelho a conta salva e os dados guardados dela. */
+export async function removerConta(id: string) {
+  esquecerEntrada(id);
+  await limparDadosOffline(id);
+}
+
+/** Cartão do perfil: salvar, trocar o PIN ou remover a conta deste aparelho. */
+export function CartaoContaSalva() {
+  const { access } = useAuth();
+  const confirmar = useConfirmar();
+  const [, setN] = useState(0);
+  const [aberta, setAberta] = useState(false);
+  const id = access?.profile.id;
+  if (!id) return null;
+  const salva = contaSalva(id);
+  return (
+    <Card title="Conta salva neste aparelho">
+      <div className="space-y-4 p-4">
+        <p className="flex items-start gap-2 text-sm text-steel-600">{salva ? <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden /> : <KeyRound className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
+          {salva ? 'Sua conta aparece na tela de entrada deste aparelho, mesmo com o banco fora do ar.' : 'Salve para abrir o app neste aparelho mesmo com o banco de dados fora do ar.'}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setAberta(true)}>{salva ? 'Trocar o PIN' : 'Salvar conta'}</Button>
+          {salva && <Button variant="secondary" onClick={async () => {
+            if (!(await confirmar({ titulo: 'Remover a conta deste aparelho?', mensagem: 'Os dados guardados aqui são apagados e ela some da tela de entrada. Nada muda no banco de dados.', botao: 'Remover' }))) return;
+            await removerConta(id); anotarRecusa(id); setN((n) => n + 1);
+          }}>Remover</Button>}
+        </div>
+      </div>
+      {aberta && <JanelaSalvar onClose={() => setAberta(false)} onSalva={() => setAberta(false)} />}
+    </Card>
+  );
+}
+
+/** Tela de entrada: "quem está usando?", com as contas salvas neste aparelho. */
+export function EscolherConta({ contas, onEscolher, onOutra, onRemovida, ocupado }: {
+  contas: Conta[]; onEscolher: (c: Conta) => void; onOutra: () => void; onRemovida: () => void; ocupado: boolean;
+}) {
+  const confirmar = useConfirmar();
+  return (
+    <div className="space-y-5">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Contas salvas neste aparelho">
+        {contas.map((c) => (
+          <li key={c.id} className="relative">
+            <button type="button" disabled={ocupado} onClick={() => onEscolher(c)}
+              className="flex w-full flex-col items-center gap-2 rounded-xl border border-steel-200 bg-white px-3 py-5 text-center hover:border-steel-400 disabled:opacity-60">
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-steel-900 text-2xl font-semibold text-white">{iniciais(c.nome ?? c.email)}</span>
+              <span className="w-full truncate text-sm font-semibold text-steel-900">{c.nome ?? c.email}</span>
+            </button>
+            <button type="button" aria-label={`Remover ${c.nome ?? c.email} deste aparelho`} className="absolute right-0 top-0 p-3 text-steel-500 hover:text-steel-800"
+              onClick={async () => {
+                if (!(await confirmar({ titulo: 'Remover esta conta do aparelho?', mensagem: 'Os dados guardados aqui são apagados. Nada muda no banco de dados.', botao: 'Remover' }))) return;
+                await removerConta(c.id); onRemovida();
+              }}><X className="h-4 w-4" aria-hidden /></button>
+          </li>
+        ))}
+      </ul>
+      <Button variant="secondary" className="w-full" onClick={onOutra}>Entrar com outra conta</Button>
+    </div>
+  );
+}

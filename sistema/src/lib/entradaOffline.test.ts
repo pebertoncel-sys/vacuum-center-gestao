@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { sha256 } from './entradaOffline';
+import { describe, expect, it, vi } from 'vitest';
+import { conferirEntrada, conferirPin, contaSalva, contasSalvas, esquecerEntrada, lembrarEntrada, salvarConta, sha256 } from './entradaOffline';
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const nodeSha = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -10,5 +10,25 @@ describe('sha256 da entrada sem banco', () => {
     for (const t of ['', 'abc', 'a'.repeat(55), 'a'.repeat(56), 'a'.repeat(64), 'senha-ção-ñ-✓'.repeat(20)]) {
       expect(hex(sha256(new TextEncoder().encode(t)))).toBe(nodeSha(t));
     }
+  });
+});
+
+describe('conta salva com PIN', () => {
+  const ana = { id: 'a1', email: 'ana@exemplo.com', nome: 'Ana' };
+  it('salva, confere o PIN, bloqueia depois de 5 erros e sobrevive a uma nova entrada', async () => {
+    const m = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) });
+    await salvarConta(ana, '1234');
+    expect([...m.values()].join()).not.toContain('1234"');
+    await lembrarEntrada(ana, 'senha');
+    expect(contasSalvas()).toEqual([{ ...ana, temPin: true }]);
+    expect(await conferirPin('a1', '1234')).toBe('ok');
+    for (let i = 0; i < 4; i++) expect(await conferirPin('a1', '0000')).toBe('errado');
+    expect(await conferirPin('a1', '0000')).toBe('bloqueado');
+    expect(await conferirPin('a1', '1234')).toBe('bloqueado');
+    expect(await conferirEntrada(ana.email, 'senha')).toEqual(ana);
+    esquecerEntrada('a1');
+    expect(contaSalva('a1')).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

@@ -33,7 +33,7 @@ export function Bolinha({ n, className }: { n?: number; className?: string }) {
   );
 }
 
-const EXTRAS: Record<string, string> = { '/perfil': 'Meu perfil', '/notificacoes': 'Notificações' };
+const EXTRAS: Record<string, string> = { '/perfil': 'Meu perfil', '/perfil/compartilhar': 'Compartilhar dados', '/notificacoes': 'Notificações' };
 const TODOS = NAV_SECTIONS.flatMap((s) => s.items);
 
 /** Página atual: o item do menu com o caminho mais parecido. */

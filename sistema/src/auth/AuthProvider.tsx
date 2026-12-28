@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { definirUsuarioDados, limparDadosOffline } from '@/lib/offline';
-import { bancoNoAr, esquecerEntrada, type PessoaOffline } from '@/lib/entradaOffline';
+import { bancoNoAr, contaSalva, esquecerEntrada, type PessoaOffline } from '@/lib/entradaOffline';
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, unwrap } from '@/lib/supabase';
@@ -17,8 +17,8 @@ interface AuthContextValue {
   clearSignOutReason: () => void;
   /** Entrou sem o banco (dados guardados no aparelho). */
   semBanco: boolean;
-  /** Entrada com o banco fora do ar (senha já conferida no aparelho). */
-  entrarSemBanco: (pessoa: PessoaOffline, senha: string) => void;
+  /** Entrada com o banco fora do ar (senha ou PIN já conferidos no aparelho; com PIN não há senha para guardar). */
+  entrarSemBanco: (pessoa: PessoaOffline, senha: string | null) => void;
 }
 
 /** Sessão "de mentira" para quem entrou sem banco: só identifica a pessoa (sem chave do banco). */
@@ -128,11 +128,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSignOutReason(reason ?? null);
       const quem = session?.user.id ?? offline?.id ?? null;
       setOffline(null); senhaNaMemoria.current = null; lembrarNaAba(null);
-      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      const saiu = await supabase.auth.signOut({ scope: 'local' }).catch((error: unknown) => ({ error }));
+      // Com o banco fora do ar o cliente não encerra a sessão: apaga a deste aparelho aqui mesmo.
+      if (saiu.error) { try { localStorage.removeItem('vc-gestao-auth'); } catch { /* ok */ } setSession(null); }
       queryClient.clear();
       // Saída automática (inatividade): os dados ficam no aparelho para a pessoa poder entrar mesmo com o banco fora.
-      // "Sair" pelo botão: apaga os dados dela deste aparelho.
-      if (!reason) { await limparDadosOffline(quem); if (quem) esquecerEntrada(quem); }
+      // "Sair" pelo botão: apaga os dados dela deste aparelho, a não ser que ela tenha salvado a conta aqui
+      // (aí só "Remover conta" apaga; senão a conta salva não abriria sem o banco).
+      if (!reason && !contaSalva(quem)) { await limparDadosOffline(quem); if (quem) esquecerEntrada(quem); }
     },
     [queryClient, session, offline],
   );
