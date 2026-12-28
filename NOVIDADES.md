@@ -4,6 +4,10 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 28/12/2026
+- **Alterações sem conexão funcionam em quase tudo**: antes só algumas eram aceitas e as outras davam "Sem resposta do servidor". Agora também ficam guardadas e são enviadas depois: corrigir, estornar e excluir movimentações, remover materiais, excluir registros, equipamentos, tarefas, relatórios de trabalho, vínculo e salário de funcionários, liberar para produção e ajustes do ponto.
+- **A tela já mostra o que você mudou sem conexão** (inclusive o saldo do estoque), e dá para abrir e completar um pedido ou uma ordem criada sem conexão.
+- **Corrigido**: sem internet no aparelho, o botão de salvar ficava girando; e uma requisição de material feita sem conexão era recusada na volta.
+- Continuam precisando do banco no ar: bater ponto, mensagens, anexos, convites e senhas. O app avisa que não foi salvo.
 - **O app abre com o banco ou o servidor desligado**: ele demorava demais (ou mostrava uma página de erro) quando não havia resposta. Agora abre em poucos segundos com a cópia guardada no aparelho.
 - **Cópia completa pronta no celular**: com o banco no ar, o app guarda sozinho todas as telas e os dados que a pessoa pode ver, ao abrir e a cada 15 minutos. Em **Meu perfil › Usar sem conexão** dá para ver se está pronta e atualizar na hora. Precisa do link seguro (https): **abra o app uma vez com o banco no ar depois desta atualização**.
 - **Aviso de perda de dados**: ao usar sem conexão, a pessoa confirma que está ciente de que o que lançar existe só naquele aparelho até ser enviado e pode ser perdido.

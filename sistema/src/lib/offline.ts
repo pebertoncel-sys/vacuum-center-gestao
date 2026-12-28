@@ -7,6 +7,7 @@
  * também pelo Wi-Fi do hotspot (http), separados por pessoa.
  */
 
+import { ACEITA_ID, aplicarPendentes, criadoAqui, efeitoNoSaldo, FUNCOES_FILA, LISTAS, type Linha, type MovimentoAntes, SEM_NUMERO, usaIdNumero } from './pendentes';
 import { aplicarSaldos, type LancamentoEstoque, type LinhaEstoque, type Recebidos, SEM_RECEBIDOS } from './compartilhar';
 
 const FILA = 'vc-fila';
@@ -14,12 +15,12 @@ const FALHAS = 'vc-fila-falhas';
 
 /** Funções do banco que só leem dados (podem ser mostradas da cópia salva). */
 const RPC_LEITURA = /^(get_my_access|my_profile|dashboard_summary|list_[a-z_]+|[a-z_]+_picker|order_progress|portal_list_orders|equipment_overview|report_dataset|ponto_dias|ponto_ajustes_listar|ponto_nfc_lista|ponto_totens_lista|work_report_targets|unread_messages_count)$/;
-/** Funções do banco que lançam algo e podem esperar a conexão voltar. */
-const RPC_FILA = /^(create_stock_request|transition_stock_request|advance_stage)$/;
 
 export interface ItemFila { id: string; usuario: string | null; url: string; method: string; headers: Record<string, string>; body: string | null; em: string; descricao: string;
   /** Versão do registro que o aparelho conhecia (hora do banco) e a tabela principal: o banco confere a prioridade com isso. */
-  base?: string; alvo?: string }
+  base?: string; alvo?: string;
+  /** Movimentação de estoque como estava antes da correção, para o saldo mostrado bater. */
+  antes?: MovimentoAntes }
 export interface FalhaFila extends ItemFila { erro: string }
 
 // ---------- Dados guardados no aparelho (IndexedDB, separados por pessoa) ----------
@@ -160,9 +161,6 @@ function chaveCache(url: string, body: string | null) {
   return `${usuarioDados ?? '-'}|${u.pathname}${u.search}${body ? `#${resumoTexto(body)}` : ''}`;
 }
 
-const NOMES: Record<string, string> = {
-  create_stock_request: 'Requisição de material', transition_stock_request: 'Andamento de requisição', advance_stage: 'Etapa de produção',
-};
 const TABELAS: Record<string, string> = {
   customers: 'clientes', customer_machines: 'máquinas do cliente', departments: 'setores', equipment: 'equipamentos', expenses: 'gastos',
   job_functions: 'funções', maintenance_orders: 'manutenção', materials: 'materiais', notifications: 'notificações',
@@ -172,18 +170,35 @@ const TABELAS: Record<string, string> = {
   profiles: 'perfis', system_settings: 'configurações',
 };
 function descrever(method: string, tabela: string | null, rpc: string | null) {
-  if (rpc) return NOMES[rpc] ?? rpc;
+  if (rpc) return FUNCOES_FILA[rpc]?.nome ?? rpc;
   const acao = method === 'POST' ? 'Novo registro' : method === 'DELETE' ? 'Exclusão' : 'Alteração';
   return `${acao} em ${TABELAS[tabela ?? ''] ?? (tabela ?? '').replace(/_/g, ' ')}`;
 }
 
-function respostaFalsa(method: string, headers: Record<string, string>, body: string | null) {
+/** Ids que só existem na resposta provisória: nada pode ser ligado a eles até o banco dar o verdadeiro. */
+const provisorios = new Set<string>();
+/** Resposta de uma função que ficou na fila, no formato que as telas esperam. */
+function respostaDaFuncao(rpc: string, body: string | null) {
+  let c: Record<string, unknown> = {};
+  try { c = JSON.parse(body ?? '{}') ?? {}; } catch { /* sem parâmetros */ }
+  const id = idNovo();
+  let v: unknown = null;
+  if (rpc === 'remove_material') v = c.p_modo === 'DESATIVAR' ? 'DESATIVADO' : 'EXCLUIDO';
+  else if (rpc === 'admin_delete_records') v = Array.isArray(c.p_ids) ? c.p_ids.length : 0;
+  else if (rpc === 'create_task') { provisorios.add(id); v = id; }
+  else if (/^(create_stock_request|release_item_to_production|submit_work_report)$/.test(rpc)) { provisorios.add(id); v = { id, code: SEM_NUMERO }; }
+  else if (rpc === 'resubmit_work_report') v = { id: c.p_id };
+  return new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json', 'x-vc-fila': '1' } });
+}
+
+function respostaFalsa(method: string, headers: Record<string, string>, body: string | null, extra: Record<string, unknown>) {
   const prefer = headers['prefer'] ?? '';
   const umObjeto = (headers['accept'] ?? '').includes('vnd.pgrst.object');
-  if (!prefer.includes('return=representation') || method === 'DELETE') return new Response(null, { status: 204, headers: { 'x-vc-fila': '1' } });
+  if (!prefer.includes('return=representation') ) return new Response(null, { status: 204, headers: { 'x-vc-fila': '1' } });
+  if (method === 'DELETE') return new Response(JSON.stringify([extra]), { status: 200, headers: { 'content-type': 'application/json', 'x-vc-fila': '1' } });
   let dado: unknown = null;
   try { dado = body ? JSON.parse(body) : null; } catch { /* corpo não-JSON */ }
-  const lista = Array.isArray(dado) ? dado : dado ? [dado] : [];
+  const lista = (Array.isArray(dado) ? dado : dado ? [dado] : []).map((d) => ({ ...extra, ...d }));
   return new Response(JSON.stringify(umObjeto ? lista[0] ?? null : lista), { status: 201, headers: { 'content-type': 'application/json', 'x-vc-fila': '1' } });
 }
 
@@ -214,9 +229,9 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
     // Serviço de login no ar, mas sem o banco por trás (500): é "fora do ar", não motivo para encerrar a sessão do aparelho.
     return r.status === 500 && url.includes('/auth/v1/token') ? new Response(r.body, { status: 503, headers: r.headers }) : r;
   }
-  const body = typeof init?.body === 'string' ? init.body : null;
+  let body = typeof init?.body === 'string' ? init.body : null;
   const leitura = method === 'GET' || method === 'HEAD' || (method === 'POST' && !!rpc && RPC_LEITURA.test(rpc));
-  const podeFila = !leitura && (rpc ? RPC_FILA.test(rpc) : true) && (body !== null || method === 'DELETE');
+  const podeFila = !leitura && (rpc ? rpc in FUNCOES_FILA : true) && ![...provisorios].some((id) => body?.includes(id)) && (body !== null || method === 'DELETE');
 
   // Login vencido e banco fora do ar: nem tenta a rede, vale o que está no aparelho.
   const semLogin = !!usuarioDados && !usuarioDoToken(cabecalhos(init?.headers)['authorization']);
@@ -224,9 +239,19 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   if (leitura) {
     const chave = chaveCache(url, body);
     const doAparelho = async () => {
-      const g = await lerResposta(chave);
+      let g = await lerResposta(chave);
+      const minha = filaPendente().filter((f) => !f.usuario || f.usuario === usuarioDados);
+      // Registro criado neste aparelho e ainda não enviado: não há cópia dele, a tela é montada com o que está na fila.
+      const novo = !g && /[=.]([0-9a-f-]{36})(&|$)/.exec(decodeURIComponent(url))?.[1];
+      if (novo && tabela && minha.some((f) => f.method === 'POST' && !f.url.includes('/rpc/') && f.body?.includes(`"id":"${novo}"`))) g = { status: 200, tipo: 'application/json', corpo: '', em: Date.now() };
+      if (!g && rpc === 'order_progress' && minha.some((f) => f.alvo === 'sales_orders' && f.body?.includes(`"id":"${JSON.parse(body ?? '{}').p_order_id}"`))) g = { status: 200, tipo: 'application/json', corpo: '{"items":[]}', em: Date.now() };
       if (!g) return null;
       marcarConexao(false);
+      if (minha.length && method !== 'HEAD') {
+        const achar = await buscador();
+        g.corpo = aplicarPendentes(url, g.corpo || null, minha, achar, body) ?? '[]';
+        if ((cabecalhos(init?.headers)['accept'] ?? '').includes('vnd.pgrst.object') && g.corpo.startsWith('[')) g.corpo = JSON.stringify(JSON.parse(g.corpo)[0] ?? null);
+      }
       if (tabela === 'materials') g.corpo = comSaldosProvisorios(g.corpo, horaServidor(g.em));
       return new Response(g.corpo, { status: g.status, headers: { 'content-type': g.tipo, 'x-vc-guardado': '1' } });
     };
@@ -257,17 +282,29 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   }
 
   const headers = cabecalhos(init?.headers);
-  const enfileirar = () => {
-    const item: ItemFila = { id: idNovo(), usuario: usuarioDoToken(headers['authorization']) ?? usuarioDados, url, method, headers, body, em: new Date(horaServidor()).toISOString(), descricao: descrever(method, tabela, rpc),
-      base: relogio.visto ? new Date(relogio.visto).toISOString() : undefined, alvo: tabela ?? ALVO_RPC[rpc ?? ''] };
+  const enfileirar = async () => {
+    // Mexer em algo criado aqui e ainda não enviado: muda o próprio lançamento, sem criar outro.
+    const alterado = mexerNoCriadoAqui(tabela, rpc, method, url, body);
+    if (alterado) { window.dispatchEvent(new Event('vc-guardado')); return rpc ? respostaDaFuncao(rpc, body) : respostaFalsa(method, headers, body, { id: alterado }); }
+    // Registro novo já sai com o id, para dar para abrir e completar antes de chegar ao banco.
+    if (method === 'POST' && tabela && ACEITA_ID.test(tabela) && body) try {
+      const d = JSON.parse(body);
+      body = JSON.stringify(Array.isArray(d) ? d.map((x) => ({ id: idNovo(), ...x })) : { id: idNovo(), ...d });
+    } catch { /* corpo não-JSON: segue como veio */ }
+    const antes = rpc?.endsWith('_stock_movement') ? await movimentoGuardado(body) : undefined;
+    const item: ItemFila = { antes, id: idNovo(), usuario: usuarioDoToken(headers['authorization']) ?? usuarioDados, url, method, headers, body, em: new Date(horaServidor()).toISOString(), descricao: descrever(method, tabela, rpc),
+      base: relogio.visto ? new Date(relogio.visto).toISOString() : undefined, alvo: tabela ?? (rpc === 'admin_delete_records' ? JSON.parse(body ?? '{}').p_table : FUNCOES_FILA[rpc ?? '']?.alvo) };
     gravar(FILA, [...filaPendente(), item]);
-    void anotarVersao(item);
+    if (!filaPendente().some((f) => f.id === item.id)) throw new Error('Sem espaço neste aparelho para guardar a alteração.');
+    await anotarVersao(item);
     window.dispatchEvent(new Event('vc-sem-conexao'));
-    return respostaFalsa(method, headers, body);
+    window.dispatchEvent(new Event('vc-guardado'));
+    if (rpc) return respostaDaFuncao(rpc, body);
+    return respostaFalsa(method, headers, body, { id: registroDoItem(item), ...(method === 'POST' ? { code: SEM_NUMERO } : {}) });
   };
   // Se já há coisas na fila, o novo lançamento entra atrás delas (a ordem importa).
   if (semLogin && !podeFila) { marcarConexao(false); throw new TypeError('Failed to fetch'); }
-  if (podeFila && (semLogin || !navigator.onLine || filaPendente().some((f) => !f.usuario || f.usuario === usuarioDados))) return enfileirar();
+  if (podeFila && (semLogin || !navigator.onLine || filaPendente().some((f) => !f.usuario || f.usuario === usuarioDados) || (semConexao && !(await bancoResponde())))) return enfileirar();
   try {
     const r = await fetchComPrazo(input, init, 30_000);
     if (bancoFora(r)) { if (podeFila) return enfileirar(); marcarConexao(false); return r; }
@@ -286,14 +323,55 @@ function idNovo(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** Tabela principal de cada função que entra na fila. */
-const ALVO_RPC: Record<string, string> = { transition_stock_request: 'stock_requests', advance_stage: 'production_stages', create_stock_request: 'stock_requests' };
+/** Muda ou retira da fila um registro criado aqui que ainda não foi enviado. Devolve o id, ou null se não for o caso. */
+function mexerNoCriadoAqui(tabela: string | null, rpc: string | null, method: string, url: string, body: string | null): string | null {
+  // Enquanto a fila está sendo enviada o lançamento pode já ter saído: vai como alteração normal, atrás dele.
+  if (enviando || method === 'POST' && !rpc) return null;
+  let c: Record<string, unknown> = {};
+  try { c = JSON.parse(body ?? '{}') ?? {}; } catch { return null; }
+  const fila = filaPendente().filter((f) => f.usuario === usuarioDados);
+  let alvo = tabela, id = new URL(url, location.origin).searchParams.get('id')?.replace(/^eq\./, '') ?? '', muda: Record<string, unknown> | null = method === 'DELETE' ? null : c;
+  if (rpc === 'update_stock_movement') { alvo = 'stock_movements'; id = String(c.p_movement_id); muda = { quantity: c.p_quantity, reason: c.p_reason, reference: c.p_reference ?? null }; }
+  else if (rpc === 'delete_stock_movement' || rpc === 'reverse_stock_movement') { alvo = 'stock_movements'; id = String(c.p_movement_id); muda = null; }
+  else if (rpc) return null;
+  const achado = alvo && id ? criadoAqui(fila, alvo, id) : null;
+  // Registro com id de verdade pode ter outros lançamentos ligados a ele: a exclusão segue atrás, na ordem.
+  if (!achado || (!muda && !usaIdNumero(alvo!))) return null;
+  const d = JSON.parse(achado.item.body ?? 'null');
+  const novo = Array.isArray(d) ? d.flatMap((x, n) => (n !== achado.n ? [x] : muda ? [{ ...x, ...muda }] : [])) : muda ? { ...d, ...muda } : null;
+  gravar(FILA, filaPendente().flatMap((f) => (f.id !== achado.item.id ? [f] : novo && (!Array.isArray(novo) || novo.length) ? [{ ...f, body: JSON.stringify(novo) }] : [])));
+  return id;
+}
+/** Movimentação como está na cópia deste aparelho. */
+async function movimentoGuardado(body: string | null): Promise<MovimentoAntes | undefined> {
+  const id = JSON.parse(body ?? '{}').p_movement_id;
+  const l = (await guardadasDe('stock_movements')).flatMap(linhasDe).find((x) => x.id === id);
+  if (!l) return undefined;
+  // Corrigida mais de uma vez sem conexão: conta a partir da última correção.
+  const ult = filaPendente().filter((f) => f.antes && f.url.includes('/rpc/update_stock_movement') && JSON.parse(f.body ?? '{}').p_movement_id === id).pop();
+  return { material_id: String(l.material_id), kind: l.kind as MovimentoAntes['kind'], quantity: Number(ult ? JSON.parse(ult.body!).p_quantity : l.quantity) };
+}
+/** Acha um registro de outra tabela na cópia, para as listas mostrarem o nome certo. */
+async function buscador(): Promise<(tabela: string, id: unknown) => Linha | null> {
+  const minha = filaPendente(), usadas = ['customers', 'machine_models', 'departments', 'job_functions', 'production_orders', 'customer_machines', 'profiles'];
+  const mapa = new Map<string, Linha>();
+  await Promise.all(usadas.map(async (t) => {
+    const listas = await guardadasDe(t);
+    for (const [f, tab] of Object.entries(LISTAS)) if (tab === t) listas.push(...await guardadasDe(`rpc/${f}`));
+    for (const l of listas.flatMap(linhasDe)) if (l.id) mapa.set(`${t}|${l.id}`, { ...mapa.get(`${t}|${l.id}`), ...l });
+  }));
+  return (t, id) => {
+    const novo = criadoAqui(minha, t, String(id));
+    if (novo) { const d = JSON.parse(novo.item.body ?? 'null'); return Array.isArray(d) ? d[novo.n] : d; }
+    return mapa.get(`${t}|${id}`) ?? null;
+  };
+}
 
 /** Todas as respostas guardadas de uma tabela, da pessoa atual. */
 async function guardadasDe(tabela: string): Promise<Guardado[]> {
   const db = await abrirBancoLocal();
   if (!db) return [];
-  const p = `${usuarioDados ?? '-'}|/rest/v1/${tabela}?`;
+  const p = `${usuarioDados ?? '-'}|/rest/v1/${tabela}`;   // termina em ? (tabela), # ou nada (função)
   return new Promise((ok) => {
     try {
       const r = db.transaction('respostas').objectStore('respostas').getAll(IDBKeyRange.bound(p, `${p}\uffff`));
@@ -307,7 +385,7 @@ const linhasDe = (g: Guardado): Record<string, unknown>[] => { try { const v = J
 function registroDoItem(i: ItemFila): string | null {
   const f = new URL(i.url, location.origin).searchParams.get('id');
   if (f?.startsWith('eq.')) return f.slice(3);
-  try { const c = JSON.parse(i.body ?? 'null'); return c?.p_request_id ?? c?.p_stage_id ?? null; } catch { return null; }
+  try { const c = JSON.parse(i.body ?? 'null'); return c?.p_request_id ?? c?.p_stage_id ?? c?.p_material_id ?? c?.p_task ?? c?.p_id ?? c?.p_employee_id ?? (c?.p_ids?.length === 1 ? c.p_ids[0] : null) ?? (Array.isArray(c) ? null : c?.id) ?? null; } catch { return null; }
 }
 /** Troca a "última conversa com o banco" pela versão exata do registro que estava na tela, se ela estiver guardada. */
 async function anotarVersao(item: ItemFila) {
@@ -333,6 +411,10 @@ export const limparRecebidos = () => { localStorage.removeItem(chaveRecebidos())
 /** Movimentações de estoque que este aparelho lançou e ainda não enviou. */
 export function movimentosNaFila(autor = ''): LancamentoEstoque[] {
   return filaPendente().filter((i) => i.usuario === usuarioDados && i.method === 'POST' && i.alvo === 'stock_movements').flatMap((i) => {
+    if (i.url.includes('/rpc/')) {
+      const e = efeitoNoSaldo(i);
+      return e ? [{ ...e, id: `${i.id}:0`, em: i.em, autor, pendente: horaServidor() }] : [];
+    }
     let c: unknown = null;
     try { c = JSON.parse(i.body ?? 'null'); } catch { /* corpo inválido */ }
     return (Array.isArray(c) ? c : c ? [c] : []).map((m, n) => ({
@@ -372,7 +454,8 @@ export async function enviarFila(tokenAtual: () => Promise<string | null>): Prom
       // O banco usa isto para dar preferência a quem está conectado e ao responsável do setor (e não repetir envio).
       headers['x-vc-offline'] = JSON.stringify({ id: item.id, em: item.em, base: item.base, t: item.alvo });
       let r: Response;
-      try { r = await fetch(item.url, { method: item.method, headers, body: item.body }); } catch { break; }   // ainda sem conexão
+      // Com prazo: um envio pendurado deixaria a fila parada até fechar o app. Repetir é seguro (o banco reconhece o que já chegou).
+      try { r = await fetchComPrazo(item.url, { method: item.method, headers, body: item.body }, 20_000); } catch { break; }   // ainda sem conexão
       if (r.status >= 500 || r.status === 401) break;   // servidor fora ou login vencido: tenta depois
       gravar(FILA, filaPendente().filter((f) => f.id !== item.id));
       let erro = `Erro ${r.status}`, codigo = '';

@@ -1,4 +1,4 @@
-import { bancoResponde, fetchComOffline } from './offline';
+import { bancoResponde, estaSemConexao, fetchComOffline } from './offline';
 import { AuthRetryableFetchError, createClient, FunctionsFetchError, FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
 
 const offline = import.meta.env.MODE === 'offline';
@@ -106,7 +106,10 @@ export function dbErrorMessage(error: PostgrestError | Error | null | undefined)
     case '22023':
       return numerosBr(error.message); // mensagens de regra de negócio já em pt-BR
     default:
-      if (/Failed to fetch|NetworkError|Load failed|Tempo esgotado|TimeoutError|aborted/i.test(error.message ?? '')) return 'Sem resposta do servidor. Verifique a conexão e tente de novo.';
+      if (/Failed to fetch|NetworkError|Load failed|Tempo esgotado|TimeoutError|aborted/i.test(error.message ?? '')) return estaSemConexao()
+        ? 'Isto precisa do banco de dados no ar e não foi salvo. Tente de novo quando a conexão voltar.'
+        : 'Sem resposta do servidor. Verifique a conexão e tente de novo.';
+      if (/^Sem espaço neste aparelho/.test((error.message ?? '').replace(/^Error: /, ''))) return 'Este aparelho está sem espaço: a alteração não foi salva.';
       return 'Não foi possível concluir a operação. Tente novamente.';
   }
 }

@@ -40,15 +40,17 @@ export function ConnectionBar() {
     // O banco voltou (o servidor já respondia, então o navegador não avisa "online"): tira o aviso e envia a fila.
     const voltou = () => { setDoCache(false); void enviar(); };
     const fila = () => setVersao((n) => n + 1);
+    const guardado = () => toast.success('Sem conexão: ficou guardado neste aparelho e será enviado quando o banco voltar.');
+    window.addEventListener('vc-guardado', guardado);
     window.addEventListener('online', on); window.addEventListener('offline', off);
     window.addEventListener('vc-sem-conexao', cache); window.addEventListener('vc-fila', fila);
     window.addEventListener('vc-com-conexao', voltou);
-    const t = window.setInterval(() => { if (navigator.onLine && filaPendente().length) void enviar(); }, 20_000);
+    const t = window.setInterval(() => { if (navigator.onLine && filaPendente().length) void enviar(); }, 10_000);
     if (navigator.onLine) void enviar();
     return () => {
       window.removeEventListener('online', on); window.removeEventListener('offline', off);
       window.removeEventListener('vc-sem-conexao', cache); window.removeEventListener('vc-fila', fila);
-      window.removeEventListener('vc-com-conexao', voltou);
+      window.removeEventListener('vc-com-conexao', voltou); window.removeEventListener('vc-guardado', guardado);
       window.clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

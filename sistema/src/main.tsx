@@ -17,7 +17,10 @@ iniciarRecuperacao();
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // Sem internet a biblioteca pausava tudo (o botão ficava girando). Quem cuida de estar sem conexão é o lib/offline.ts.
+    mutations: { networkMode: 'always' },
     queries: {
+      networkMode: 'always',
       staleTime: 30_000,
       retry: (count, error) => count < 2 && !(error instanceof Error && error.message.includes('permissão')),
       // Ao voltar para o app, atualiza em segundo plano o que estiver velho (sem piscar a tela)

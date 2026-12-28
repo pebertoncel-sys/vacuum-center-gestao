@@ -426,13 +426,13 @@ function HistoryModal({ material, onClose }: { material: Material; onClose: () =
         {action && (
           <div className="space-y-3 rounded-md border border-steel-200 bg-steel-50 p-4">
             <p className="font-semibold text-steel-800">
-              {actionTitle} #{action.mv.id} · {KIND_LABEL[action.mv.kind]} de {formatNumber(Math.abs(action.mv.quantity), 1)} {material.unit} em {formatDateTime(action.mv.created_at)}
+              {actionTitle}{action.mv.id < 0 ? ' ainda não enviado' : ` #${action.mv.id}`} · {KIND_LABEL[action.mv.kind]} de {formatNumber(Math.abs(action.mv.quantity), 1)} {material.unit} em {formatDateTime(action.mv.created_at)}
             </p>
             {run.error && <Alert tone="error">{run.error.message}</Alert>}
             {action.type === 'reverse' && (
               <>
                 <p className="text-sm text-steel-600">Cria um lançamento contrário que desfaz este. O original continua no histórico, marcado como estornado.</p>
-                <Field label="Motivo do estorno" hint="Opcional."><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={`Estorno do lançamento #${action.mv.id}`} /></Field>
+                <Field label="Motivo do estorno" hint="Opcional."><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={action.mv.id < 0 ? 'Desfazer este lançamento' : `Estorno do lançamento #${action.mv.id}`} /></Field>
               </>
             )}
             {action.type === 'edit' && (
@@ -463,7 +463,7 @@ function HistoryModal({ material, onClose }: { material: Material; onClose: () =
               const reversed = reversedIds.has(mv.id);
               return (
                 <tr key={mv.id} className={reversed ? 'text-steel-400' : ''}>
-                  <td className="td whitespace-nowrap text-xs">{formatDateTime(mv.created_at)}<p className="code text-steel-400">#{mv.id}</p></td>
+                  <td className="td whitespace-nowrap text-xs">{formatDateTime(mv.created_at)}<p className="code text-steel-400">{mv.id < 0 ? 'a enviar' : `#${mv.id}`}</p></td>
                   <td className="td">
                     <Badge tone={KIND_TONE[mv.kind]}>{KIND_LABEL[mv.kind]}</Badge>
                     {mv.reverses_id && <p className="mt-1"><Badge tone="neutral">Estorno do #{mv.reverses_id}</Badge></p>}
