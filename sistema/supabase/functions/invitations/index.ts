@@ -21,7 +21,8 @@ async function deliver(inv: { id: string; email: string; full_name: string; role
     p_ok: result.ok,
     p_error: result.ok ? null : result.error,
   });
-  return result;
+  // O e-mail não saiu: quem convidou recebe o link para entregar por outro meio. Só nesta resposta; o banco guarda apenas a impressão dele.
+  return { ...result, link: result.ok ? undefined : link };
 }
 
 Deno.serve(
@@ -60,10 +61,11 @@ Deno.serve(
       }
 
       const sent = await deliver(inv, token);
-      await audit(actor, 'invite.create', 'invitations', inv.id, { email, role, delivered: sent.ok });
+      await audit(actor, 'invite.create', 'invitations', inv.id, { email, role, delivered: sent.ok, link_exibido: !sent.ok });
       return json(req, 201, {
         id: inv.id,
         status: sent.ok ? 'SENT' : 'FAILED',
+        link: sent.link,
         message: sent.ok
           ? `Convite enviado para ${email}.`
           : `Convite criado, mas o e-mail não foi enviado: ${sent.ok ? '' : sent.error}`,
@@ -90,9 +92,10 @@ Deno.serve(
       });
       if (error) throw fromDbError(error);
       const sent = await deliver(inv, token);
-      await audit(actor, 'invite.resend', 'invitations', id, { delivered: sent.ok });
+      await audit(actor, 'invite.resend', 'invitations', id, { delivered: sent.ok, link_exibido: !sent.ok });
       return json(req, 200, {
         status: sent.ok ? 'SENT' : 'FAILED',
+        link: sent.link,
         message: sent.ok ? 'Novo link enviado; o anterior foi invalidado.' : `Falha no envio: ${sent.ok ? '' : sent.error}`,
       });
     }

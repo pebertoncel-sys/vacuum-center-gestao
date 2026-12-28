@@ -51,7 +51,10 @@ export async function sendMail(to: string, subject: string, html: string, text: 
     return { ok: true };
   } catch (e) {
     console.error('Falha SMTP', e);
-    return { ok: false, error: e instanceof Error ? e.message : 'Falha no envio' };
+    const erro = e instanceof Error ? e.message : 'Falha no envio';
+    // 535: o servidor de e-mail recusou a senha de quem envia (não tem a ver com o destinatário).
+    if (/\b535\b|Invalid login/i.test(erro)) return { ok: false, error: `O e-mail que envia os convites (${user}) recusou a senha. Gere uma senha de app nova e configure o envio de novo.` };
+    return { ok: false, error: erro };
   }
 }
 

@@ -346,10 +346,17 @@ async function querLinkPublico() {
 }
 let religandoLink = false;
 let avisouSemConta = false;
+let linkDosEmails = null;
 async function vigiarLinkPublico() {
   if (religandoLink || !TS_EXE) return;
   const info = tailscaleInfo();
   if (!info.instalado) return;
+  // Links dos convites: na partida o link público pode ainda não ter subido, e ficava valendo o endereço da rede interna.
+  if (info.publico && info.publico !== linkDosEmails) {
+    const p = spawn('docker', ['exec', `supabase_db_${PROJECT}`, 'psql', '-U', 'postgres', '-q', '-c',
+      `update public.system_settings set value = to_jsonb('${info.publico}'::text) where key = 'app.public_url'`], { windowsHide: true, stdio: 'ignore' });
+    p.on('error', () => {}); p.on('close', (c) => { if (c === 0) linkDosEmails = info.publico; });
+  }
   let quer = await querLinkPublico();
   if (quer === null) {
     // Primeira vez com esta versão: adota o estado atual (se já estava ligado, passa a manter).

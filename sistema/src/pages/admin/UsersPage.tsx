@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
-import { Archive, Ban, CheckCircle2, MailPlus, RotateCcw, RefreshCw, Search, ShieldCheck, Undo2, XCircle } from 'lucide-react';
+import { Archive, Ban, CheckCircle2, Copy, MailPlus, Send, RotateCcw, RefreshCw, Search, ShieldCheck, Undo2, XCircle } from 'lucide-react';
 import { callFunction, supabase, unwrap } from '@/lib/supabase';
 import { inviteSchema } from '@/lib/validation';
 import { ALL_ROLES, INVITE_STATUS, ROLE_LABELS, USER_STATUS } from '@/lib/labels';
@@ -19,6 +19,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
+import { useLinkApp } from '@/components/ui/BaixarApp';
 
 const INVITE_COLUMNS =
   'id, email, full_name, role, customer_id, status, expires_at, sent_at, send_error, accepted_at, revoked_at, created_at';
@@ -101,10 +102,14 @@ export function UsersPage() {
     return c;
   }, [users.data]);
 
+  const [linkConvite, setLinkConvite] = useState<ConvitePorLink | null>(null);
   const inviteAction = useMutation({
-    mutationFn: (body: { action: 'resend' | 'revoke'; invitation_id: string }) => callFunction('invitations', body),
-    onSuccess: (res) => {
-      toast.success(res.message);
+    mutationFn: (body: { action: 'resend' | 'revoke'; invitation_id: string }) => callFunction<RespostaConvite>('invitations', body),
+    onSuccess: (res, v) => {
+      if (res.status === 'FAILED') {
+        const i = invites.data?.find((x) => x.id === v.invitation_id);
+        if (res.link && i) setLinkConvite({ link: res.link, nome: i.full_name, email: i.email, motivo: res.message }); else toast.error(res.message);
+      } else toast.success(res.message);
       void qc.invalidateQueries({ queryKey: ['invitations'] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -261,7 +266,8 @@ export function UsersPage() {
         </Card>
       )}
 
-      <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} />
+      <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} onLink={setLinkConvite} />
+      {linkConvite && <LinkConviteModal convite={linkConvite} onClose={() => setLinkConvite(null)} />}
       {pending && <UserActionModal user={pending.user} action={pending.action} onClose={() => setPending(null)} />}
     </>
   );
@@ -269,7 +275,37 @@ export function UsersPage() {
 
 type InviteForm = z.infer<typeof inviteSchema>;
 
-function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+interface RespostaConvite { status?: string; message: string; link?: string }
+interface ConvitePorLink { link: string; nome: string; email: string; motivo: string }
+
+/** O e-mail do convite não saiu: entrega o link por outro meio (o convite já está valendo). */
+function LinkConviteModal({ convite, onClose }: { convite: ConvitePorLink; onClose: () => void }) {
+  const toast = useToast();
+  const seguro = useLinkApp();
+  const u = new URL(convite.link);
+  // O link seguro abre de qualquer lugar; o endereço da rede só abre dentro da empresa.
+  const link = seguro ? new URL(u.pathname + u.search, seguro).href : convite.link;
+  const texto = `Olá, ${convite.nome}. Este é o seu convite para o sistema da Vacuum Center. Abra o link e conclua o cadastro (uso único):\n${link}`;
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(link); toast.success('Link copiado.'); } catch { toast.error('Não foi possível copiar. Selecione o link e copie.'); }
+  };
+  return (
+    <Modal open onClose={onClose} title="Envie o convite pelo link" description={`${convite.nome} · ${convite.email}`}
+      footer={<>
+        <Button variant="secondary" icon={<Copy className="h-4 w-4" aria-hidden />} onClick={() => void copiar()}>Copiar link</Button>
+        <Button icon={<Send className="h-4 w-4" aria-hidden />} onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener')}>Enviar pelo WhatsApp</Button>
+      </>}>
+      <div className="space-y-4">
+        <Alert tone="warning">{convite.motivo}</Alert>
+        <p className="text-sm text-steel-700">O convite está valendo. Mande este link só para {convite.nome}: quem abrir primeiro faz o cadastro com o e-mail {convite.email}.</p>
+        <Input readOnly value={link} aria-label="Link do convite" onFocus={(e) => e.target.select()} />
+        {!seguro && <p className="text-sm text-steel-600">Este endereço só abre na rede da empresa. Para abrir de fora, ative o link público em Configurações e use Reenviar.</p>}
+      </div>
+    </Modal>
+  );
+}
+
+function InviteModal({ open, onClose, onLink }: { open: boolean; onClose: () => void; onLink: (c: ConvitePorLink) => void }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
@@ -291,8 +327,10 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   const onSubmit = async (data: InviteForm) => {
     setError(null);
     try {
-      const res = await callFunction<{ status: string; message: string }>('invitations', { action: 'create', ...data });
-      res.status === 'SENT' ? toast.success(res.message) : toast.error(res.message);
+      const res = await callFunction<RespostaConvite>('invitations', { action: 'create', ...data });
+      if (res.status === 'SENT') toast.success(res.message);
+      else if (res.link) onLink({ link: res.link, nome: data.full_name, email: data.email.toLowerCase(), motivo: res.message });
+      else toast.error(res.message);
       void qc.invalidateQueries({ queryKey: ['invitations'] });
       reset();
       onClose();
