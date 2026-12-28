@@ -80,7 +80,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => setSession(null))
       .finally(() => setSessionLoading(false));
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((evento, s) => {
+      if (!s && evento === 'INITIAL_SESSION') return;   // sem sessão ou sem banco: já resolvido acima, sem limpar a tela
       setSession(s);
       if (s) { setOffline(null); senhaNaMemoria.current = null; lembrarNaAba(null); }
       else queryClient.clear(); // não deixa dados de outro usuário em cache

@@ -59,7 +59,7 @@ export function ConnectionBar() {
     faixas.push(
       <div key="off" className="flex items-start gap-2 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
         <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        <span><b>Sem conexão.</b> Mostrando os dados salvos neste aparelho. O que você lançar fica guardado e é enviado sozinho quando a conexão voltar.</span>
+        <span><b>Sem conexão.</b> Mostrando os dados salvos neste aparelho. O que você lançar é enviado quando a conexão voltar; até lá existe só aqui e pode se perder se o app for apagado.</span>
       </div>,
     );
   }

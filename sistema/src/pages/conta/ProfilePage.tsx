@@ -17,6 +17,7 @@ import { Field, Input } from '@/components/ui/Form';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { useToast } from '@/components/ui/Toast';
 import { aparelhoMovel, CartaoContaSalva } from '@/components/layout/ContaSalva';
+import { CartaoCopiaOffline } from '@/components/layout/CopiaOffline';
 import { MeuPonto } from '@/pages/funcionarios/ponto/MeuPonto';
 
 interface MyProfile {
@@ -119,6 +120,7 @@ export function ProfilePage() {
       {(aparelhoMovel() || access?.permissions.includes('inventory.read')) && (
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           {aparelhoMovel() && <CartaoContaSalva />}
+          <CartaoCopiaOffline />
           {access?.permissions.includes('inventory.read') && (
             <Card title="Compartilhar dados sem internet">
               <div className="space-y-4 p-4">

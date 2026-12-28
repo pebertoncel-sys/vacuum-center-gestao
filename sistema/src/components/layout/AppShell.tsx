@@ -21,6 +21,7 @@ import { useMensagensNaoLidas } from '@/lib/mensagens';
 import { Brand } from './Brand';
 import { ConnectionBar } from './ConnectionBar';
 import { AvisoOffline } from './AvisoOffline';
+import { useManterCopia } from './CopiaOffline';
 
 
 function NotificationBell({ dark, onNavigate }: { dark?: boolean; onNavigate?: () => void }) {
@@ -216,6 +217,7 @@ export function AppShell() {
   useEffect(() => { setMobileOpen(false); setBusca(false); }, [location.pathname]);
   useAtalhoBusca(useCallback(() => setBusca(true), []));
   // Depois que o sistema abriu, baixa as outras telas em segundo plano
+  useManterCopia();
   useEffect(() => { const t = window.setTimeout(precarregarTelas, 2500); return () => window.clearTimeout(t); }, []);
 
   return (

@@ -3,6 +3,12 @@
 Lista das atualizações publicadas. O sistema instalado confere esta página do GitHub
 em **Configurações › Atualizações › Verificar agora**.
 
+## 28/12/2026
+- **O app abre com o banco ou o servidor desligado**: ele demorava demais (ou mostrava uma página de erro) quando não havia resposta. Agora abre em poucos segundos com a cópia guardada no aparelho.
+- **Cópia completa pronta no celular**: com o banco no ar, o app guarda sozinho todas as telas e os dados que a pessoa pode ver, ao abrir e a cada 15 minutos. Em **Meu perfil › Usar sem conexão** dá para ver se está pronta e atualizar na hora. Precisa do link seguro (https): **abra o app uma vez com o banco no ar depois desta atualização**.
+- **Aviso de perda de dados**: ao usar sem conexão, a pessoa confirma que está ciente de que o que lançar existe só naquele aparelho até ser enviado e pode ser perdido.
+- **Prioridade entre conectado e sem conexão**: do mesmo setor, vale o de quem está conectado; de setores diferentes, vale o de quem é do setor (ou responsável) por aquele dado; se ninguém mexeu, o lançamento entra normalmente. Quem tem a alteração substituída recebe um aviso.
+
 ## 27/12/2026
 - **Reforço de segurança do servidor**: cada computador passa a ter chaves do banco só dele, criadas sozinhas quando o servidor liga depois da atualização (o banco reinicia uma vez, cerca de 1 minuto, e ninguém precisa entrar de novo). Também há limite de senhas erradas (8 tentativas em 15 minutos), anexos não conseguem rodar como página do sistema e o navegador só executa código do próprio sistema. **Atualize todos os computadores.**
 - **Etiqueta NFC cifrada**: o conteúdo gravado são bytes embaralhados, sem nome, link nem tipo. Só o banco abre, e só pela tela **Marcar ponto por NFC**. Copiar para outra etiqueta não funciona. **Grave de novo as etiquetas atuais**: a lista em Ponto › Totens mostra quais faltam.

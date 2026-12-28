@@ -13,7 +13,7 @@ const FILA = 'vc-fila';
 const FALHAS = 'vc-fila-falhas';
 
 /** Funções do banco que só leem dados (podem ser mostradas da cópia salva). */
-const RPC_LEITURA = /^(get_my_access|my_profile|dashboard_summary|list_[a-z_]+|[a-z_]+_picker|order_progress|portal_list_orders|equipment_overview|report_dataset)$/;
+const RPC_LEITURA = /^(get_my_access|my_profile|dashboard_summary|list_[a-z_]+|[a-z_]+_picker|order_progress|portal_list_orders|equipment_overview|report_dataset|ponto_dias|ponto_ajustes_listar|ponto_nfc_lista|ponto_totens_lista|work_report_targets|unread_messages_count)$/;
 /** Funções do banco que lançam algo e podem esperar a conexão voltar. */
 const RPC_FILA = /^(create_stock_request|transition_stock_request|advance_stage)$/;
 
@@ -112,6 +112,17 @@ function marcarConexao(ok: boolean) {
   if (!ok) { semConexao = true; window.dispatchEvent(new Event('vc-sem-conexao')); }
 }
 
+/** O banco responde agora? (pergunta rápida; a resposta vale por alguns segundos) */
+let sondagem: { em: number; ok: Promise<boolean> } | null = null;
+export function bancoResponde(): Promise<boolean> {
+  if (!navigator.onLine) return Promise.resolve(false);
+  if (!sondagem || Date.now() - sondagem.em > 5_000) {
+    const ok = fetchComPrazo('/auth/v1/health', { cache: 'no-store' }, 4_000).then((r) => r.status < 500, () => false);
+    sondagem = { em: Date.now(), ok };
+  }
+  return sondagem.ok;
+}
+
 const avisar = () => window.dispatchEvent(new Event('vc-fila'));
 
 function ler<T>(k: string): T[] { try { const v = JSON.parse(localStorage.getItem(k) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
@@ -137,8 +148,15 @@ function cabecalhos(h: HeadersInit | undefined): Record<string, string> {
   return o;
 }
 
+const diaLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function chaveCache(url: string, body: string | null) {
   const u = new URL(url, location.origin);
+  // Período contado a partir de agora: a chave guarda "últimas N horas" / "até hoje", senão a cópia nunca seria achada depois.
+  u.searchParams.forEach((v, k) => {
+    const h = k === 'recorded_at' && /^gte\.(\d{4}-.+Z)$/.exec(v)?.[1];
+    if (h) u.searchParams.set(k, `ultimas.${Math.round((Date.now() - Date.parse(h)) / 3600_000)}h`);
+  });
+  if (u.pathname.endsWith('/expenses')) u.search = u.search.replace(`lte.${diaLocal()}`, 'ate.hoje');
   return `${usuarioDados ?? '-'}|${u.pathname}${u.search}${body ? `#${resumoTexto(body)}` : ''}`;
 }
 
@@ -190,10 +208,18 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
   const { rest, rpc, tabela } = rota(url);
-  if (!rest) return /\/storage\/v1\//.test(url) ? fetch(input, init) : fetchComPrazo(input, init, 15_000);
+  if (!rest) {
+    if (/\/storage\/v1\//.test(url)) return fetch(input, init);
+    const r = await fetchComPrazo(input, init, 15_000);
+    // Serviço de login no ar, mas sem o banco por trás (500): é "fora do ar", não motivo para encerrar a sessão do aparelho.
+    return r.status === 500 && url.includes('/auth/v1/token') ? new Response(r.body, { status: 503, headers: r.headers }) : r;
+  }
   const body = typeof init?.body === 'string' ? init.body : null;
   const leitura = method === 'GET' || method === 'HEAD' || (method === 'POST' && !!rpc && RPC_LEITURA.test(rpc));
   const podeFila = !leitura && (rpc ? RPC_FILA.test(rpc) : true) && (body !== null || method === 'DELETE');
+
+  // Login vencido e banco fora do ar: nem tenta a rede, vale o que está no aparelho.
+  const semLogin = !!usuarioDados && !usuarioDoToken(cabecalhos(init?.headers)['authorization']);
 
   if (leitura) {
     const chave = chaveCache(url, body);
@@ -206,7 +232,10 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
     };
     let r: Response;
     try {
-      r = await fetchComPrazo(input, init, 20_000);
+      if (semLogin) throw new TypeError('Failed to fetch');
+      // Com cópia no aparelho não vale a pena esperar muito por uma rede que não responde.
+      const temCopia = !!(await lerResposta(chave));
+      r = await fetchComPrazo(input, init, temCopia ? (semConexao ? 4_000 : 8_000) : 20_000);
     } catch (e) {
       const salvo = await doAparelho();
       if (salvo) return salvo;
@@ -237,7 +266,8 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
     return respostaFalsa(method, headers, body);
   };
   // Se já há coisas na fila, o novo lançamento entra atrás delas (a ordem importa).
-  if (podeFila && (!navigator.onLine || filaPendente().some((f) => !f.usuario || f.usuario === usuarioDados))) return enfileirar();
+  if (semLogin && !podeFila) { marcarConexao(false); throw new TypeError('Failed to fetch'); }
+  if (podeFila && (semLogin || !navigator.onLine || filaPendente().some((f) => !f.usuario || f.usuario === usuarioDados))) return enfileirar();
   try {
     const r = await fetchComPrazo(input, init, 30_000);
     if (bancoFora(r)) { if (podeFila) return enfileirar(); marcarConexao(false); return r; }

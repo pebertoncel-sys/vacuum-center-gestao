@@ -1,5 +1,5 @@
-import { fetchComOffline } from './offline';
-import { createClient, FunctionsFetchError, FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
+import { bancoResponde, fetchComOffline } from './offline';
+import { AuthRetryableFetchError, createClient, FunctionsFetchError, FunctionsHttpError, type PostgrestError } from '@supabase/supabase-js';
 
 const offline = import.meta.env.MODE === 'offline';
 // Versão de rede local: o servidor (offline.mjs) repassa a API do banco pela mesma
@@ -64,6 +64,19 @@ export const supabase = createClient(url, anonKey, {
   },
   global: { fetch: fetchComSessao },
 });
+
+/**
+ * Login vencido (vence a cada 15 min) com o banco fora do ar: o cliente do Supabase ficava até 30 segundos tentando
+ * renovar antes de CADA consulta, e o app parecia não abrir. Aqui ele pergunta rápido se o banco responde e, se não,
+ * segue na hora com os dados do aparelho. A renovação acontece sozinha quando o banco volta.
+ */
+const sessaoOriginal = supabase.auth.getSession.bind(supabase.auth);
+supabase.auth.getSession = async () => {
+  let vence = Infinity;
+  try { const v = JSON.parse(localStorage.getItem('vc-gestao-auth') ?? 'null'); vence = Number((v?.currentSession ?? v)?.expires_at ?? Infinity) * 1000; } catch { /* sem sessão */ }
+  if (vence < Date.now() + 15_000 && !(await bancoResponde())) return { data: { session: null }, error: new AuthRetryableFetchError('Banco fora do ar', 0) };
+  return sessaoOriginal();
+};
 
 /** "25.000" (como o banco escreve 25 kg) vira "25"; "2.500" vira "2,5": números no jeito brasileiro. */
 function numerosBr(msg: string): string {
