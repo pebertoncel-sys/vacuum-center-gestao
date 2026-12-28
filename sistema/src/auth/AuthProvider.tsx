@@ -49,6 +49,9 @@ function sessaoGuardada(): Session | null {
   } catch { return null; }
 }
 
+/** Quem está com a sessão aberta neste aparelho (sabido na hora, antes de falar com o banco). */
+export const quemEstaDentro = (): string | null => sessaoGuardada()?.user.id ?? entradaDaAba()?.id ?? null;
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const ACTIVITY_EVENTS = ['mousedown', 'keydown', 'touchstart', 'scroll'] as const;

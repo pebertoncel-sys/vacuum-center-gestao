@@ -1,0 +1,133 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import { Fingerprint, LockKeyhole } from 'lucide-react';
+import { quemEstaDentro, useAuth } from '@/auth/AuthProvider';
+import { biometriaAberta, cancelarBiometria, conferirBiometria, FIM_BIOMETRIA } from '@/lib/biometria';
+import { conferirPin, contasSalvas, entraDireto } from '@/lib/entradaOffline';
+import { Alert } from '@/components/ui/Feedback';
+import { Button } from '@/components/ui/Button';
+import { Field, Input } from '@/components/ui/Form';
+import { Brand } from './Brand';
+import { iniciais } from './ContaSalva';
+
+/**
+ * Conta com PIN ou biometria: o app abre trancado e tranca de novo sempre que sai da tela.
+ * O que a pessoa estava fazendo continua aberto por baixo (escondido, inclusive as janelas).
+ */
+export function Tranca({ children }: { children: ReactNode }) {
+  const { session, loading, signOut } = useAuth();
+  const [trancada, setTrancada] = useState<string | null>(() => { const id = quemEstaDentro(); return entraDireto(id) ? id : null; });
+  // Na abertura nada do sistema é montado antes de destrancar.
+  const jaAbriu = useRef(!trancada);
+  const userId = session?.user.id ?? null;
+  const quem = useRef<string | null>(null);
+  quem.current = userId ?? (loading ? quemEstaDentro() : null);
+
+  // Sem ninguém dentro não há o que trancar: a tela de entrada já pede PIN, biometria ou senha.
+  useEffect(() => { if (!loading && !userId) { jaAbriu.current = true; setTrancada(null); } }, [loading, userId]);
+
+  useEffect(() => {
+    let t = 0;
+    const trancar = () => {
+      const id = quem.current;
+      // flushSync: esconde na hora, antes de o celular congelar o app.
+      if (document.hidden && !biometriaAberta() && entraDireto(id)) flushSync(() => setTrancada(id));
+    };
+    // Em alguns aparelhos o leitor cobre o app: só tranca se ele continuar fora da tela depois.
+    const depois = () => { window.clearTimeout(t); t = window.setTimeout(trancar, 1000); };
+    document.addEventListener('visibilitychange', trancar); window.addEventListener(FIM_BIOMETRIA, depois);
+    return () => { window.clearTimeout(t); document.removeEventListener('visibilitychange', trancar); window.removeEventListener(FIM_BIOMETRIA, depois); };
+  }, []);
+
+  useLayoutEffect(() => {
+    const raiz = document.getElementById('root');
+    if (!trancada || !raiz) return;
+    const y = window.scrollY;
+    raiz.style.display = 'none';
+    return () => { raiz.style.display = ''; window.scrollTo(0, y); };
+  }, [trancada]);
+
+  const abrir = useCallback(() => { jaAbriu.current = true; setTrancada(null); }, []);
+  const sair = useCallback((motivo: string, semSessao: boolean) => {
+    // PIN bloqueado: apaga a sessão já, para recarregar o app não servir de atalho.
+    if (semSessao) { localStorage.removeItem('vc-gestao-auth'); sessionStorage.removeItem('vc-sem-banco'); }
+    void signOut(motivo).finally(abrir);
+  }, [signOut, abrir]);
+
+  return <>
+    {/* O <span> evita que recuperacao.ts ache que a página voltou vazia e recarregue. */}
+    {jaAbriu.current || !trancada ? children : <span hidden />}
+    {trancada && createPortal(<TelaTrancada key={trancada} id={trancada} onAbrir={abrir} onSair={sair} />, document.body)}
+  </>;
+}
+
+function TelaTrancada({ id, onAbrir, onSair }: { id: string; onAbrir: () => void; onSair: (motivo: string, semSessao: boolean) => void }) {
+  const [conta, setConta] = useState(() => contasSalvas().find((c) => c.id === id) ?? null);
+  const [pin, setPin] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [lendo, setLendo] = useState(false);   // o leitor aberto não trava o PIN
+  const bio = conta?.bio ?? null;
+
+  const usarBiometria = useCallback(async (sozinha: boolean) => {
+    if (!bio || biometriaAberta()) return;
+    setErro(null); setLendo(true);
+    const ok = await conferirBiometria(bio);
+    setLendo(false);
+    if (ok) onAbrir();
+    else if (!sozinha) setErro('A biometria não foi confirmada. Tente de novo.');
+  }, [bio, onAbrir]);
+
+  // O leitor abre sozinho quando o app volta para a tela; se a pessoa cancelar, fica o botão.
+  useEffect(() => {
+    let t = 0, fim = 0;
+    const pedir = () => {
+      window.clearTimeout(t);
+      if (!document.hidden && Date.now() - fim > 1500) t = window.setTimeout(() => { if (!document.hidden) void usarBiometria(true); }, 300);
+    };
+    const acabou = () => { fim = Date.now(); };
+    pedir();
+    document.addEventListener('visibilitychange', pedir); window.addEventListener(FIM_BIOMETRIA, acabou);
+    return () => { window.clearTimeout(t); document.removeEventListener('visibilitychange', pedir); window.removeEventListener(FIM_BIOMETRIA, acabou); };
+  }, [usarBiometria]);
+
+  async function usarPin(valor: string) {
+    if (ocupado) return;
+    setErro(null); setOcupado(true);
+    const r = await conferirPin(id, valor);
+    setPin('');
+    if (r === 'ok') { cancelarBiometria(); onAbrir(); return; }
+    if (r === 'bloqueado' && !entraDireto(id)) { onSair('PIN errado muitas vezes. Entre com a sua senha.', true); return; }
+    setOcupado(false);
+    if (r === 'bloqueado') { setConta(contasSalvas().find((c) => c.id === id) ?? null); setErro('PIN errado muitas vezes. Use a biometria.'); }
+    else setErro('PIN incorreto.');
+  }
+
+  const nome = conta?.nome ?? conta?.email ?? '';
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Aplicativo trancado" className="fixed inset-0 z-[100] overflow-y-auto bg-white px-6"
+      style={{ paddingTop: 'max(32px, env(safe-area-inset-top))', paddingBottom: 'max(32px, env(safe-area-inset-bottom))' }}>
+      <div className="mx-auto flex min-h-full w-full max-w-sm flex-col gap-8">
+        <Brand />
+        <form className="my-auto space-y-5" onSubmit={(e) => { e.preventDefault(); if (pin.length === 4) void usarPin(pin); }}>
+          <div className="flex flex-col items-center gap-3 text-center">
+            <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-steel-900 text-2xl font-semibold text-white">{iniciais(nome)}</span>
+            <h1 className="text-lg font-semibold text-steel-900">{nome}</h1>
+            <p className="flex items-center gap-1.5 text-sm text-steel-500"><LockKeyhole className="h-4 w-4" aria-hidden /> Aplicativo trancado</p>
+          </div>
+          {erro && <Alert tone="error">{erro}</Alert>}
+          {bio && <Button className="w-full" loading={lendo} icon={<Fingerprint className="h-5 w-5" aria-hidden />} onClick={() => void usarBiometria(false)}>Abrir com biometria</Button>}
+          {conta?.temPin && <>
+            <Field label={bio ? 'Ou use o PIN' : 'PIN de 4 números'}>
+              <Input autoFocus={!bio} inputMode="numeric" autoComplete="off" maxLength={4} value={pin} disabled={ocupado} style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
+                onChange={(e) => { const v = e.target.value.replace(/\D/g, ''); setPin(v); if (v.length === 4) void usarPin(v); }} />
+            </Field>
+            <Button type="submit" variant={bio ? 'secondary' : 'primary'} className="w-full" loading={ocupado} disabled={pin.length !== 4}>Abrir com PIN</Button>
+          </>}
+          <button type="button" className="block w-full text-center text-sm font-medium text-steel-700 underline-offset-4 hover:underline"
+            onClick={() => { cancelarBiometria(); onSair('Escolha a conta e entre com a senha, o PIN ou a biometria.', false); }}>Usar a senha ou outra conta</button>
+        </form>
+      </div>
+    </div>
+  );
+}

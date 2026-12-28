@@ -55,11 +55,11 @@ function JanelaSalvar({ onClose, onSalva }: { onClose: () => void; onSalva: () =
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-steel-900 text-lg font-semibold text-white">{iniciais(p.full_name)}</span>
           <span className="min-w-0"><b className="block truncate text-steel-900">{p.full_name}</b><span className="block truncate text-sm text-steel-500">{p.email}</span></span>
         </div>
-        <p className="text-sm text-steel-600">Sua conta aparece na tela de entrada, e você entra direto, mesmo com o banco de dados fora do ar. Salve só em aparelho seu.</p>
+        <p className="text-sm text-steel-600">Sua conta aparece na tela de entrada, e você entra direto, mesmo com o banco de dados fora do ar. Com biometria ou PIN, o app fica trancado: pede toda vez que você abrir ou voltar para ele.</p>
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-steel-800">Como quer entrar?</legend>
           <div className="grid gap-2">
-            {([['bio', 'Biometria do aparelho', 'Digital ou rosto já cadastrado', Fingerprint], ['pin', 'PIN', '4 números, só neste aparelho', KeyRound], ['senha', 'Senha', 'Digitar toda vez', LockKeyhole]] as const)
+            {([['bio', 'Biometria do aparelho', 'Digital ou rosto já cadastrado', Fingerprint], ['pin', 'PIN', '4 números, só neste aparelho', KeyRound], ['senha', 'Senha', 'Digitar ao entrar; o app não fica trancado', LockKeyhole]] as const)
               .filter(([m]) => m !== 'bio' || bioDisponivel).map(([m, nome, dica, Icone]) => (
                 <label key={m} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${modo === m ? 'border-steel-900 bg-steel-50' : 'border-steel-200'}`}>
                   <input type="radio" name="modo-entrada" checked={modo === m} onChange={() => { setModo(m); setErro(null); }} />

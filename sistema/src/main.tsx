@@ -10,6 +10,7 @@ import './index.css';
 import './tema-escuro.css';
 import { iniciarTelaCheiaAutomatica } from '@/lib/telaCheia';
 import { iniciarRecuperacao } from '@/lib/recuperacao';
+import { Tranca } from '@/components/layout/Tranca';
 import { ErroGeral } from '@/components/layout/ErroGeral';
 
 iniciarRecuperacao();
@@ -33,7 +34,7 @@ createRoot(document.getElementById('root')!).render(
         <ToastProvider>
           <ConfirmarProvider>
           <AuthProvider>
-            <App />
+            <Tranca><App /></Tranca>
           </AuthProvider>
           </ConfirmarProvider>
         </ToastProvider>
