@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { MonitorSmartphone } from 'lucide-react';
+import { Fingerprint, MonitorSmartphone } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { supabase } from '@/lib/supabase';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { bancoNoAr, conferirEntrada, conferirPin, contasSalvas, lembrarEntrada, type ContaSalva } from '@/lib/entradaOffline';
+import { conferirBiometria } from '@/lib/biometria';
+import { conferirEntrada, conferirPin, contasSalvas, lembrarEntrada, type ContaSalva } from '@/lib/entradaOffline';
 import { loginSchema } from '@/lib/validation';
 import { useAuth } from '@/auth/AuthProvider';
 import { AuthLayout } from '@/components/layout/AuthLayout';
@@ -30,7 +31,7 @@ function translateAuthError(message: string): string {
 }
 
 export function LoginPage() {
-  const { session, signOutReason, clearSignOutReason, entrarSemBanco } = useAuth();
+  const { session, signOutReason, clearSignOutReason, entrarSemBanco, entrarDireto } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string; notice?: string } | null)?.from ?? '/';
@@ -44,7 +45,7 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<FormData>({ resolver: zodResolver(loginSchema) });
 
-  // Contas salvas neste aparelho: lista, depois PIN (banco fora do ar) ou senha.
+  // Contas salvas neste aparelho: lista, depois biometria, PIN ou senha.
   const [contas, setContas] = useState(contasSalvas);
   const [passo, setPasso] = useState<'lista' | 'pin' | 'senha'>(() => (contasSalvas().length ? 'lista' : 'senha'));
   const [conta, setConta] = useState<ContaSalva | null>(null);
@@ -52,21 +53,38 @@ export function LoginPage() {
   const [ocupado, setOcupado] = useState(false);
 
   async function escolher(c: ContaSalva) {
-    setError(null); setConta(c); setPin(''); setOcupado(true);
+    setError(null); setConta(c); setPin('');
     setValue('email', c.email); setValue('password', '');
-    const fora = c.temPin && !(await bancoNoAr());
+    if (!c.bio && !c.temPin) { setPasso('senha'); return; }
+    setPasso('pin');
+    if (c.bio) await entrarComBiometria(c);   // já abre o leitor, sem outro toque
+  }
+  async function entrar(c: ContaSalva) {
+    setOcupado(true);
+    try {
+      if (await entrarDireto(c) === 'ok') { clearSignOutReason(); navigate(from, { replace: true }); return; }
+      setPasso('senha');
+      setError('Digite a senha só desta vez. Nas próximas, você entra direto.');
+    } finally { setOcupado(false); }
+  }
+  async function entrarComBiometria(c: ContaSalva) {
+    if (!c.bio || ocupado) return;
+    setError(null); setOcupado(true);
+    const ok = await conferirBiometria(c.bio);
     setOcupado(false);
-    setPasso(fora ? 'pin' : 'senha');
+    if (ok) await entrar(c);
+    else setError(c.temPin ? 'A biometria não foi confirmada. Tente de novo ou use o PIN.' : 'A biometria não foi confirmada. Tente de novo ou use a senha.');
   }
   async function entrarComPin(valor: string) {
     if (!conta || ocupado) return;
     setError(null); setOcupado(true);
     const r = await conferirPin(conta.id, valor);
     setOcupado(false); setPin('');
-    if (r === 'ok') { clearSignOutReason(); entrarSemBanco(conta, null); navigate(from, { replace: true }); return; }
+    if (r === 'ok') { await entrar(conta); return; }
     if (r === 'errado') { setError('PIN incorreto.'); return; }
-    setContas(contasSalvas()); setPasso('senha');
-    setError('PIN errado muitas vezes. Entre com a sua senha.');
+    const lista = contasSalvas(), atual = lista.find((x) => x.id === conta.id) ?? null;
+    setContas(lista); setConta(atual); setPasso(atual?.bio ? 'pin' : 'senha');
+    setError(`PIN errado muitas vezes. Entre com a ${atual?.bio ? 'biometria ou a ' : ''}senha.`);
   }
   const voltarLista = () => { setError(null); setConta(null); setValue('email', ''); setPasso('lista'); };
 
@@ -113,11 +131,12 @@ export function LoginPage() {
       ) : passo === 'pin' && conta ? (
         <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (pin.length === 4) void entrarComPin(pin); }}>
           <p className="flex items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-steel-900 text-lg font-semibold text-white">{iniciais(conta.nome ?? conta.email)}</span><b className="min-w-0 truncate">{conta.nome ?? conta.email}</b></p>
-          <Field label="PIN de 4 números" hint="O banco de dados está fora do ar. O PIN abre os dados guardados neste aparelho." required>
-            <Input autoFocus inputMode="numeric" autoComplete="off" maxLength={4} value={pin} disabled={ocupado} style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
+          {conta.bio && <Button className="w-full" loading={ocupado} icon={<Fingerprint className="h-5 w-5" aria-hidden />} onClick={() => void entrarComBiometria(conta)}>Entrar com biometria</Button>}
+          {conta.temPin && <Field label={conta.bio ? 'Ou use o PIN' : 'PIN de 4 números'}>
+            <Input autoFocus={!conta.bio} inputMode="numeric" autoComplete="off" maxLength={4} value={pin} disabled={ocupado} style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
               onChange={(e) => { const v = e.target.value.replace(/\D/g, ''); setPin(v); if (v.length === 4) void entrarComPin(v); }} />
-          </Field>
-          <Button type="submit" className="w-full" loading={ocupado} disabled={pin.length !== 4}>Abrir</Button>
+          </Field>}
+          {conta.temPin && <Button type="submit" variant={conta.bio ? 'secondary' : 'primary'} className="w-full" loading={ocupado} disabled={pin.length !== 4}>Entrar com PIN</Button>}
           <div className="flex justify-between text-sm font-medium text-steel-700">
             <button type="button" className="underline-offset-4 hover:underline" onClick={voltarLista}>Trocar de conta</button>
             <button type="button" className="underline-offset-4 hover:underline" onClick={() => { setError(null); setPasso('senha'); }}>Usar a senha</button>

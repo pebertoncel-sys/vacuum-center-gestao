@@ -4,6 +4,7 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 27/12/2026
+- **Entrar com biometria ou PIN**: ao salvar a conta no celular, você escolhe entre a **biometria já cadastrada no aparelho** (digital ou rosto), um **PIN** ou a senha. Depois é só tocar no seu nome para entrar direto, com ou sem o banco no ar. Quando o banco volta, o app reconecta sozinho. O app não vê nem guarda a sua digital ou o seu rosto. Quem é suspenso não entra direto no sistema. A biometria precisa do link seguro (https); pelo Wi-Fi do hotspot, use o PIN.
 - **Salvar a conta no celular**: depois de entrar, o app pergunta se você quer salvar a conta naquele aparelho, com um PIN de 4 números opcional. A conta aparece na tela de entrada e, com o banco fora do ar, abre só com o PIN. Depois de 5 PINs errados, só a senha abre. Quem salvou a conta e toca em **Sair** continua com ela no aparelho; para apagar, use **Remover** (na tela de entrada ou em Meu perfil).
 - **Aviso ao abrir com o banco fora do ar**: o app explica que o que for mudado sem conexão pode não bater depois, porque as máquinas conectadas ao banco têm prioridade.
 - **Prioridade dos dados sem conexão**: ao enviar o que foi feito sem conexão, uma alteração não passa mais por cima do que uma máquina conectada mudou. Entre dois aparelhos sem conexão, vale o do responsável ou chefe do setor. O que não for aceito aparece no topo com o motivo, e o mesmo lançamento nunca entra duas vezes.

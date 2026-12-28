@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { definirUsuarioDados, limparDadosOffline } from '@/lib/offline';
-import { bancoNoAr, contaSalva, esquecerEntrada, type PessoaOffline } from '@/lib/entradaOffline';
+import { bancoNoAr, contaSalva, entraDireto, esquecerEntrada, guardarSessao, sessaoDaConta, type PessoaOffline } from '@/lib/entradaOffline';
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, unwrap } from '@/lib/supabase';
@@ -19,6 +19,8 @@ interface AuthContextValue {
   semBanco: boolean;
   /** Entrada com o banco fora do ar (senha ou PIN já conferidos no aparelho; com PIN não há senha para guardar). */
   entrarSemBanco: (pessoa: PessoaOffline, senha: string | null) => void;
+  /** Conta salva com PIN ou biometria já conferidos: entra sem senha, com ou sem o banco. 'senha' = a sessão guardada não vale mais. */
+  entrarDireto: (pessoa: PessoaOffline) => Promise<'ok' | 'senha'>;
 }
 
 /** Sessão "de mentira" para quem entrou sem banco: só identifica a pessoa (sem chave do banco). */
@@ -128,6 +130,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSignOutReason(reason ?? null);
       const quem = session?.user.id ?? offline?.id ?? null;
       setOffline(null); senhaNaMemoria.current = null; lembrarNaAba(null);
+      // Conta salva com PIN ou biometria: a sessão sai de uso e fica guardada com a conta, para a pessoa entrar direto depois.
+      const guardada = localStorage.getItem('vc-gestao-auth');
+      if (quem && entraDireto(quem) && guardada && sessaoGuardada()?.user.id === quem) {
+        guardarSessao(quem, guardada);
+        localStorage.removeItem('vc-gestao-auth');
+        setSession(null); queryClient.clear();
+        return;
+      }
       const saiu = await supabase.auth.signOut({ scope: 'local' }).catch((error: unknown) => ({ error }));
       // Com o banco fora do ar o cliente não encerra a sessão: apaga a deste aparelho aqui mesmo.
       if (saiu.error) { try { localStorage.removeItem('vc-gestao-auth'); } catch { /* ok */ } setSession(null); }
@@ -139,6 +149,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [queryClient, session, offline],
   );
+
+  const entrarSemBanco = useCallback((pessoa: PessoaOffline, senha: string | null) => {
+    senhaNaMemoria.current = senha; lembrarNaAba(pessoa); setOffline(pessoa);
+  }, []);
+  const entrarDireto = useCallback(async (pessoa: PessoaOffline): Promise<'ok' | 'senha'> => {
+    const guardada = sessaoDaConta(pessoa.id);
+    let chave = '';
+    try { const v = JSON.parse(guardada ?? 'null'); chave = (v?.currentSession ?? v)?.refresh_token ?? ''; } catch { /* sessão ilegível */ }
+    if (await bancoNoAr()) {
+      if (!chave) return 'senha';
+      const { data, error } = await supabase.auth.refreshSession({ refresh_token: chave });
+      if (data.session) { guardarSessao(pessoa.id, null); return 'ok'; }
+      if (!isAuthRetryableFetchError(error)) { guardarSessao(pessoa.id, null); return 'senha'; }
+    }
+    // Sem o banco: abre os dados do aparelho; a sessão volta ao lugar dela e é renovada sozinha quando ele voltar.
+    if (chave) { localStorage.setItem('vc-gestao-auth', guardada!); guardarSessao(pessoa.id, null); }
+    entrarSemBanco(pessoa, null);
+    return 'ok';
+  }, [entrarSemBanco]);
 
   // Encerramento por inatividade (política configurável em Configurações)
   const idleTimer = useRef<number>();
@@ -172,7 +201,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOutReason,
     clearSignOutReason: () => setSignOutReason(null),
     semBanco: !session && !!offline,
-    entrarSemBanco: (pessoa, senha) => { senhaNaMemoria.current = senha; lembrarNaAba(pessoa); setOffline(pessoa); },
+    entrarSemBanco,
+    entrarDireto,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

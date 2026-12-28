@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, KeyRound, X } from 'lucide-react';
+import { BadgeCheck, Fingerprint, KeyRound, LockKeyhole, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { contaSalva, esquecerEntrada, salvarConta, type ContaSalva as Conta } from '@/lib/entradaOffline';
+import { cadastrarBiometria, temBiometria } from '@/lib/biometria';
 import { limparDadosOffline } from '@/lib/offline';
 import { ehIOS } from '@/lib/instalarApp';
 import { Brand } from './Brand';
@@ -27,11 +28,21 @@ function JanelaSalvar({ onClose, onSalva }: { onClose: () => void; onSalva: () =
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [bioDisponivel, setBioDisponivel] = useState(false);
+  const [modo, setModo] = useState<'bio' | 'pin' | 'senha'>('pin');
+  useEffect(() => { void temBiometria().then((tem) => { if (tem) { setBioDisponivel(true); setModo('bio'); } }); }, []);
   const p = access!.profile;
   async function salvar() {
-    if (pin && pin.length !== 4) { setErro('O PIN tem 4 números.'); return; }
-    setSalvando(true);
-    await salvarConta({ id: p.id, email: p.email, nome: p.full_name }, pin || undefined);
+    // Na biometria o PIN é reserva (pode ficar vazio); no modo PIN ele é obrigatório.
+    if (modo !== 'senha' && pin.length !== 4 && (modo === 'pin' || pin)) { setErro('O PIN tem 4 números.'); return; }
+    const pessoa = { id: p.id, email: p.email, nome: p.full_name };
+    setErro(null); setSalvando(true);
+    let bio: string | undefined;
+    if (modo === 'bio') {
+      try { bio = await cadastrarBiometria(pessoa); }
+      catch { setSalvando(false); setErro('A biometria não foi confirmada. Tente de novo ou escolha PIN.'); return; }
+    }
+    await salvarConta(pessoa, modo === 'senha' ? undefined : pin || undefined, bio);
     toast.success('Conta salva neste aparelho.');
     onSalva();
   }
@@ -44,11 +55,24 @@ function JanelaSalvar({ onClose, onSalva }: { onClose: () => void; onSalva: () =
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-steel-900 text-lg font-semibold text-white">{iniciais(p.full_name)}</span>
           <span className="min-w-0"><b className="block truncate text-steel-900">{p.full_name}</b><span className="block truncate text-sm text-steel-500">{p.email}</span></span>
         </div>
-        <p className="text-sm text-steel-600">Sua conta aparece na tela de entrada. Com um PIN, você abre o app mesmo com o banco de dados fora do ar, vendo os dados guardados aqui.</p>
-        <Field label="PIN de 4 números (opcional)" error={erro ?? undefined} hint="Sem PIN, o app pede a sua senha. Salve só em aparelho seu.">
+        <p className="text-sm text-steel-600">Sua conta aparece na tela de entrada, e você entra direto, mesmo com o banco de dados fora do ar. Salve só em aparelho seu.</p>
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-steel-800">Como quer entrar?</legend>
+          <div className="grid gap-2">
+            {([['bio', 'Biometria do aparelho', 'Digital ou rosto já cadastrado', Fingerprint], ['pin', 'PIN', '4 números, só neste aparelho', KeyRound], ['senha', 'Senha', 'Digitar toda vez', LockKeyhole]] as const)
+              .filter(([m]) => m !== 'bio' || bioDisponivel).map(([m, nome, dica, Icone]) => (
+                <label key={m} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${modo === m ? 'border-steel-900 bg-steel-50' : 'border-steel-200'}`}>
+                  <input type="radio" name="modo-entrada" checked={modo === m} onChange={() => { setModo(m); setErro(null); }} />
+                  <Icone className="h-5 w-5 shrink-0 text-steel-700" aria-hidden />
+                  <span><b className="block text-sm text-steel-900">{nome}</b><span className="block text-xs text-steel-500">{dica}</span></span>
+                </label>
+              ))}
+          </div>
+        </fieldset>
+        {modo === 'senha' ? null : <Field label={modo === 'bio' ? 'PIN reserva (opcional)' : 'PIN de 4 números'} error={erro ?? undefined} hint={modo === 'bio' ? 'Para quando o leitor não reconhecer você.' : undefined}>
           <Input inputMode="numeric" autoComplete="off" maxLength={4} value={pin} style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
             onChange={(e) => { setErro(null); setPin(e.target.value.replace(/\D/g, '')); }} />
-        </Field>
+        </Field>}
       </div>
     </Modal>
   );
@@ -83,9 +107,9 @@ export function CartaoContaSalva() {
     <Card title="Conta salva neste aparelho">
       <div className="space-y-4 p-4">
         <p className="flex items-start gap-2 text-sm text-steel-600">{salva ? <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden /> : <KeyRound className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
-          {salva ? 'Sua conta aparece na tela de entrada deste aparelho, mesmo com o banco fora do ar.' : 'Salve para abrir o app neste aparelho mesmo com o banco de dados fora do ar.'}</p>
+          {salva ? 'Sua conta aparece na tela de entrada deste aparelho, mesmo com o banco fora do ar.' : 'Salve para entrar direto com biometria ou PIN, mesmo com o banco de dados fora do ar.'}</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => setAberta(true)}>{salva ? 'Trocar o PIN' : 'Salvar conta'}</Button>
+          <Button variant="secondary" onClick={() => setAberta(true)}>{salva ? 'Biometria ou PIN' : 'Salvar conta'}</Button>
           {salva && <Button variant="secondary" onClick={async () => {
             if (!(await confirmar({ titulo: 'Remover a conta deste aparelho?', mensagem: 'Os dados guardados aqui são apagados e ela some da tela de entrada. Nada muda no banco de dados.', botao: 'Remover' }))) return;
             await removerConta(id); anotarRecusa(id); setN((n) => n + 1);

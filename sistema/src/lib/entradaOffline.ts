@@ -18,10 +18,14 @@ interface Registro extends PessoaOffline {
   sal: string; impressao: string; em: number;
   /** A pessoa pediu para salvar a conta neste aparelho (aparece na tela de entrada). */
   salva?: boolean;
-  /** PIN de 4 números para abrir a conta salva com o banco fora do ar (só a impressão). */
+  /** PIN de 4 números para abrir a conta salva (só a impressão). */
   pin?: Pin;
+  /** Identificador da biometria do aparelho (não é a digital nem o rosto). */
+  bio?: string;
+  /** Sessão do banco guardada ao sair, para entrar direto com PIN ou biometria. O banco pode cancelá-la (suspensão, senha nova). */
+  sessao?: string;
 }
-export interface ContaSalva extends PessoaOffline { temPin: boolean }
+export interface ContaSalva extends PessoaOffline { temPin: boolean; bio: string | null }
 const MAX_ERROS_PIN = 5;
 
 // ---------- SHA-256 (puro, para funcionar também fora de endereço seguro) ----------
@@ -102,7 +106,7 @@ export async function lembrarEntrada(pessoa: PessoaOffline, senha: string): Prom
   const imp = await impressao(pessoa.email, senha, sal);
   const antes = lerTodos().find((r) => r.id === pessoa.id);
   const outros = lerTodos().filter((r) => r.id !== pessoa.id && r.email.toLowerCase() !== pessoa.email.toLowerCase());
-  gravarTodos([{ ...pessoa, sal, impressao: imp, em: Date.now(), salva: antes?.salva, pin: antes?.pin }, ...outros]);
+  gravarTodos([{ ...antes, ...pessoa, sal, impressao: imp, em: Date.now() }, ...outros]);
 }
 
 /** Confere a senha com a impressão guardada. Devolve a pessoa ou null (sem registro / senha errada). */
@@ -120,16 +124,24 @@ export function esquecerEntrada(id?: string) {
 
 // ---------- Conta salva neste aparelho (a pessoa escolhe na janela do app) ----------
 export const contasSalvas = (): ContaSalva[] =>
-  lerTodos().filter((r) => r.salva).map((r) => ({ id: r.id, email: r.email, nome: r.nome, temPin: !!r.pin }));
+  lerTodos().filter((r) => r.salva).map((r) => ({ id: r.id, email: r.email, nome: r.nome, temPin: !!r.pin, bio: r.bio ?? null }));
 export const contaSalva = (id: string | null | undefined) => !!id && lerTodos().some((r) => r.id === id && r.salva);
 
-/** Salva a conta; com PIN, dá para abri-la com o banco fora do ar sem digitar a senha. */
-export async function salvarConta(pessoa: PessoaOffline, pin?: string): Promise<void> {
+/** A conta salva abre sem senha (tem PIN ou biometria)? */
+export const entraDireto = (id: string | null | undefined) => !!id && lerTodos().some((r) => r.id === id && r.salva && (r.pin || r.bio));
+/** Guarda (ou apaga, com null) a sessão do banco junto da conta salva. */
+export function guardarSessao(id: string, sessao: string | null) {
+  gravarTodos(lerTodos().map((r) => (r.id === id ? { ...r, sessao: sessao ?? undefined } : r)));
+}
+export const sessaoDaConta = (id: string) => lerTodos().find((r) => r.id === id)?.sessao ?? null;
+
+/** Salva a conta; com PIN ou biometria, dá para abri-la sem digitar a senha. */
+export async function salvarConta(pessoa: PessoaOffline, pin?: string, bio?: string): Promise<void> {
   let novo: Pin | undefined;
   if (pin) { const sal = salNovo(); novo = { sal, impressao: await impressao(pessoa.id, pin, sal), erros: 0 }; }
   const todos = lerTodos();
   const antes = todos.find((r) => r.id === pessoa.id);
-  gravarTodos([{ sal: '', impressao: '', em: Date.now(), ...antes, ...pessoa, salva: true, pin: novo }, ...todos.filter((r) => r.id !== pessoa.id)]);
+  gravarTodos([{ sal: '', impressao: '', em: Date.now(), ...antes, ...pessoa, salva: true, pin: novo, bio }, ...todos.filter((r) => r.id !== pessoa.id)]);
 }
 
 /** Confere o PIN. Depois de 5 erros o PIN deixa de valer e só a senha abre a conta. */
@@ -139,7 +151,9 @@ export async function conferirPin(id: string, pin: string): Promise<'ok' | 'erra
   const certo = (await impressao(id, pin, r.pin.sal)) === r.pin.impressao;
   const erros = certo ? 0 : r.pin.erros + 1;
   const bloqueou = erros >= MAX_ERROS_PIN;
-  gravarTodos(lerTodos().map((x) => (x.id === id && x.pin ? { ...x, pin: bloqueou ? undefined : { ...x.pin, erros } } : x)));
+  gravarTodos(lerTodos().map((x) => (x.id === id && x.pin
+    // Bloqueou e não há biometria: a sessão guardada também sai, só a senha abre.
+    ? { ...x, pin: bloqueou ? undefined : { ...x.pin, erros }, sessao: bloqueou && !x.bio ? undefined : x.sessao } : x)));
   return certo ? 'ok' : bloqueou ? 'bloqueado' : 'errado';
 }
 
