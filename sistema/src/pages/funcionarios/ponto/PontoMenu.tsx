@@ -8,10 +8,10 @@ import { ArrowLeft, CheckCircle2, ChevronRight, Clock, Coffee, FilePenLine, LogI
 import { useAuth } from '@/auth/AuthProvider';
 import { toIsoDate } from '@/lib/format';
 import {
-  extrairCodigo, formatarMinutos, hora, periodo, registrarPonto, resumir, situacaoAgora, TIPO_MARCACAO, usePontoDias,
+  extrairCodigo, formatarMinutos, hora, periodo, registrarPonto, registrarPontoCifrado, resumir, situacaoAgora, TIPO_MARCACAO, usePontoDias,
   type DiaPonto, type ResultadoPonto,
 } from '@/lib/ponto';
-import { motivoErro, podeGravarNfc, textoDaLeitura } from '@/lib/nfc';
+import { dadosCifrados, motivoErro, podeGravarNfc, textoDaLeitura } from '@/lib/nfc';
 import { Card, StatCard } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
 import { Alert, QueryState } from '@/components/ui/Feedback';
@@ -237,11 +237,12 @@ export function PontoNfcPage() {
     const nfc = new window.NDEFReader();
     nfc.onreading = (ev) => {
       if (!aceitar.current) return;   // já leu: continua escutando só para segurar a etiqueta aqui
-      const codigo = extrairCodigo(textoDaLeitura(ev));
-      if (!codigo?.startsWith('VCPN-')) { navigator.vibrate?.(150); setAviso('Esta etiqueta não é do ponto. Aproxime da etiqueta do ponto da empresa.'); return; }
+      const cifrado = dadosCifrados(ev.message?.records);
+      const codigo = cifrado ? null : extrairCodigo(textoDaLeitura(ev));   // etiquetas antigas
+      if (!cifrado && !codigo?.startsWith('VCPN-')) { navigator.vibrate?.(150); setAviso('Esta etiqueta não é do ponto. Aproxime da etiqueta do ponto da empresa.'); return; }
       aceitar.current = false;
       setEstado('registrando');
-      registrarPonto(codigo, true)
+      (cifrado ? registrarPontoCifrado(cifrado, ev.serialNumber || null) : registrarPonto(codigo!, true))
         .then((r) => { navigator.vibrate?.([40, 60, 40]); setFeito(r); setEstado('feito'); void qc.invalidateQueries({ queryKey: ['ponto-dias'] }); })
         .catch((e: unknown) => { navigator.vibrate?.([150, 80, 150]); setAviso(e instanceof Error ? e.message : 'Não foi possível registrar o ponto.'); setEstado('erro'); });
     };

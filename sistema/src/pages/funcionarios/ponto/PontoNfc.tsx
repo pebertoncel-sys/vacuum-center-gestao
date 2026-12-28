@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { Coffee, LogIn, Nfc, Power, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
-import { lerRegistro, motivoErro, podeGravarNfc, TIPO_REGISTRO_PONTO, type LeitorNfc, type RegistroNfc } from '@/lib/nfc';
+import { bytesDaEtiqueta, dadosCifrados, lerRegistro, motivoErro, podeGravarNfc, TIPO_CIFRADO, type LeitorNfc, type RegistroNfc } from '@/lib/nfc';
 import { Badge, Card, Table } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Form';
@@ -17,7 +17,7 @@ import { useConfirmar } from '@/components/ui/Confirmar';
 
 interface Etiqueta {
   id: string; tipo: 'T' | 'I'; nome: string; criado_por: string | null; created_at: string;
-  gravado_em: string | null; desativado_em: string | null; usado_em: string | null; usos: number;
+  gravado_em: string | null; desativado_em: string | null; usado_em: string | null; usos: number; cifrada: boolean;
 }
 
 const aparelhoDeToque = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
@@ -51,6 +51,7 @@ export function EtiquetasNfc() {
     onError: (e) => toast.error((e as Error).message),
   });
   const gravadas = (lista.data ?? []).filter((e) => e.gravado_em);
+  const antigas = gravadas.filter((e) => !e.desativado_em && !e.cifrada).length;
 
   return (
     <Card title="Etiquetas NFC do ponto"
@@ -60,6 +61,12 @@ export function EtiquetasNfc() {
           Grave uma <b>etiqueta NFC</b> e cole num lugar fixo (entrada, refeitório…). O funcionário abre <b>Ponto › Marcar ponto por NFC</b>
           e <b>aproxima o próprio celular</b> da etiqueta, como num pagamento por aproximação. Fora dessa tela a etiqueta não faz nada.
         </p>
+        {antigas > 0 && (
+          <Alert tone="warning">
+            {antigas === 1 ? 'Uma etiqueta ativa ainda usa' : `${antigas} etiquetas ativas ainda usam`} a gravação antiga, que outro app consegue ler e reconhecer.
+            Grave de novo {antigas === 1 ? 'essa etiqueta' : 'essas etiquetas'} para o conteúdo ficar cifrado.
+          </Alert>
+        )}
         {!pode && (
           <Alert tone="info">
             {aparelhoDeToque()
@@ -76,7 +83,7 @@ export function EtiquetasNfc() {
             <tr key={e.id}>
               <td className="td font-medium">{e.nome}</td>
               <td className="td">{TIPOS[e.tipo].label}</td>
-              <td className="td">{e.desativado_em ? <Badge tone="neutral">Desativada</Badge> : <Badge tone="success">Ativa</Badge>}</td>
+              <td className="td">{e.desativado_em ? <Badge tone="neutral">Desativada</Badge> : e.cifrada ? <Badge tone="success">Ativa e cifrada</Badge> : <Badge tone="warning">Ativa, gravar de novo</Badge>}</td>
               <td className="td text-sm text-steel-600">{quando(e.usado_em)}{e.usos > 0 && <span className="block text-xs">{e.usos} marcação(ões)</span>}</td>
               <td className="td text-sm text-steel-600">{formatDate(e.gravado_em ?? e.created_at)}{e.criado_por && <span className="block text-xs">por {e.criado_por}</span>}</td>
               <td className="td text-right">
@@ -119,7 +126,7 @@ function GravarEtiqueta({ onClose }: { onClose: () => void }) {
   const [tipo, setTipo] = useState<'T' | 'I' | null>(null);
   const [nome, setNome] = useState('');
   const [travar, setTravar] = useState(false);
-  const [criada, setCriada] = useState<{ id: string; codigo: string } | null>(null);
+  const [criada, setCriada] = useState<{ id: string; dados: string } | null>(null);
   const [gravando, setGravando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // Um só leitor durante a janela toda: enquanto ele escuta, o Android não abre a etiqueta em outro app.
@@ -136,7 +143,7 @@ function GravarEtiqueta({ onClose }: { onClose: () => void }) {
     const texto = regs.map((r) => r.texto).join(' ');
     let doPonto: Lida['doPonto'] = null;
     try {
-      doPonto = unwrap(await supabase.rpc('ponto_nfc_identificar', { p_serial: serial, p_codigo: texto })) as Lida['doPonto'];
+      doPonto = unwrap(await supabase.rpc('ponto_nfc_identificar', { p_serial: serial, p_codigo: texto, p_dados: dadosCifrados(registros) })) as Lida['doPonto'];
     } catch { /* sem conexão: só não mostra se já é do ponto */ }
     navigator.vibrate?.(40);
     setLida({ serial, registros: regs, ilegivel: registros === null, doPonto });
@@ -167,7 +174,7 @@ function GravarEtiqueta({ onClose }: { onClose: () => void }) {
   };
 
   const criar = useMutation({
-    mutationFn: async () => unwrap(await supabase.rpc('ponto_nfc_criar', { p_tipo: tipo, p_nome: nome, p_serial: lida?.serial ?? null })) as { id: string; codigo: string },
+    mutationFn: async () => unwrap(await supabase.rpc('ponto_nfc_criar', { p_tipo: tipo, p_nome: nome, p_serial: lida?.serial ?? null })) as { id: string; dados: string },
     onSuccess: (r) => { setCriada(r); setErro(null); setPasso('confirmar'); },
   });
 
@@ -185,10 +192,9 @@ function GravarEtiqueta({ onClose }: { onClose: () => void }) {
     try {
       if (!leitor.current) leitor.current = new window.NDEFReader();
       const nfc = leitor.current;
-      // Só o código, num tipo próprio da Vacuum Center (não é link nem texto comum): nenhum outro
-      // app do celular se candidata a abrir a etiqueta. Ela só marca o ponto pela tela
-      // "Marcar ponto por NFC" do app.
-      await nfc.write({ records: [{ recordType: TIPO_REGISTRO_PONTO, data: new TextEncoder().encode(criada.codigo) }] }, { overwrite: true });
+      // Só bytes cifrados, sem tipo, nome nem link: outro leitor não descobre de quem é nem o que faz.
+      // Quem abre é o banco, e só pela tela "Marcar ponto por NFC" do app.
+      await nfc.write({ records: [{ recordType: TIPO_CIFRADO, data: bytesDaEtiqueta(criada.dados) }] }, { overwrite: true });
       let travou = false;
       if (travar && nfc.makeReadOnly) {
         try { await nfc.makeReadOnly(); travou = true; } catch { /* algumas etiquetas não travam: segue gravada */ }

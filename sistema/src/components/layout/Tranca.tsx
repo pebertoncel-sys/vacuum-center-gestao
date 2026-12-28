@@ -11,12 +11,20 @@ import { Brand } from './Brand';
 import { AvisoSemBiometria, iniciais } from './ContaSalva';
 
 /**
- * Conta com PIN ou biometria: o app abre trancado e tranca de novo sempre que sai da tela.
+ * Conta com PIN ou biometria: o app abre trancado e tranca de novo depois de 5 minutos fora da tela
+ * (outro app ou tela apagada). Voltando antes disso, continua aberto.
  * O que a pessoa estava fazendo continua aberto por baixo (escondido, inclusive as janelas).
  */
+export const TOLERANCIA = 5 * 60_000;
+const SAIU = 'vc-saiu';   // só nesta janela: fechar o app de vez apaga
+/** Voltou antes de 5 minutos? (relógio atrasado não vale) */
+export function dentroDaTolerancia(id: string, agora = Date.now()): boolean {
+  try { const v = JSON.parse(sessionStorage.getItem(SAIU) ?? 'null'); const fora = agora - v.em; return v.id === id && fora >= 0 && fora < TOLERANCIA; } catch { return false; }
+}
+
 export function Tranca({ children }: { children: ReactNode }) {
   const { session, loading, signOut } = useAuth();
-  const [trancada, setTrancada] = useState<string | null>(() => { const id = quemEstaDentro(); return entraDireto(id) ? id : null; });
+  const [trancada, setTrancada] = useState<string | null>(() => { const id = quemEstaDentro(); return id && entraDireto(id) && !dentroDaTolerancia(id) ? id : null; });
   // Na abertura nada do sistema é montado antes de destrancar.
   const jaAbriu = useRef(!trancada);
   const userId = session?.user.id ?? null;
@@ -26,17 +34,28 @@ export function Tranca({ children }: { children: ReactNode }) {
   // Sem ninguém dentro não há o que trancar: a tela de entrada já pede PIN, biometria ou senha.
   useEffect(() => { if (!loading && !userId) { jaAbriu.current = true; setTrancada(null); } }, [loading, userId]);
 
+  const presa = useRef(trancada);
+  presa.current = trancada;
   useEffect(() => {
+    const raiz = document.getElementById('root');
     let t = 0;
-    const trancar = () => {
+    const trancar = (id: string) => { sessionStorage.removeItem(SAIU); flushSync(() => setTrancada(id)); };
+    const mudou = () => {
       const id = quem.current;
-      // flushSync: esconde na hora, antes de o celular congelar o app.
-      if (document.hidden && !biometriaAberta() && entraDireto(id)) flushSync(() => setTrancada(id));
+      window.clearTimeout(t);
+      if (document.hidden) {
+        if (presa.current || !id || !entraDireto(id)) return;
+        try { sessionStorage.setItem(SAIU, JSON.stringify({ id, em: Date.now() })); } catch { /* sem espaço: tranca ao voltar */ }
+        // Fora da tela o conteúdo some: não fica na miniatura dos apps nem pisca antes de trancar.
+        if (raiz) raiz.style.visibility = 'hidden';
+        t = window.setTimeout(() => trancar(id), TOLERANCIA);
+      } else {
+        if (!presa.current && id && entraDireto(id) && !dentroDaTolerancia(id)) trancar(id);
+        if (raiz) raiz.style.visibility = '';
+      }
     };
-    // Em alguns aparelhos o leitor cobre o app: só tranca se ele continuar fora da tela depois.
-    const depois = () => { window.clearTimeout(t); t = window.setTimeout(trancar, 1000); };
-    document.addEventListener('visibilitychange', trancar); window.addEventListener(FIM_BIOMETRIA, depois);
-    return () => { window.clearTimeout(t); document.removeEventListener('visibilitychange', trancar); window.removeEventListener(FIM_BIOMETRIA, depois); };
+    document.addEventListener('visibilitychange', mudou);
+    return () => { window.clearTimeout(t); document.removeEventListener('visibilitychange', mudou); if (raiz) raiz.style.visibility = ''; };
   }, []);
 
   useLayoutEffect(() => {

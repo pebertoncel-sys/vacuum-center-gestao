@@ -11,6 +11,7 @@ import { randomInt } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { qrSvg, qrTerminal } from './qr.mjs';
+import { cabecalhosDaResposta, credenciais, criarLimite, limitesDoLogin, limparEndereco, linhasDeChave, novaAssinatura, politica, ASSINATURA_PADRAO, SEGREDO_PADRAO } from './porteiro.mjs';
 
 const PORT = Number(process.env.VC_PORT) || 5173;
 const API = { host: '127.0.0.1', port: Number(process.env.VC_API_PORT) || 55321 };
@@ -22,6 +23,56 @@ async function ready() {
   try { return (await fetch(`http://${API.host}:${API.port}/auth/v1/health`, { signal: AbortSignal.timeout(3000) })).status < 500; }
   catch { return false; }
 }
+// ---------- Chaves só desta instalação ----------
+// O Supabase local vem com chaves iguais em todas as instalações do mundo. Aqui cada computador cria as
+// suas (em supabase/.env, que não vai para o GitHub) e, se o banco ainda estiver com as padrão, reinicia
+// uma vez para trocá-las. Os dados não mudam, e ninguém precisa entrar de novo.
+const ENV_BANCO = 'supabase/.env';
+const ARQ_ASSINATURA = '.vc/chave-login.json';   // assina os logins; fora do GitHub e mantida nas atualizações
+async function criarChaves() {
+  if (!existsSync(ARQ_ASSINATURA)) {
+    await mkdir('.vc', { recursive: true });
+    await writeFile(ARQ_ASSINATURA, novaAssinatura());
+    spawnSync('icacls', [resolve(ARQ_ASSINATURA), '/inheritance:r', '/grant:r', `${process.env.USERNAME}:F`], { stdio: 'ignore', windowsHide: true });
+  }
+  const atual = await readFile(ENV_BANCO, 'utf8').catch(() => '');
+  const novas = linhasDeChave(atual);
+  if (novas) await writeFile(ENV_BANCO, `${atual}${atual && !atual.endsWith('\n') ? '\r\n' : ''}${novas}\r\n`);
+}
+await criarChaves().catch((e) => console.error(`Não consegui criar as chaves do banco: ${e.message}`));
+const containers = (filtro = []) => spawnSync('docker', ['ps', '-a', '--filter', `label=com.supabase.cli.project=${PROJECT}`, ...filtro, '--format', '{{.Names}}'],
+  { encoding: 'utf8', timeout: 20000, windowsHide: true }).stdout ?? '';
+/** O banco está no ar com as chaves padrão? */
+function chavesPadrao() {
+  const r = spawnSync('docker', ['inspect', `supabase_auth_${PROJECT}`, '--format', '{{range .Config.Env}}{{println .}}{{end}}'], { encoding: 'utf8', timeout: 20000, windowsHide: true });
+  return [`GOTRUE_JWT_SECRET=${SEGREDO_PADRAO}`, ASSINATURA_PADRAO].some((p) => (r.stdout ?? '').includes(p));
+}
+const rodarCli = (args) => new Promise((ok) => {
+  const p = spawn(CLI, args, { windowsHide: true, stdio: 'ignore' });
+  const fim = setTimeout(() => p.kill(), 600_000);
+  p.on('error', () => { clearTimeout(fim); ok(false); });
+  p.on('close', (c) => { clearTimeout(fim); ok(c === 0); });
+});
+let trocasDeChave = 0;
+async function trocarChaves() {
+  if (trocasDeChave >= 2 || religandoBanco || !chavesPadrao()) return;
+  trocasDeChave++; religandoBanco = true;
+  bancoNoAr = false; bancoCaiuEm = Date.now();
+  console.log('Trocando as chaves padrão do banco por chaves só deste computador (leva cerca de 2 minutos, os dados ficam).');
+  try {
+    await criarChaves();
+    const fora = ['imgproxy', 'logflare', 'vector', 'supavisor'];
+    const nomes = containers();
+    if (!nomes.includes('edge_runtime')) fora.push('edge-runtime');
+    await rodarCli(['stop']);
+    if (!await rodarCli(['start', '-x', fora.join(',')])) await rodarCli(['start', '-x', fora.join(',')]);
+  } finally {
+    chaves = null; religandoBanco = false;
+    bancoNoAr = await ready(); if (bancoNoAr) bancoCaiuEm = null;
+    console.log(bancoNoAr && !chavesPadrao() ? 'Chaves trocadas.' : 'As chaves padrão ainda não foram trocadas: o sistema tenta de novo.');
+  }
+}
+
 if (!await ready()) {
   console.log('Iniciando banco local. Abra o Docker Desktop se estiver fechado.');
   spawnSync(CLI, ['start'], { stdio: ['ignore', 'ignore', 'inherit'] });
@@ -38,6 +89,19 @@ if (!await ready()) {
 let bancoNoAr = await ready();
 let bancoCaiuEm = bancoNoAr ? null : Date.now();
 let religandoBanco = false;
+/** Chaves em uso no banco (guardadas na memória; relidas quando ele reinicia). */
+let chaves = null;
+let chavesLidasEm = 0;
+function chavesDoBanco() {
+  if (chaves || religandoBanco || Date.now() - chavesLidasEm < 10_000) return chaves;
+  chavesLidasEm = Date.now();
+  const t = spawnSync(CLI, ['status', '-o', 'env'], { encoding: 'utf8', timeout: 30000, windowsHide: true }).stdout ?? '';
+  const ler = (n) => t.match(new RegExp(`^${n}="?([^"\\r\\n]+)"?`, 'm'))?.[1] ?? null;
+  const c = { anon: ler('ANON_KEY'), service: ler('SERVICE_ROLE_KEY') };
+  chavesLidasEm = Date.now();
+  if (c.anon && c.service) chaves = c;
+  return chaves;
+}
 const DOCKER_DESKTOP = [process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs', 'DockerDesktop', 'Docker Desktop.exe'),
   process.env.ProgramFiles && join(process.env.ProgramFiles, 'Docker', 'Docker', 'Docker Desktop.exe')].filter(Boolean).find((c) => existsSync(c));
 let voltasVigia = 0;
@@ -54,6 +118,7 @@ function religarPecasParadas() {
 }
 async function vigiarBanco() {
   const ok = await ready();
+  if (ok && !bancoNoAr) { chaves = null; setTimeout(() => void trocarChaves(), 1000); }
   if (ok !== bancoNoAr) console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Banco ${ok ? 'de volta no ar.' : 'fora do ar: tentando religar.'}`);
   bancoNoAr = ok;
   if (ok) { bancoCaiuEm = null; religarPecasParadas(); return; }
@@ -129,12 +194,44 @@ function tailscaleInfo() {
 const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', mp3: 'audio/mpeg', json: 'application/json', webmanifest: 'application/manifest+json' };
 const API_PREFIX = /^\/(auth|rest|functions|storage)\/v1\//;
 
-function proxy(req, res) {
-  const headers = { ...req.headers, host: `${API.host}:${API.port}` };
-  const up = request({ ...API, method: req.method, path: req.url, headers }, (r) => {
-    res.writeHead(r.statusCode ?? 502, { ...r.headers, 'X-Content-Type-Options': 'nosniff' });
+// Senhas erradas, pedidos de nova senha e convites: poucas tentativas por vez (contra adivinhação).
+const limite = criarLimite();
+const MUITAS = { code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached', error: 'Muitas tentativas. Espere 15 minutos e tente de novo.' };
+function corpoInteiro(req, max) {
+  return new Promise((ok) => {
+    const p = []; let n = 0;
+    req.on('data', (c) => { n += c.length; if (n > max) { ok(null); req.destroy(); } else p.push(c); });
+    req.on('end', () => ok(Buffer.concat(p))); req.on('close', () => ok(null));
+  });
+}
+async function proxy(req, res, ip) {
+  const caminho = (req.url ?? '').split('?')[0];
+  const cred = credenciais(req.headers, chavesDoBanco()?.anon);
+  if (!cred) return sendJson(res, 401, { message: 'Credencial não aceita.' });
+  // Repassa só o que interessa; o endereço de quem pediu é sempre o verdadeiro.
+  const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !/^(x-forwarded-|x-real-ip|forwarded$|tailscale-|authorization$|apikey$|cookie$)/.test(k)));
+  Object.assign(headers, cred, { host: `${API.host}:${API.port}`, 'x-forwarded-for': ip });
+  let corpo = null, chavesLimite = null, soErros = true;
+  if (req.method === 'POST' && caminho === '/auth/v1/token' && /[?&]grant_type=password(&|$)/.test(req.url ?? '')) {
+    corpo = await corpoInteiro(req, 20_000);
+    if (!corpo) return res.headersSent ? undefined : sendJson(res, 413, { error: 'Pedido grande demais.' });
+    let email = ''; try { email = String(JSON.parse(corpo.toString('utf8'))?.email ?? '').trim().toLowerCase(); } catch { /* o banco recusa */ }
+    chavesLimite = limitesDoLogin(ip, email);
+  } else if (req.method === 'POST' && caminho === '/auth/v1/recover') { chavesLimite = [[`r:${ip}`, 6]]; soErros = false; }
+  else if (req.method === 'POST' && caminho === '/functions/v1/accept-invitation') chavesLimite = [[`c:${ip}`, 20]];
+  if (chavesLimite && limite.estourou(chavesLimite)) return sendJson(res, 429, MUITAS);
+  if (chavesLimite && !soErros) limite.anotar(chavesLimite.map(([k]) => k));
+  if (corpo) { delete headers['transfer-encoding']; headers['content-length'] = String(corpo.length); }
+  const up = request({ ...API, method: req.method, path: limparEndereco(req.url ?? '/'), headers }, (r) => {
+    const st = r.statusCode ?? 502;
+    if (chavesLimite && soErros) {
+      if (st >= 400 && st < 500) limite.anotar(chavesLimite.map(([k]) => k));
+      else if (st < 300) limite.limpar([chavesLimite[0][0]]);
+    }
+    res.writeHead(st, cabecalhosDaResposta(caminho, r.headers));
     r.pipe(res);
   });
+  if (corpo) { up.on('error', () => { if (!res.headersSent) res.writeHead(502).end('Banco indisponível'); else res.end(); }); up.end(corpo); return; }
   up.on('error', () => { if (!res.headersSent) res.writeHead(502).end('Banco indisponível'); else res.end(); });
   req.pipe(up);
 }
@@ -167,12 +264,13 @@ const SEGURANCA = {
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
 };
 function sendJson(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SEGURANCA }).end(JSON.stringify(body));
 }
 function readBody(req, max = 10000) {
-  return new Promise((ok) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > max) req.destroy(); }); req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch { ok({}); } }); });
+  return new Promise((ok) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > max) { ok({}); req.destroy(); } }); req.on('close', () => ok({})); req.on('end', () => { try { ok(JSON.parse(d || '{}')); } catch { ok({}); } }); });
 }
 /** Roda um comando PowerShell; argumentos chegam como $env:VC_A0, $env:VC_A1... (sem problemas de aspas/espaços). */
 function ps(script, ...args) {
@@ -187,11 +285,12 @@ function psFile(file, ...args) {
 }
 /** Acesso do usuário da requisição, conferido no banco com a sessão dele. */
 async function acessoDe(req) {
-  const auth = req.headers.authorization; const apikey = req.headers.apikey;
-  if (!auth || !apikey) return null;
+  if (!req.headers.authorization || !req.headers.apikey) return null;
+  const cred = credenciais(req.headers, chavesDoBanco()?.anon);
+  if (!cred) return null;
   try {
     const r = await fetch(`http://${API.host}:${API.port}/rest/v1/rpc/get_my_access`, {
-      method: 'POST', headers: { authorization: auth, apikey, 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000),
+      method: 'POST', headers: { ...cred, 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5000),
     });
     if (!r.ok) return null;
     const a = await r.json();
@@ -418,14 +517,7 @@ async function admin(req, res, ip) {
 // ---------- Sincronizar Dados (central e filiais) ----------
 // Desligada por padrão. Quando ativa, a filial envia o que mudou aqui e recebe o que as
 // outras máquinas publicaram; a central recebe e repassa. Só tabelas da Vacuum Center.
-let serviceKey = null;
-function getServiceKey() {
-  if (serviceKey) return serviceKey;
-  const r = spawnSync(CLI, ['status', '-o', 'env'], { encoding: 'utf8', timeout: 30000, windowsHide: true });
-  const m = (r.stdout ?? '').match(/^SERVICE_ROLE_KEY="?([^"\r\n]+)"?/m);
-  serviceKey = m ? m[1] : null;
-  return serviceKey;
-}
+const getServiceKey = () => chavesDoBanco()?.service ?? null;
 async function rpc(fn, args = {}) {
   const key = getServiceKey();
   if (!key) throw new Error('Chave do banco indisponível.');
@@ -492,8 +584,10 @@ async function syncEndpoint(req, res, ip) {
     console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Rede de bancos: "${r.name}" entrou como máquina ${r.node} (${ip}).`);
     return sendJson(res, 200, r);
   }
+  if (limite.estourou([[`m:${ip}`, 20]])) return sendJson(res, 429, { error: 'Muitas tentativas. Espere 15 minutos.' });
   const body = await readBody(req, 50_000_000);
-  if (!(await rpc('sync_node_check', { p_node: body.node, p_key: body.key, p_ip: ip }).catch(() => false))) {
+  if (!(await rpc('sync_node_check', { p_node: body.node, p_key: body.key, p_ip: ip }).catch(() => null))) {
+    limite.anotar([`m:${ip}`]);
     return sendJson(res, 401, { error: 'Máquina não autorizada ou sincronização desligada nesta máquina.' });
   }
   if (path === '/__sync/push') {
@@ -996,7 +1090,7 @@ const server = createServer(async (req, res) => {
   let ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
   // Pelo link da internet (Funnel) o pedido chega pelo próprio Tailscale (127.0.0.1); o endereço real vem no cabeçalho.
   if ((ip === '127.0.0.1' || ip === '::1') && /\.ts\.net(:\d+)?$/i.test(req.headers.host ?? '')) {
-    const xf = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+    const xf = String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim();
     if (/^[\d.:a-f]+$/i.test(xf)) ip = xf;
   }
   if (!seen.has(ip)) {
@@ -1010,7 +1104,7 @@ const server = createServer(async (req, res) => {
   if (!allowedHost(req.headers.host)) return res.writeHead(403).end();
   if (API_PREFIX.test(req.url ?? '')) {
     if ((req.url ?? '').startsWith('/rest/v1/rpc/ponto_totem_qr') && /\.ts\.net(:\d+)?$/i.test(req.headers.host ?? '')) totemPelaInternetEm = Date.now();
-    return proxy(req, res);
+    return proxy(req, res, ip).catch(() => { if (!res.headersSent) res.writeHead(502).end('Banco indisponível'); });
   }
   if ((req.url ?? '').startsWith('/__vc/')) return admin(req, res, ip).catch(() => sendJson(res, 500, { error: 'Falha interna do servidor.' }));
   const path = (req.url ?? '/').split('?')[0];
@@ -1019,13 +1113,14 @@ const server = createServer(async (req, res) => {
     const data = await readFile('dist-offline' + file);
     // Arquivos com nome versionado podem ficar guardados; o resto (telas, sw.js) é sempre conferido.
     const cache = file.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
-    const extra = file === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : {};
+    const extra = file === '/sw.js' ? { 'Service-Worker-Allowed': '/' } : file === '/index.html' ? { 'Content-Security-Policy': politica(data.toString('utf8')) } : {};
     res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] ?? 'application/octet-stream', 'Cache-Control': cache, ...SEGURANCA, ...extra }).end(data);
   } catch { res.writeHead(404).end(); }
 });
 
 server.on('error', () => { console.error(`Porta ${PORT} indisponível. Feche a outra instância e tente novamente.`); process.exitCode = 1; });
 server.listen(PORT, '0.0.0.0', () => {
+  if (bancoNoAr) setTimeout(() => void trocarChaves(), 500);
   const lan = lanAddresses();
   // Hotspot Móvel do Windows usa sempre 192.168.137.1: é o endereço preferido quando ligado.
   const hotspot = lan.find((a) => a.address.startsWith('192.168.137.'));

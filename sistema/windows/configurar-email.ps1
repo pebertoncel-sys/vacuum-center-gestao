@@ -29,6 +29,8 @@ while ($true) {
 }
 
 $content = "# E-mail e senha de app do Google para o envio de e-mails (nao versionado).`r`nSMTP_USER=$gmail`r`nSMTP_PASSWORD=$plain`r`n"
+# As chaves proprias do banco (criadas pelo sistema) ficam: sem elas ele voltaria as chaves padrao.
+if (Test-Path $envFile) { $chaves = @(Get-Content $envFile | Where-Object { $_ -match '^SUPABASE_AUTH_' }); if ($chaves.Count) { $content = $content.TrimEnd() + "`r`n" + ($chaves -join "`r`n") + "`r`n" } }
 [IO.File]::WriteAllText($envFile, $content, (New-Object Text.UTF8Encoding($false)))
 $plain = $null
 Write-Host 'E-mail e senha salvos.' -ForegroundColor Green

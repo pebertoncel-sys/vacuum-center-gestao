@@ -65,7 +65,7 @@ function useSalvarConta(onSalva: () => void) {
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-steel-900 text-lg font-semibold text-white">{iniciais(p.full_name)}</span>
           <span className="min-w-0"><b className="block truncate text-steel-900">{p.full_name}</b><span className="block truncate text-sm text-steel-500">{p.email}</span></span>
         </div>
-        <p className="text-sm text-steel-600">Sua conta aparece na tela de entrada, e você entra direto, mesmo com o banco de dados fora do ar. O app fica trancado: pede a biometria ou o PIN toda vez que você abrir ou voltar para ele.</p>
+        <p className="text-sm text-steel-600">Sua conta aparece na tela de entrada, e você entra direto, mesmo com o banco de dados fora do ar. O app pede a biometria ou o PIN ao abrir e depois de 5 minutos fora dele (em outro app ou com a tela apagada).</p>
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-steel-800">Como quer entrar?</legend>
           <div className="grid gap-2">

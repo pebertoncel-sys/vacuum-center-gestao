@@ -181,6 +181,14 @@ if (-not (Test-Path $envFile)) {
 } elseif (-not (Select-String -Path $envFile -Pattern '^SMTP_USER=' -Quiet)) {
     Add-Content -Path $envFile -Value "`r`nSMTP_USER=nao-configurado@exemplo.com"
 }
+# Chaves do banco so deste computador (as padrao do Supabase sao iguais em qualquer instalacao)
+if (-not (Select-String -Path $envFile -Pattern '^SUPABASE_AUTH_JWT_SECRET=' -Quiet)) {
+    $jaTinhaBanco = [bool](cmd.exe /c "docker volume ls -q 2>nul" | Where-Object { $_ -like 'supabase_db_vacuum-center-gestao*' })
+    if (-not $jaTinhaBanco) {
+        function Aleatorio([int]$n) { $b = New-Object byte[] $n; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) }
+        Add-Content -Path $envFile -Value "`r`nSUPABASE_AUTH_JWT_SECRET=$(Aleatorio 32)`r`nSUPABASE_AUTH_SECRET_KEY=sb_secret_$(Aleatorio 16)`r`nSUPABASE_AUTH_PUBLISHABLE_KEY=sb_publishable_$(Aleatorio 16)"
+    }
+}
 # cmd junta as mensagens de aviso (stderr) como texto comum, para nao aparecerem em vermelho como se fossem erro
 cmd.exe /c "`"$cli`" start -x imgproxy,logflare,vector,supavisor 2>&1" | Where-Object { "$_" -notmatch '^\s*\{' -and "$_" -notmatch 'KEY|SECRET|recommend|getting-started|WARN|deprecated' }
 if ($LASTEXITCODE -ne 0) { Falha 'O banco de dados nao iniciou. Veja as mensagens acima (o Docker esta ligado? tem internet?).' }
@@ -195,7 +203,8 @@ Ok 'Banco de dados ligado (os dados ficam guardados no Docker deste computador)'
 
 # 6) Site -------------------------------------------------------------------------------------------
 Passo 6 'Site'
-if (-not (Select-String -Path 'dist-offline\assets\*.js' -SimpleMatch $anon -List -Quiet -ErrorAction SilentlyContinue)) {
+# O site ja vem pronto: o servidor (porteiro.mjs) coloca a chave deste computador em cada pedido.
+if (-not (Test-Path 'dist-offline\index.html')) {
     Info 'Preparando o site para este banco...'
     [IO.File]::WriteAllText((Join-Path $proj '.env.local'), "VITE_SUPABASE_URL=$apiUrl`r`nVITE_SUPABASE_ANON_KEY=$anon`r`n")
     & $nodeExe node_modules/vite/bin/vite.js build --mode offline --outDir dist-offline --logLevel error

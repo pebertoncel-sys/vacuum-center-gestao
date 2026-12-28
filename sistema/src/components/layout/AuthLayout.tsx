@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react';
 import { LockKeyhole } from 'lucide-react';
-import Showcase from '../../../portable/Showcase';
+import { FolhaMarca } from '@/components/visual/FolhaMarca';
 import { Brand } from './Brand';
 import { ReplayOpening } from './BrandEntrance';
 
@@ -18,8 +18,6 @@ export function AuthLayout({ title, subtitle, children, replay }: { title: strin
       </div>
       <p className="flex items-center gap-2 text-xs text-steel-500"><LockKeyhole size={15}/> Acesso por convite</p>
     </main>
-    <aside className="login-gallery min-w-0">
-      <Showcase />
-    </aside>
+    <aside className="order-first min-w-0 lg:order-none"><FolhaMarca className="folha-entrada" /></aside>
   </div>;
 }

@@ -394,3 +394,20 @@ html { touch-action: manipulation; }   /* sem atraso de toque duplo */
 .tema-escuro .catalogStrip button[aria-pressed=true] { border-color: #9ab8fa; }
 .tema-escuro .studioControls button { background: #0d152c; color: #d6deec; border-color: #2b3860; }
 .tema-escuro .studioControls button[aria-pressed=true] { background: #31499b; color: #fff; }
+
+/* ================= Folha a vácuo: Painel e entrada ================= */
+.relevo-fabrica { position: relative; overflow: hidden; border-radius: 22px; background: #031a5c; }
+.relevo-fabrica canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.relevo-area { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 12px; border-radius: 20px;
+  color: #fff; text-align: center; animation: relevo-chega 500ms 1000ms ease-out backwards; }
+.relevo-area b { font-size: clamp(2rem, 5cqw, 3.5rem); font-weight: 750; line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; text-shadow: 0 2px 12px #00104a80; }
+.relevo-area span { font-size: 15px; font-weight: 650; line-height: 1.25; margin-top: 4px; text-shadow: 0 1px 6px #00104ab0; }
+.relevo-area small { font-size: 12px; line-height: 1.3; color: #ffffffe6; text-shadow: 0 1px 6px #00104ac0; }
+.relevo-area:focus-visible { outline: 3px solid #fff; outline-offset: -8px; box-shadow: none; }
+.relevo-area:active { transform: translateY(3px); }
+@media (hover: hover) { .relevo-area:hover span { text-decoration: underline; text-underline-offset: 4px; } }
+@media (max-width: 639px) { .relevo-area b { font-size: 28px; } .relevo-area { gap: 0; padding: 4px 10px; } .relevo-area span { margin-top: 2px; } .relevo-area span { font-size: 14px; } .relevo-area small { font-size: 11px; } }
+@keyframes relevo-chega { from { opacity: 0; } }
+.folha-entrada { height: clamp(150px, 25vh, 230px); }
+.folha-entrada canvas { cursor: pointer; }
+@media (min-width: 1024px) { .folha-entrada { height: 100%; min-height: 100vh; } }

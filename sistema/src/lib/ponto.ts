@@ -74,6 +74,10 @@ export function extrairCodigo(texto: string): string | null {
 }
 
 export interface ResultadoPonto { id: string; kind: TipoMarcacao; punched_at: string; nome: string }
+/** Bate o ponto com o conteúdo cifrado da etiqueta NFC (o banco abre e confere). */
+export async function registrarPontoCifrado(dados: string, serial: string | null): Promise<ResultadoPonto> {
+  return unwrap(await supabase.rpc('registrar_ponto_nfc_cifrado', { p_dados: dados, p_serial: serial })) as ResultadoPonto;
+}
 export async function registrarPonto(codigo: string, peloAppNfc = false): Promise<ResultadoPonto> {
   if (codigo.startsWith('VCPN-')) {
     return unwrap(await supabase.rpc('registrar_ponto_nfc', { p_codigo: codigo, p_pelo_app: peloAppNfc })) as ResultadoPonto;

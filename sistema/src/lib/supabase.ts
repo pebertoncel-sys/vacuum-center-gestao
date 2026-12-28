@@ -35,6 +35,24 @@ async function travaDaSessao<R>(nome: string, _espera: number, fn: () => Promise
   }
 }
 
+/** Login recusado (venceu, ou o banco trocou de chave): renova uma vez e repete o pedido, sem a pessoa perceber. */
+let renovando: Promise<string | null> | null = null;
+async function fetchComSessao(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const r = await fetchComOffline(input, init);
+  const endereco = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const enviado = new Headers(init?.headers).get('authorization')?.replace(/^Bearer /i, '');
+  if (r.status !== 401 || !enviado || enviado === anonKey || endereco.includes('/auth/v1/')) return r;
+  renovando ??= (async () => {
+    const atual = (await supabase.auth.getSession()).data.session?.access_token;
+    return atual && atual !== enviado ? atual : (await supabase.auth.refreshSession()).data.session?.access_token ?? null;
+  })().catch(() => null).finally(() => { renovando = null; });
+  const novo = await renovando;
+  if (!novo) return r;
+  const headers = new Headers(init?.headers);
+  headers.set('authorization', `Bearer ${novo}`);
+  return fetchComOffline(input, { ...init, headers });
+}
+
 export const supabase = createClient(url, anonKey, {
   auth: {
     lock: travaDaSessao,
@@ -44,7 +62,7 @@ export const supabase = createClient(url, anonKey, {
     flowType: 'pkce',
     storageKey: 'vc-gestao-auth',
   },
-  global: { fetch: fetchComOffline },
+  global: { fetch: fetchComSessao },
 });
 
 /** "25.000" (como o banco escreve 25 kg) vira "25"; "2.500" vira "2,5": números no jeito brasileiro. */

@@ -4,6 +4,10 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 27/12/2026
+- **Reforço de segurança do servidor**: cada computador passa a ter chaves do banco só dele, criadas sozinhas quando o servidor liga depois da atualização (o banco reinicia uma vez, cerca de 1 minuto, e ninguém precisa entrar de novo). Também há limite de senhas erradas (8 tentativas em 15 minutos), anexos não conseguem rodar como página do sistema e o navegador só executa código do próprio sistema. **Atualize todos os computadores.**
+- **Etiqueta NFC cifrada**: o conteúdo gravado são bytes embaralhados, sem nome, link nem tipo. Só o banco abre, e só pela tela **Marcar ponto por NFC**. Copiar para outra etiqueta não funciona. **Grave de novo as etiquetas atuais**: a lista em Ponto › Totens mostra quais faltam.
+- **App só tranca depois de 5 minutos fora**: saiu para outro app ou apagou a tela e voltou antes de 5 minutos, continua aberto. Passou disso, ou fechou o app, pede biometria ou PIN.
+- **Painel e entrada com a cara da Vacuum**: uma folha de plástico formada a vácuo mostra a fábrica em relevo com os números reais (mais alto = mais coisas abertas, laranja = atenção). Na entrada, a folha se molda sobre a marca e afunda sob o dedo ou o mouse.
 - **Biometria para quem só tinha PIN**: depois do PIN, o app trancado oferece **Ativar biometria**. Se ela não puder ser usada, a tela explica o motivo e, quando o problema é o endereço, mostra o link seguro.
 - **Biometria ou PIN obrigatório no celular e no tablet**: quem ainda não configurou vê a tela "Proteja seu acesso" ao entrar, e só usa o sistema depois de escolher. No computador nada muda.
 - **App trancado com biometria ou PIN**: em conta com biometria ou PIN configurado, o app abre trancado **todas as vezes** e tranca de novo sempre que sai da tela (segundo plano, troca de app ou tela apagada). Ao destrancar, o que você estava fazendo continua no lugar. Depois de 5 PINs errados, só a biometria ou a senha abrem.

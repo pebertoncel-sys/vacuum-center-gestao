@@ -1,5 +1,5 @@
 import Showcase from '../../portable/Showcase';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, Boxes, Calculator, CalendarClock, ClipboardList, Factory, Gauge, Receipt, ShoppingCart, Users } from 'lucide-react';
@@ -11,6 +11,7 @@ import type { EquipmentStatus, ProductionOrderRow } from '@/types/domain';
 import { Card, PageHeader, ProgressBar, StatCard, StatusBadge, Table } from '@/components/ui/Data';
 import { QueryState } from '@/components/ui/Feedback';
 import { BaixarAppPainel } from '@/components/ui/BaixarApp';
+import { RelevoFabrica, type Area } from '@/components/visual/RelevoFabrica';
 import { AtalhosMobile } from '@/components/layout/MobileNav';
 
 interface Summary {
@@ -42,16 +43,26 @@ export function DashboardPage() {
   });
 
   const s = summary.data;
+  const areas = useMemo<Area[]>(() => {
+    if (!s) return [];
+    const ou = (n: number, um: string, varios: string, nada: string) => (n ? `${n} ${n === 1 ? um : varios}` : nada);
+    const l: Area[] = [];
+    if (s.production) l.push({ nome: 'Produção', valor: s.production.open, atencao: s.production.late, aviso: ou(s.production.late, 'atrasada', 'atrasadas', 'nada atrasado'), to: '/producao' });
+    if (s.inventory) l.push({ nome: 'Estoque baixo', valor: s.inventory.critical + s.inventory.low, atencao: s.inventory.critical, aviso: ou(s.inventory.critical, 'crítico', 'críticos', 'nada crítico'), to: '/estoque/alertas' });
+    if (s.requests) l.push({ nome: 'Requisições', valor: s.requests.pending + s.requests.in_flow, atencao: s.requests.attention, aviso: ou(s.requests.attention, 'sem saldo', 'sem saldo', 'saldo suficiente'), to: '/estoque/requisicoes' });
+    if (s.orders) l.push({ nome: 'Pedidos', valor: s.orders.open, atencao: 0, aviso: ou(s.orders.ready, 'pronto', 'prontos', 'nenhum pronto'), to: '/pedidos' });
+    if (s.maintenance) l.push({ nome: 'Manutenção', valor: s.maintenance.next_7d + s.maintenance.overdue, atencao: s.maintenance.overdue, aviso: ou(s.maintenance.overdue, 'atrasada', 'atrasadas', 'nada atrasado'), to: '/manutencao/cronograma' });
+    return l;
+  }, [s]);
   const firstName = access?.profile.full_name.split(' ')[0] ?? 'equipe';
 
   return (
     <div className="flex flex-col lg:block">
       <PageHeader eyebrow="Painel de gestão" title={`Olá, ${firstName}.`} />
+      {areas.length > 1 && <RelevoFabrica areas={areas} />}
       <AtalhosMobile />
-      {/* No celular, o "baixar o app" e a vitrine de máquinas vão para o fim */}
+      {/* No celular, o "baixar o app" vai para o fim; a vitrine de máquinas fecha o Painel */}
       <div className="order-last mt-6 lg:mt-0"><BaixarAppPainel /></div>
-      <div className="order-last mb-6 lg:order-none"><QuandoVisivel><Showcase /></QuandoVisivel></div>
-
       <QueryState isLoading={summary.isLoading} error={summary.error}>
         <div className="dash-stats grid grid-flow-row-dense grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           {s?.production && (
@@ -172,6 +183,7 @@ export function DashboardPage() {
           ))}
         </p>
       )}
+      <div className="order-last mb-6 mt-8"><QuandoVisivel><Showcase /></QuandoVisivel></div>
     </div>
   );
 }

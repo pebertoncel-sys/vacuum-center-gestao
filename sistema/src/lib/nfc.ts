@@ -11,8 +11,19 @@ export interface LeitorNfc {
   onreadingerror: ((ev: Event) => void) | null;
 }
 declare global { interface Window { NDEFReader?: new () => LeitorNfc } }
-/** Tipo de registro próprio (NDEF "external type"): nenhum outro app do celular abre a etiqueta. */
+/** Tipo gravado hoje: "desconhecido", com 48 bytes cifrados. Fora do ponto ninguém sabe de quem é nem o que faz. */
+export const TIPO_CIFRADO = 'unknown';
+const TAMANHO_CIFRADO = 48;
+/** Tipo das etiquetas antigas (código aberto): ainda são lidas até serem regravadas. */
 export const TIPO_REGISTRO_PONTO = 'vacuumcenter.com.br:ponto';
+
+/** Conteúdo cifrado da etiqueta (em base64), ou null. Quem abre é só o banco. */
+export function dadosCifrados(registros: RegistroNfc[] | null | undefined): string | null {
+  const r = registros?.length === 1 ? registros[0] : null;
+  if (r?.recordType !== TIPO_CIFRADO || r.data?.byteLength !== TAMANHO_CIFRADO) return null;
+  return btoa(String.fromCharCode(...new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength)));
+}
+export const bytesDaEtiqueta = (dados: string) => Uint8Array.from(atob(dados), (c) => c.charCodeAt(0));
 
 export const podeGravarNfc = () => typeof window !== 'undefined' && typeof window.NDEFReader === 'function';
 
@@ -27,6 +38,7 @@ export function lerRegistro(r: RegistroNfc): { tipo: string; texto: string } {
     case 'text': return { tipo: 'Texto', texto: decodificar(r.encoding) };
     case 'mime': return { tipo: `Arquivo (${r.mediaType ?? 'desconhecido'})`, texto: `${r.data?.byteLength ?? 0} bytes` };
     case 'smart-poster': return { tipo: 'Cartaz inteligente', texto: 'link com título' };
+    case TIPO_CIFRADO: return { tipo: 'Dados sem identificação', texto: `${r.data?.byteLength ?? 0} bytes` };
     case TIPO_REGISTRO_PONTO: return { tipo: 'Ponto Vacuum Center', texto: decodificar() };
     default: return { tipo: r.recordType || 'Desconhecido', texto: r.data ? `${r.data.byteLength} bytes` : '' };
   }

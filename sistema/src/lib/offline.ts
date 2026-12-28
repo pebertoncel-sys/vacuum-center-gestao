@@ -343,7 +343,7 @@ export async function enviarFila(tokenAtual: () => Promise<string | null>): Prom
       headers['x-vc-offline'] = JSON.stringify({ id: item.id, em: item.em, base: item.base, t: item.alvo });
       let r: Response;
       try { r = await fetch(item.url, { method: item.method, headers, body: item.body }); } catch { break; }   // ainda sem conexão
-      if (r.status >= 500) break;   // servidor fora: tenta depois
+      if (r.status >= 500 || r.status === 401) break;   // servidor fora ou login vencido: tenta depois
       gravar(FILA, filaPendente().filter((f) => f.id !== item.id));
       let erro = `Erro ${r.status}`, codigo = '';
       if (!r.ok) try { const j = await r.json(); erro = j?.message ?? j?.error ?? erro; codigo = j?.code ?? ''; } catch { /* sem detalhe */ }
