@@ -21,7 +21,6 @@ import { useMensagensNaoLidas } from '@/lib/mensagens';
 import { Brand } from './Brand';
 import { ConnectionBar } from './ConnectionBar';
 import { AvisoOffline } from './AvisoOffline';
-import { PerguntarSalvarConta } from './ContaSalva';
 
 
 function NotificationBell({ dark, onNavigate }: { dark?: boolean; onNavigate?: () => void }) {
@@ -247,7 +246,6 @@ export function AppShell() {
         <div className="flex items-center gap-5"><button type="button" onClick={() => setBusca(true)} className="flex items-center gap-2 rounded-lg border border-steel-200 bg-white px-3 py-1.5 text-xs text-steel-500 hover:border-steel-300"><Search className="h-3.5 w-3.5" /> Buscar <kbd className="rounded bg-steel-100 px-1.5 py-0.5 text-[10px] font-semibold">Ctrl K</kbd></button><span className="text-xs capitalize text-steel-500">{new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).format(new Date())}</span><NotificationBell /><TemaToggle /><PerfilBotao /></div>
       </div>
       <ConnectionBar />
-      <PerguntarSalvarConta />
       <AvisoOffline />
       <main id="conteudo" tabIndex={-1} className="px-4 pb-28 pt-4 outline-none sm:px-6 lg:ml-64 lg:px-10 lg:py-8">
         <div key={location.pathname} className="route-enter mx-auto max-w-7xl">

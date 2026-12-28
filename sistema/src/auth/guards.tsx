@@ -1,19 +1,22 @@
-import type { ReactNode } from 'react';
+import { useReducer, type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthProvider';
 import { FullPageSpinner } from '@/components/ui/Feedback';
 import type { Permission } from '@/types/domain';
+import { faltaProteger, ProtegerAcesso } from '@/components/layout/ContaSalva';
 import { AccountStatusPage } from '@/pages/auth/AccountStatusPage';
 
-/** Exige sessão válida e perfil ACTIVE. */
+/** Exige sessão válida, perfil ACTIVE e, no celular ou tablet, biometria ou PIN configurado. */
 export function RequireAuth() {
   const { session, access, loading } = useAuth();
   const location = useLocation();
+  const [, conferirDeNovo] = useReducer((n: number) => n + 1, 0);
 
   if (loading) return <FullPageSpinner label="Verificando acesso…" />;
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (!access) return <AccountStatusPage status="MISSING" />;
   if (access.profile.status !== 'ACTIVE') return <AccountStatusPage status={access.profile.status} />;
+  if (faltaProteger(access.profile.id)) return <ProtegerAcesso onPronto={conferirDeNovo} />;
   return <Outlet />;
 }
 

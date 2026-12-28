@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { BadgeCheck, Fingerprint, KeyRound, LockKeyhole, X } from 'lucide-react';
+import { BadgeCheck, Fingerprint, KeyRound, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
-import { contaSalva, esquecerEntrada, salvarConta, type ContaSalva as Conta } from '@/lib/entradaOffline';
+import { contaSalva, entraDireto, esquecerEntrada, salvarConta, type ContaSalva as Conta } from '@/lib/entradaOffline';
 import { cadastrarBiometria, temBiometria } from '@/lib/biometria';
 import { limparDadosOffline } from '@/lib/offline';
 import { ehIOS } from '@/lib/instalarApp';
-import { Brand } from './Brand';
+import { AuthLayout } from './AuthLayout';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Data';
@@ -16,25 +16,21 @@ import { useToast } from '@/components/ui/Toast';
 export const aparelhoMovel = () => ehIOS() || /android/i.test(navigator.userAgent);
 export const iniciais = (nome: string) => nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('') || '?';
 
-const RECUSAS = 'vc-conta-nao';
-const recusou = (id: string) => { try { return (JSON.parse(localStorage.getItem(RECUSAS) ?? '[]') as string[]).includes(id); } catch { return false; } };
-function anotarRecusa(id: string) {
-  try { localStorage.setItem(RECUSAS, JSON.stringify([...new Set([...(JSON.parse(localStorage.getItem(RECUSAS) ?? '[]') as string[]), id])])); } catch { /* sem espaço */ }
-}
-
-function JanelaSalvar({ onClose, onSalva }: { onClose: () => void; onSalva: () => void }) {
+/** Escolha entre biometria e PIN: a mesma no perfil e na tela obrigatória. */
+function useSalvarConta(onSalva: () => void) {
   const { access } = useAuth();
   const toast = useToast();
   const [pin, setPin] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [bioDisponivel, setBioDisponivel] = useState(false);
-  const [modo, setModo] = useState<'bio' | 'pin' | 'senha'>('pin');
+  const [modo, setModo] = useState<'bio' | 'pin'>('pin');
   useEffect(() => { void temBiometria().then((tem) => { if (tem) { setBioDisponivel(true); setModo('bio'); } }); }, []);
   const p = access!.profile;
   async function salvar() {
     // Na biometria o PIN é reserva (pode ficar vazio); no modo PIN ele é obrigatório.
-    if (modo !== 'senha' && pin.length !== 4 && (modo === 'pin' || pin)) { setErro('O PIN tem 4 números.'); return; }
+    if (salvando) return;
+    if (pin.length !== 4 && (modo === 'pin' || pin)) { setErro('O PIN tem 4 números.'); return; }
     const pessoa = { id: p.id, email: p.email, nome: p.full_name };
     setErro(null); setSalvando(true);
     let bio: string | undefined;
@@ -42,24 +38,23 @@ function JanelaSalvar({ onClose, onSalva }: { onClose: () => void; onSalva: () =
       try { bio = await cadastrarBiometria(pessoa); }
       catch { setSalvando(false); setErro('A biometria não foi confirmada. Tente de novo ou escolha PIN.'); return; }
     }
-    await salvarConta(pessoa, modo === 'senha' ? undefined : pin || undefined, bio);
+    await salvarConta(pessoa, pin || undefined, bio);
+    setSalvando(false);
+    if (!entraDireto(p.id)) { setErro('Não foi possível guardar neste aparelho. Libere espaço e tente de novo.'); return; }
     toast.success('Conta salva neste aparelho.');
     onSalva();
   }
-  return (
-    <Modal open onClose={onClose} title="Salvar sua conta neste aparelho?"
-      footer={<><Button variant="secondary" onClick={onClose}>Agora não</Button><Button onClick={() => void salvar()} loading={salvando}>Salvar conta</Button></>}>
+  const campos = (
       <div className="space-y-4">
-        <Brand />
         <div className="flex items-center gap-3 rounded-lg border border-steel-200 p-3">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-steel-900 text-lg font-semibold text-white">{iniciais(p.full_name)}</span>
           <span className="min-w-0"><b className="block truncate text-steel-900">{p.full_name}</b><span className="block truncate text-sm text-steel-500">{p.email}</span></span>
         </div>
-        <p className="text-sm text-steel-600">Sua conta aparece na tela de entrada, e você entra direto, mesmo com o banco de dados fora do ar. Com biometria ou PIN, o app fica trancado: pede toda vez que você abrir ou voltar para ele.</p>
+        <p className="text-sm text-steel-600">Sua conta aparece na tela de entrada, e você entra direto, mesmo com o banco de dados fora do ar. O app fica trancado: pede a biometria ou o PIN toda vez que você abrir ou voltar para ele.</p>
         <fieldset>
           <legend className="mb-2 text-sm font-medium text-steel-800">Como quer entrar?</legend>
           <div className="grid gap-2">
-            {([['bio', 'Biometria do aparelho', 'Digital ou rosto já cadastrado', Fingerprint], ['pin', 'PIN', '4 números, só neste aparelho', KeyRound], ['senha', 'Senha', 'Digitar ao entrar; o app não fica trancado', LockKeyhole]] as const)
+            {([['bio', 'Biometria do aparelho', 'Digital ou rosto já cadastrado', Fingerprint], ['pin', 'PIN', '4 números, só neste aparelho', KeyRound]] as const)
               .filter(([m]) => m !== 'bio' || bioDisponivel).map(([m, nome, dica, Icone]) => (
                 <label key={m} className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${modo === m ? 'border-steel-900 bg-steel-50' : 'border-steel-200'}`}>
                   <input type="radio" name="modo-entrada" checked={modo === m} onChange={() => { setModo(m); setErro(null); }} />
@@ -69,23 +64,40 @@ function JanelaSalvar({ onClose, onSalva }: { onClose: () => void; onSalva: () =
               ))}
           </div>
         </fieldset>
-        {modo === 'senha' ? null : <Field label={modo === 'bio' ? 'PIN reserva (opcional)' : 'PIN de 4 números'} error={erro ?? undefined} hint={modo === 'bio' ? 'Para quando o leitor não reconhecer você.' : undefined}>
+        <Field label={modo === 'bio' ? 'PIN reserva (opcional)' : 'PIN de 4 números'} error={erro ?? undefined} hint={modo === 'bio' ? 'Para quando o leitor não reconhecer você.' : undefined}>
           <Input inputMode="numeric" autoComplete="off" maxLength={4} value={pin} style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
             onChange={(e) => { setErro(null); setPin(e.target.value.replace(/\D/g, '')); }} />
-        </Field>}
+        </Field>
       </div>
+  );
+  return { campos, salvar, salvando };
+}
+
+function JanelaSalvar({ onClose, onSalva }: { onClose: () => void; onSalva: () => void }) {
+  const { campos, salvar, salvando } = useSalvarConta(onSalva);
+  return (
+    <Modal open onClose={onClose} title="Biometria ou PIN"
+      footer={<><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button onClick={() => void salvar()} loading={salvando}>Salvar</Button></>}>
+      {campos}
     </Modal>
   );
 }
 
-/** Depois de entrar no celular ou tablet: pergunta uma vez se quer salvar a conta neste aparelho. */
-export function PerguntarSalvarConta() {
-  const { access, semBanco } = useAuth();
-  const id = access?.profile.id;
-  const [aberta, setAberta] = useState(false);
-  useEffect(() => { setAberta(!!id && !semBanco && aparelhoMovel() && !contaSalva(id) && !recusou(id)); }, [id, semBanco]);
-  if (!aberta || !id) return null;
-  return <JanelaSalvar onClose={() => { anotarRecusa(id); setAberta(false); }} onSalva={() => setAberta(false)} />;
+/** Celular ou tablet sem biometria nem PIN nesta conta: precisa configurar antes de usar o sistema. */
+export const faltaProteger = (id: string) => aparelhoMovel() && !entraDireto(id);
+
+export function ProtegerAcesso({ onPronto }: { onPronto: () => void }) {
+  const { signOut } = useAuth();
+  const { campos, salvar, salvando } = useSalvarConta(onPronto);
+  return (
+    <AuthLayout title="Proteja seu acesso" subtitle="Para usar o sistema neste aparelho, configure a biometria ou um PIN.">
+      <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void salvar(); }}>
+        {campos}
+        <Button type="submit" className="w-full" loading={salvando}>Salvar e continuar</Button>
+        <Button variant="ghost" className="w-full" disabled={salvando} onClick={() => void signOut()}>Sair</Button>
+      </form>
+    </AuthLayout>
+  );
 }
 
 /** Apaga deste aparelho a conta salva e os dados guardados dela. */
@@ -96,9 +108,8 @@ export async function removerConta(id: string) {
 
 /** Cartão do perfil: salvar, trocar o PIN ou remover a conta deste aparelho. */
 export function CartaoContaSalva() {
-  const { access } = useAuth();
+  const { access, signOut } = useAuth();
   const confirmar = useConfirmar();
-  const [, setN] = useState(0);
   const [aberta, setAberta] = useState(false);
   const id = access?.profile.id;
   if (!id) return null;
@@ -111,8 +122,8 @@ export function CartaoContaSalva() {
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setAberta(true)}>{salva ? 'Biometria ou PIN' : 'Salvar conta'}</Button>
           {salva && <Button variant="secondary" onClick={async () => {
-            if (!(await confirmar({ titulo: 'Remover a conta deste aparelho?', mensagem: 'Os dados guardados aqui são apagados e ela some da tela de entrada. Nada muda no banco de dados.', botao: 'Remover' }))) return;
-            await removerConta(id); anotarRecusa(id); setN((n) => n + 1);
+            if (!(await confirmar({ titulo: 'Remover a conta deste aparelho?', mensagem: 'Os dados guardados aqui são apagados e você sai do sistema. Para entrar de novo aqui, use a senha e configure a biometria ou o PIN. Nada muda no banco de dados.', botao: 'Remover e sair' }))) return;
+            await removerConta(id); await signOut();
           }}>Remover</Button>}
         </div>
       </div>
