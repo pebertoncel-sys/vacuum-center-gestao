@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Camera, ExternalLink, FileText, Link2, Paperclip, Plus, X } from 'lucide-react';
+import { noEndereco } from '@/lib/reserva';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Form';
@@ -118,7 +119,7 @@ export function ListaAnexos({ bucket, itens, claro = false }: { bucket: string; 
     queryFn: async () => {
       const { data, error } = await supabase.storage.from(bucket).createSignedUrls(paths, 3600);
       if (error) throw error;
-      return new Map((data ?? []).map((d) => [d.path ?? '', d.signedUrl]));
+      return new Map((data ?? []).map((d) => [d.path ?? '', d.signedUrl && noEndereco(d.signedUrl)]));
     },
   });
   if (!itens.length) return null;

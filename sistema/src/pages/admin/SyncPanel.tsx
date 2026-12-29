@@ -8,6 +8,7 @@ import { Field, Input, Textarea } from '@/components/ui/Form';
 import { Button } from '@/components/ui/Button';
 import { Alert, QueryState } from '@/components/ui/Feedback';
 import { useToast } from '@/components/ui/Toast';
+import { useAuth } from '@/auth/AuthProvider';
 import { api } from './NetworkPanel';
 
 interface Conflito {
@@ -49,6 +50,7 @@ function resumo(r: Record<string, unknown> | null) {
 export function SyncPanel() {
   const qc = useQueryClient();
   const toast = useToast();
+  const { signOut } = useAuth();
   const q = useQuery({ queryKey: ['sync'], queryFn: () => api<Sync>('sync'), enabled: offline, refetchInterval: 10000 });
   const [codigo, setCodigo] = useState('');
   const [nomeMaquina, setNomeMaquina] = useState('');
@@ -57,7 +59,7 @@ export function SyncPanel() {
   const [codigoGerado, setCodigoGerado] = useState<{ code: string; node: string; name: string } | null>(null);
   const [senhaRede, setSenhaRede] = useState('');
   const [senhaRede2, setSenhaRede2] = useState('');
-  const [entrar, setEntrar] = useState({ endereco: '', senha: '', nome: '' });
+  const [entrar, setEntrar] = useState({ endereco: '', senha: '', nome: '', substituir: true });
   const [linkAutorizar, setLinkAutorizar] = useState<string | null>(null);
 
   const done = (r: { message?: string }) => { if (r.message) toast.success(r.message); qc.invalidateQueries({ queryKey: ['sync'] }); };
@@ -74,8 +76,12 @@ export function SyncPanel() {
     onSuccess: () => { setSenhaRede(''); setSenhaRede2(''); done({ message: 'Senha da rede salva. Passe para quem for instalar novas máquinas.' }); }, onError: fail,
   });
   const entrarRede = useMutation({
-    mutationFn: () => api<{ message: string }>('sync/entrar-rede', entrar),
-    onSuccess: (r) => { setEntrar({ endereco: '', senha: '', nome: '' }); done(r); }, onError: fail,
+    mutationFn: () => api<{ message: string; trocou?: boolean }>('sync/entrar-rede', entrar),
+    onSuccess: (r) => {
+      setEntrar({ endereco: '', senha: '', nome: '', substituir: true });
+      // As contas agora são as do central: a sessão antiga desta máquina não vale mais.
+      if (r.trocou) void signOut(r.message); else done(r);
+    }, onError: fail,
   });
   const abrirPorta = useMutation({
     mutationFn: () => api<{ message?: string; link?: string }>('sync/porta', {}),
@@ -203,25 +209,30 @@ export function SyncPanel() {
             )}
 
             {outras.length === 0 && !d.senha_rede && (
-              <Card title={<span className="inline-flex items-center gap-2"><Network className="h-4 w-4" /> Entrar numa rede de bancos</span>}>
+              <Card title={<span className="inline-flex items-center gap-2"><Network className="h-4 w-4" /> Tornar esta máquina um banco reserva</span>}>
                 <p className="mb-3 text-sm text-slate-600">
-                  Use esta opção nesta máquina só se ela for <b>mais um ponto</b> de uma rede que já existe. Ela passa a enviar e receber os dados da principal
-                  e passa a trocar dados com todas as máquinas da rede (em malha): se várias saírem do ar, as que sobrarem seguem com os dados.
+                  Use nesta máquina se o <b>banco central é outro computador</b>. Ela passa a guardar a cópia completa do central, atualizada o tempo todo,
+                  e segura o sistema sozinha quando o central cair. Não use no próprio central.
                 </p>
                 <form className="grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); if (entrar.endereco && entrar.senha) entrarRede.mutate(); }}>
-                  <Field label="Endereço de uma máquina da rede" hint="Ex.: https://nome.ts.net">
+                  <Field label="Endereço do banco central" hint="No central: Configurações › Sincronizar Dados › Senha da rede. Ex.: https://nome.ts.net">
                     <Input value={entrar.endereco} onChange={(e) => setEntrar({ ...entrar, endereco: e.target.value })} placeholder="https://" />
                   </Field>
                   <Field label="Senha da rede">
                     <PasswordInput autoComplete="off" value={entrar.senha} onChange={(e) => setEntrar({ ...entrar, senha: e.target.value })} />
                   </Field>
-                  <Field label="Nome desta máquina" hint="Ex.: Filial Campinas">
+                  <Field label="Nome desta máquina" hint="Ex.: Reserva">
                     <Input value={entrar.nome} maxLength={60} onChange={(e) => setEntrar({ ...entrar, nome: e.target.value })} />
                   </Field>
+                  <label className="flex items-start gap-3 text-sm sm:col-span-3">
+                    <input type="checkbox" className="mt-0.5 h-5 w-5" checked={entrar.substituir} onChange={(e) => setEntrar({ ...entrar, substituir: e.target.checked })} />
+                    <span><b>Trocar os dados desta máquina pelos do central</b> (recomendado)
+                      <span className="block text-steel-500">Um backup dos dados daqui é feito antes, na pasta backups do sistema. Desmarque só se esta máquina tem dados que precisam ir para o central.</span></span>
+                  </label>
                   <div className="sm:col-span-3">
                     <Button type="submit" icon={<Network className="h-4 w-4" />} disabled={!entrar.endereco.trim() || !entrar.senha} loading={entrarRede.isPending}
-                      onClick={(e) => { if (!window.confirm('Entrar na rede? Esta máquina passa a enviar o que tem para a principal e a receber todos os dados dela.')) e.preventDefault(); }}>
-                      Entrar na rede
+                      onClick={(e) => { if (!window.confirm(entrar.substituir ? 'Trocar os dados desta máquina pelos do banco central? As contas e os cadastros feitos só aqui saem (fica um backup). Depois, entre com a conta do central.' : 'Entrar na rede sem trocar os dados? O que existe nesta máquina será enviado para o central e misturado com os dados dele.')) e.preventDefault(); }}>
+                      Tornar banco reserva
                     </Button>
                   </div>
                 </form>
@@ -313,10 +324,11 @@ export function SyncPanel() {
 
             <Alert tone="info" title="Como colocar uma máquina nova na rede de bancos">
               <ol className="ml-4 list-decimal space-y-1">
-                <li>Na <b>primeira máquina</b>: ative a sincronização, clique em <b>Abrir a porta desta máquina</b> e defina a <b>senha da rede</b> acima.</li>
-                <li>Na <b>máquina nova</b> (pode ser de outra conta do Tailscale): rode o instalador e, quando ele perguntar, digite o endereço de uma máquina da rede e a senha da rede.
-                  Ou, numa máquina já instalada, use <b>Entrar numa rede de bancos</b> aqui. Depois, abra a porta dela também.</li>
-                <li>Pronto: ela recebe tudo e as contas de acesso passam a valer nela também.</li>
+                <li>No <b>banco central</b>: ative a sincronização, clique em <b>Abrir a porta desta máquina</b> e defina a <b>senha da rede</b> acima.</li>
+                <li>Na <b>máquina nova</b> (pode ser de outra conta do Tailscale): rode o instalador, escolha <b>1 (banco reserva)</b> e digite o endereço de uma máquina da rede e a senha da rede.
+                  Ou, numa máquina já instalada, use <b>Tornar esta máquina um banco reserva</b> aqui. Depois, abra a porta dela também.</li>
+                <li>Pronto: ela recebe tudo e as contas de acesso passam a valer nela também. <b>Se o central cair, os aparelhos passam sozinhos para ela</b> e voltam quando ele voltar.
+                  Para isso a porta dela precisa estar aberta, e cada aparelho precisa ter aberto o app uma vez depois que ela entrou.</li>
               </ol>
               <p className="mt-2">A rede é em <b>malha</b>: cada máquina guarda a cópia completa e troca dados com todas as outras que estiverem no ar. Se quase todas caírem, as que sobrarem seguem com todos os dados e entregam tudo às outras quando voltarem.
                 Circulam os dados da Vacuum Center (cadastros, pedidos, produção, estoque, manutenção, pessoas, salários, financeiro, ponto, auditoria e contas de acesso). Configurações locais, totens, hotspot e e-mail ficam em cada máquina.</p>

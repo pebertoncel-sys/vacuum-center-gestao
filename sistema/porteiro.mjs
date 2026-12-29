@@ -80,10 +80,12 @@ export const limitesDoLogin = (ip, email) => [[`p:${ip}:${email}`, 8], [`i:${ip}
 
 // ---------- Cabeçalhos de proteção ----------
 /** Política do navegador: só roda código do próprio sistema (os trechos dentro da página são liberados pela impressão deles). */
-export function politica(html) {
+export function politica(html, rede = []) {
+  // Banco reserva: o app também fala com as outras máquinas da rede (link do Tailscale ou endereço conhecido).
+  const maquinas = ['https://*.ts.net', ...rede].join(' ');
   const trechos = [...html.replace(/\r\n/g, '\n').matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
-  return ["default-src 'self'", `script-src 'self' ${trechos.join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
-    "font-src 'self' data:", "connect-src 'self' blob: data:", "media-src 'self' blob:", "worker-src 'self' blob:", "object-src 'none'",
+  return ["default-src 'self'", `script-src 'self' ${trechos.join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: ${maquinas}`,
+    "font-src 'self' data:", `connect-src 'self' blob: data: ${maquinas}`, `media-src 'self' blob: ${maquinas}`, "worker-src 'self' blob:", "object-src 'none'",
     "base-uri 'none'", "form-action 'self'", "frame-ancestors 'self'"].join('; ');
 }
 /** Resposta do banco: sem liberar outros sites, e anexos nunca viram página do sistema. */

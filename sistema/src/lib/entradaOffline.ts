@@ -8,6 +8,8 @@
  * Funciona também pelo Wi-Fi do hotspot (http), onde o navegador não libera a criptografia própria.
  */
 
+import { noEndereco, procurarReserva } from './reserva';
+
 const CHAVE = 'vc-entrada-offline';
 const VOLTAS = 12_000;
 const MAX_PESSOAS = 8;
@@ -164,8 +166,8 @@ export async function conferirPin(id: string, pin: string): Promise<'ok' | 'erra
 
 /** O servidor do sistema responde e o banco está no ar? */
 export async function bancoNoAr(): Promise<boolean> {
-  try {
-    const r = await fetch('/auth/v1/health', { cache: 'no-store', signal: AbortSignal.timeout?.(6000) });
-    return r.status < 500;
-  } catch { return false; }
+  const responde = async () => {
+    try { return (await fetch(noEndereco('/auth/v1/health'), { cache: 'no-store', signal: AbortSignal.timeout?.(6000) })).status < 500; } catch { return false; }
+  };
+  return (await responde()) || ((await procurarReserva()) && responde());
 }

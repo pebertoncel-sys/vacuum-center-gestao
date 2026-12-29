@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { BellRing, CloudOff, Download, RefreshCw, Share, X } from 'lucide-react';
+import { BellRing, CloudOff, Download, Server, RefreshCw, Share, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { descartarFalha, enviarFila, estaSemConexao, filaFalhas, filaPendente } from '@/lib/offline';
+import { reservaAtiva } from '@/lib/reserva';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/auth/AuthProvider';
 
@@ -44,14 +45,14 @@ export function ConnectionBar() {
     window.addEventListener('vc-guardado', guardado);
     window.addEventListener('online', on); window.addEventListener('offline', off);
     window.addEventListener('vc-sem-conexao', cache); window.addEventListener('vc-fila', fila);
-    window.addEventListener('vc-com-conexao', voltou);
+    window.addEventListener('vc-com-conexao', voltou); window.addEventListener('vc-rede', fila);
     const t = window.setInterval(() => { if (navigator.onLine && filaPendente().length) void enviar(); }, 10_000);
     if (navigator.onLine) void enviar();
     return () => {
       window.removeEventListener('online', on); window.removeEventListener('offline', off);
       window.removeEventListener('vc-sem-conexao', cache); window.removeEventListener('vc-fila', fila);
       window.removeEventListener('vc-com-conexao', voltou); window.removeEventListener('vc-guardado', guardado);
-      window.clearInterval(t);
+      window.removeEventListener('vc-rede', fila); window.clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -62,6 +63,15 @@ export function ConnectionBar() {
       <div key="off" className="flex items-start gap-2 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
         <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
         <span><b>Sem conexão.</b> Mostrando os dados salvos neste aparelho. O que você lançar é enviado quando a conexão voltar; até lá existe só aqui e pode se perder se o app for apagado.</span>
+      </div>,
+    );
+  }
+  const reserva = reservaAtiva();
+  if (reserva && online && !doCache && !semBanco) {
+    faixas.push(
+      <div key="reserva" className="flex items-start gap-2 bg-sky-50 px-4 py-2.5 text-sm text-sky-900">
+        <Server className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <span><b>Usando o banco reserva ({reserva.nome}).</b> O banco central está fora do ar. Pode trabalhar normalmente: quando ele voltar, recebe tudo e o app retorna sozinho.</span>
       </div>,
     );
   }

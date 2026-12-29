@@ -5,8 +5,14 @@ VACUUM CENTER GESTAO - COMO INSTALAR
 2. Deixe a janela trabalhando (20 a 40 minutos na primeira vez, precisa de internet).
 3. Se o Windows perguntar "Deseja permitir...?", clique em SIM.
    O computador reinicia e a instalacao continua sozinha.
-4. Digite seu e-mail, nome e uma senha (minimo 12 caracteres).
-5. Pronto! Use o icone "Vacuum Center" na Area de Trabalho.
+4. Escolha o que a maquina vai ser:
+   1 = BANCO RESERVA (copia do central, segura o sistema se ele cair). Antes, no computador
+       central: Configuracoes > Sincronizar Dados > crie a SENHA DA REDE e copie o endereco.
+   2 = BANCO CENTRAL ou sistema separado.
+5. So no banco central: digite seu e-mail, nome e uma senha (minimo 12 caracteres).
+6. Pronto! Use o icone "Vacuum Center" na Area de Trabalho.
 
 Deu erro? De dois cliques em INSTALAR de novo: continua de onde parou e nao apaga nada.
 Pediu senha de administrador? Chame quem cuida dos computadores da empresa.
+
+Ja instalou como sistema separado e quer virar reserva? De dois cliques em INSTALAR de novo e escolha 1.

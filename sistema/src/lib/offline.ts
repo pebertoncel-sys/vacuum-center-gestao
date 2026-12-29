@@ -8,6 +8,7 @@
  */
 
 import { ACEITA_ID, aplicarPendentes, criadoAqui, efeitoNoSaldo, FUNCOES_FILA, LISTAS, type Linha, type MovimentoAntes, SEM_NUMERO, usaIdNumero } from './pendentes';
+import { anotarEntrada, definirPessoaDaRede, noEndereco, procurarReserva, renovarPeloPasse } from './reserva';
 import { aplicarSaldos, type LancamentoEstoque, type LinhaEstoque, type Recebidos, SEM_RECEBIDOS } from './compartilhar';
 
 const FILA = 'vc-fila';
@@ -26,7 +27,7 @@ export interface FalhaFila extends ItemFila { erro: string }
 // ---------- Dados guardados no aparelho (IndexedDB, separados por pessoa) ----------
 let usuarioDados: string | null = null;
 /** Pessoa cujos dados estão sendo guardados/mostrados (a da sessão, ou a da entrada sem conexão). */
-export const definirUsuarioDados = (id: string | null) => { usuarioDados = id; };
+export const definirUsuarioDados = (id: string | null) => { usuarioDados = id; definirPessoaDaRede(id); };
 
 interface Guardado { status: number; tipo: string; corpo: string; em: number }
 let bancoLocal: Promise<IDBDatabase | null> | null = null;
@@ -118,11 +119,15 @@ let sondagem: { em: number; ok: Promise<boolean> } | null = null;
 export function bancoResponde(): Promise<boolean> {
   if (!navigator.onLine) return Promise.resolve(false);
   if (!sondagem || Date.now() - sondagem.em > 5_000) {
-    const ok = fetchComPrazo('/auth/v1/health', { cache: 'no-store' }, 4_000).then((r) => r.status < 500, () => false);
+    const responde = () => fetchComPrazo('/auth/v1/health', { cache: 'no-store' }, 4_000).then((r) => r.status < 500, () => false);
+    // Central fora do ar: vale a máquina reserva da rede, se houver.
+    const ok = responde().then(async (v) => v || ((await procurarReserva()) && responde()));
     sondagem = { em: Date.now(), ok };
   }
   return sondagem.ok;
 }
+
+if (typeof window !== 'undefined') window.addEventListener('vc-rede', () => { sondagem = null; });
 
 const avisar = () => window.dispatchEvent(new Event('vc-fila'));
 
@@ -215,7 +220,7 @@ function fetchComPrazo(input: RequestInfo | URL, init: RequestInit | undefined, 
     else externo.addEventListener('abort', () => ctrl.abort(externo.reason), { once: true });
   }
   const t = window.setTimeout(() => ctrl.abort(new DOMException('Tempo esgotado', 'TimeoutError')), ms);
-  return fetch(input, { ...init, signal: ctrl.signal }).finally(() => window.clearTimeout(t));
+  return fetch(typeof input === 'string' || input instanceof URL ? noEndereco(String(input)) : input, { ...init, signal: ctrl.signal }).finally(() => window.clearTimeout(t));
 }
 
 /** fetch usado pelo Supabase: guarda leituras e põe lançamentos na fila quando não há conexão. */
@@ -224,8 +229,12 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
   const { rest, rpc, tabela } = rota(url);
   if (!rest) {
-    if (/\/storage\/v1\//.test(url)) return fetch(input, init);
-    const r = await fetchComPrazo(input, init, 15_000);
+    if (/\/storage\/v1\//.test(url)) return fetch(noEndereco(url), init);
+    let r: Response | null = await renovarPeloPasse(url, init), falha: unknown = null;
+    if (!r) try { r = await fetchComPrazo(input, init, 15_000); } catch (e) { falha = e; }
+    if ((!r || r.status >= 500) && url.includes('/auth/v1/token') && await procurarReserva()) r = await renovarPeloPasse(url, init) ?? await fetchComPrazo(input, init, 15_000);
+    if (!r) throw falha;
+    anotarEntrada(url, r);
     // Serviço de login no ar, mas sem o banco por trás (500): é "fora do ar", não motivo para encerrar a sessão do aparelho.
     return r.status === 500 && url.includes('/auth/v1/token') ? new Response(r.body, { status: 503, headers: r.headers }) : r;
   }
@@ -256,11 +265,13 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
       return new Response(g.corpo, { status: g.status, headers: { 'content-type': g.tipo, 'x-vc-guardado': '1' } });
     };
     let r: Response;
+    // Com cópia no aparelho não vale a pena esperar muito por uma rede que não responde.
+    const temCopia = !!(await lerResposta(chave));
+    const pedir = () => fetchComPrazo(input, init, temCopia ? (semConexao ? 4_000 : 8_000) : 20_000);
     try {
       if (semLogin) throw new TypeError('Failed to fetch');
-      // Com cópia no aparelho não vale a pena esperar muito por uma rede que não responde.
-      const temCopia = !!(await lerResposta(chave));
-      r = await fetchComPrazo(input, init, temCopia ? (semConexao ? 4_000 : 8_000) : 20_000);
+      try { r = await pedir(); } catch (e) { if (!(await procurarReserva())) throw e; r = await pedir(); }
+      if (bancoFora(r) && await procurarReserva()) r = await pedir();
     } catch (e) {
       const salvo = await doAparelho();
       if (salvo) return salvo;
@@ -307,10 +318,11 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   if (podeFila && (semLogin || !navigator.onLine || filaPendente().some((f) => !f.usuario || f.usuario === usuarioDados) || (semConexao && !(await bancoResponde())))) return enfileirar();
   try {
     const r = await fetchComPrazo(input, init, 30_000);
-    if (bancoFora(r)) { if (podeFila) return enfileirar(); marcarConexao(false); return r; }
+    if (bancoFora(r)) { void procurarReserva(); if (podeFila) return enfileirar(); marcarConexao(false); return r; }
     marcarConexao(true); acertarRelogio(r);
     return r;
   } catch (e) {
+    void procurarReserva();
     if (podeFila) return enfileirar();
     marcarConexao(false);
     throw e;
@@ -455,7 +467,7 @@ export async function enviarFila(tokenAtual: () => Promise<string | null>): Prom
       headers['x-vc-offline'] = JSON.stringify({ id: item.id, em: item.em, base: item.base, t: item.alvo });
       let r: Response;
       // Com prazo: um envio pendurado deixaria a fila parada até fechar o app. Repetir é seguro (o banco reconhece o que já chegou).
-      try { r = await fetchComPrazo(item.url, { method: item.method, headers, body: item.body }, 20_000); } catch { break; }   // ainda sem conexão
+      try { r = await fetchComPrazo(item.url, { method: item.method, headers, body: item.body }, 20_000); } catch { void procurarReserva(); break; }   // ainda sem conexão
       if (r.status >= 500 || r.status === 401) break;   // servidor fora ou login vencido: tenta depois
       gravar(FILA, filaPendente().filter((f) => f.id !== item.id));
       let erro = `Erro ${r.status}`, codigo = '';

@@ -12,6 +12,7 @@
 #   VC_PASTA_DESTINO   outra pasta de instalacao     VC_NO_LUGAR=1   instala na propria pasta
 #   VC_AUTOSTART=N     nao ligar junto com o Windows VC_SEM_ATALHOS=1  VC_NAO_INICIAR=1
 #   VC_NODE_PORTATIL=1 usa o Node.js baixado mesmo se o PC ja tiver um
+#   VC_REDE_SUBSTITUIR=TROCAR  maquina que ja tem dados: troca pelos do central (com backup)
 #   VC_REDE_ENDERECO, VC_REDE_SENHA, VC_REDE_NOME  entra na rede de bancos sem perguntas (VC_REDE_ENDERECO=nao: maquina independente)
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
@@ -192,6 +193,9 @@ if (-not (Select-String -Path $envFile -Pattern '^SUPABASE_AUTH_JWT_SECRET=' -Qu
 # cmd junta as mensagens de aviso (stderr) como texto comum, para nao aparecerem em vermelho como se fossem erro
 cmd.exe /c "`"$cli`" start -x imgproxy,logflare,vector,supavisor 2>&1" | Where-Object { "$_" -notmatch '^\s*\{' -and "$_" -notmatch 'KEY|SECRET|recommend|getting-started|WARN|deprecated' }
 if ($LASTEXITCODE -ne 0) { Falha 'O banco de dados nao iniciou. Veja as mensagens acima (o Docker esta ligado? tem internet?).' }
+# Maquina que ja tinha o sistema: aplica as mudancas novas do banco (os dados ficam)
+cmd.exe /c "`"$cli`" migration up >nul 2>&1"
+if ($LASTEXITCODE -ne 0) { Falha 'Nao foi possivel aplicar as mudancas novas no banco de dados. Nada foi apagado.' }
 $st = (cmd.exe /c "`"$cli`" status -o env 2>nul") -join "`n"
 $anon = ([regex]::Match($st, 'ANON_KEY="?([^"\r\n]+)')).Groups[1].Value
 $service = ([regex]::Match($st, 'SERVICE_ROLE_KEY="?([^"\r\n]+)')).Groups[1].Value
@@ -216,22 +220,46 @@ Ok 'Site pronto'
 Passo 7 'Rede de bancos e conta do administrador'
 $temAdmin = (docker exec $db psql -U postgres -At -c "select count(*) from public.profiles where role = 'admin' and status = 'ACTIVE'") -as [int]
 $naRede = (docker exec $db psql -U postgres -At -c "select (enabled and role = 'filial')::int from sync.state") -as [int]
-if ($temAdmin -eq 0 -and $naRede -ne 1) {
-    # Maquina nova: pode virar mais um banco de uma rede que ja existe (endereco da principal + senha da rede).
+$naRedeAntes = $naRede
+# O central de uma rede (com senha da rede criada ou outras maquinas) nao vira reserva por aqui.
+$ehCentral = (docker exec $db psql -U postgres -At -c "select (s.enabled and s.role = 'central' and ((select senha_hash is not null from sync.rede) or exists (select 1 from sync.nodes n where n.node <> s.node and not n.removido)))::int from sync.state s") -as [int]
+if ($naRede -ne 1 -and $ehCentral -ne 1 -and -not ($temAdmin -gt 0 -and $env:VC_ADMIN_EMAIL -and -not $env:VC_REDE_ENDERECO)) {
+    # Banco reserva: guarda a copia completa do central e segura o sistema quando ele cai (endereco do central + senha da rede).
     $end = $env:VC_REDE_ENDERECO
     if (-not $end -and $env:VC_ADMIN_EMAIL) { $end = 'nao' }   # instalacao automatica sem rede
     if (-not $end) {
-        Info 'Esta maquina vai ser mais um ponto de uma rede de bancos que ja existe (outra unidade da empresa)?'
-        Info 'Se sim, digite o endereco da maquina principal (ex.: https://nome.ts.net). Se nao, so aperte Enter.'
-        $end = (Read-Host '      Endereco da principal').Trim()
+        Info 'O que esta maquina vai ser?'
+        Info '  1 = BANCO RESERVA: copia do banco central, que segura o sistema quando ele cair'
+        Info '  2 = BANCO CENTRAL ou sistema separado (dados proprios)'
+        $op = ''
+        while ($op -notmatch '^[12]$') { $op = "$(Read-Host '      Digite 1 ou 2')".Trim() }
+        if ($op -eq '2') { $end = 'nao' }
+        else {
+            Info 'No computador central, abra Configuracoes > Sincronizar Dados: la esta o endereco dele e onde a TI cria a senha da rede.'
+            while (-not $end) { $end = "$(Read-Host '      Endereco do central (ex.: https://nome.ts.net) ou N para desistir')".Trim() }
+        }
     }
     if ($end -and $end -notmatch '^(?i:n|nao)$') {
         $end = $end.TrimEnd('/')
         if ($end -notmatch '^https?://') { $end = "https://$end" }
         $nomeMaq = $env:VC_REDE_NOME
-        if (-not $nomeMaq) { $nomeMaq = (Read-Host '      Nome desta maquina (ex.: Filial Campinas)').Trim() }
+        if (-not $nomeMaq) { $nomeMaq = "$(Read-Host '      Nome desta maquina (ex.: Reserva)')".Trim() }
+        # Ja era um sistema separado: os dados dela dao lugar aos do central, com backup antes.
+        $substituir = $false; $podeEntrar = $true
+        if ($temAdmin -gt 0) {
+            Aviso 'Esta maquina ja tem dados e contas proprios. Para virar reserva, eles dao lugar aos dados do central.'
+            Info 'Antes, uma copia de seguranca dos dados daqui fica guardada na pasta backups.'
+            $conf = if ($env:VC_REDE_SUBSTITUIR) { $env:VC_REDE_SUBSTITUIR } else { Read-Host '      Digite TROCAR para continuar (ou so Enter para desistir)' }
+            if ("$conf".Trim() -ceq 'TROCAR') {
+                $pastaBk = Join-Path $raiz 'backups'; New-Item -ItemType Directory -Force $pastaBk | Out-Null
+                $arqBk = Join-Path $pastaBk "antes-de-entrar-na-rede-$(Get-Date -Format 'yyyyMMddHHmmss').sql"
+                cmd.exe /c "docker exec $db pg_dumpall -U postgres > `"$arqBk`" 2>nul"
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path $arqBk) -or (Get-Item $arqBk).Length -lt 10000) { Aviso 'Nao consegui fazer o backup, entao nada foi trocado.'; $podeEntrar = $false }
+                else { $substituir = $true; Ok "Backup guardado em $arqBk" }
+            } else { $podeEntrar = $false }
+        }
         $entrou = $false
-        for ($t = 1; $t -le 3 -and -not $entrou; $t++) {
+        for ($t = 1; $podeEntrar -and $t -le 3 -and -not $entrou; $t++) {
             if ($env:VC_REDE_SENHA) { $senhaRede = $env:VC_REDE_SENHA } else {
                 $sr = Read-Host '      Senha da rede (quem sabe e a TI)' -AsSecureString
                 $senhaRede = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sr))
@@ -239,12 +267,12 @@ if ($temAdmin -eq 0 -and $naRede -ne 1) {
             try {
                 $corpo = @{ senha = $senhaRede; nome = $nomeMaq; url = '' } | ConvertTo-Json -Compress
                 $r = Invoke-RestMethod -Method Post -Uri "$end/__sync/entrar" -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($corpo)) -TimeoutSec 30
-                $cfg = (@{ node = $r.node; node_key = $r.key; central_url = $end; central_node = $r.central_node; machine_name = $r.name; limites = $r.limites } | ConvertTo-Json -Compress -Depth 5).Replace("'", "''")
+                $cfg = (@{ node = $r.node; node_key = $r.key; central_url = $end; central_node = $r.central_node; machine_name = $r.name; limites = $r.limites; substituir = $substituir } | ConvertTo-Json -Compress -Depth 5).Replace("'", "''")
                 $saida = "select public.sync_entrar_configurar('$cfg'::jsonb) ->> 'limpou_exemplos';" | docker exec -i $db psql -U postgres -At -v ON_ERROR_STOP=1 2>&1
-                if ($LASTEXITCODE -ne 0) { Aviso "A principal aceitou, mas nao consegui ligar a rede aqui: $saida"; break }
+                if ($LASTEXITCODE -ne 0) { Aviso "O central aceitou, mas nao consegui ligar a rede aqui: $saida"; break }
                 $entrou = $true
-                Ok "Esta maquina entrou na rede como `"$($r.name)`" (maquina $($r.node)). Os dados da principal chegam assim que o sistema ligar."
-                Info 'Entre no sistema com a MESMA conta que voce usa na principal (as contas chegam junto com os dados).'
+                Ok "Esta maquina entrou na rede como `"$($r.name)`" (maquina $($r.node)). Os dados do central chegam assim que o sistema ligar."
+                Info 'Entre no sistema com a MESMA conta que voce usa no central (as contas chegam junto com os dados).'
                 # Abre a porta desta maquina para a rede (link pela internet do Tailscale, vale para outras contas do Tailscale).
                 $tsExe = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
                 if (Test-Path $tsExe) {
@@ -259,23 +287,32 @@ if ($temAdmin -eq 0 -and $naRede -ne 1) {
                         Info 'Entre no Tailscale nesta maquina e, em Configuracoes > Sincronizar Dados, clique em "Abrir a porta desta maquina".'
                     }
                 } else {
-                    Info 'Sem Tailscale: esta maquina envia e recebe dados, mas as outras nao conseguem chamar ela. Instale o Tailscale para ela virar um ponto completo da malha.'
+                    Aviso 'Falta o Tailscale: sem ele esta maquina copia os dados, mas os celulares NAO conseguem usar ela quando o central cair.'
+                    Info 'Instale por https://tailscale.com/download/windows, entre na conta e, no sistema, use Configuracoes > Sincronizar Dados > Abrir a porta desta maquina.'
+                    if (-not $env:VC_REDE_SENHA) { Start-Process 'https://tailscale.com/download/windows' }
                 }
             } catch {
                 $msg = $null
-                try { $msg = ($_.ErrorDetails.Message | ConvertFrom-Json).error } catch { }
-                if (-not $msg) { $msg = "Nao consegui falar com a principal em $end (confira o endereco e a internet)." }
+                try {
+                    $txt = "$($_.ErrorDetails.Message)"
+                    if (-not $txt -and $_.Exception.Response) {
+                        $fluxo = $_.Exception.Response.GetResponseStream(); if ($fluxo.CanSeek) { $fluxo.Position = 0 }
+                        $txt = (New-Object IO.StreamReader($fluxo, [Text.Encoding]::UTF8)).ReadToEnd()
+                    }
+                    if ($txt) { $msg = ($txt | ConvertFrom-Json).error }
+                } catch { }
+                if (-not $msg) { $msg = "Nao consegui falar com o central em $end (confira o endereco e a internet)." }
                 Aviso $msg
                 if ($env:VC_REDE_SENHA) { break }
             }
             $senhaRede = $null; $corpo = $null
         }
-        if (-not $entrou) { Aviso 'Esta maquina segue como sistema independente. Para entrar na rede depois: Configuracoes > Sincronizar Dados > Entrar numa rede de bancos.' }
+        if (-not $entrou) { Aviso 'Esta maquina segue como sistema independente. Para virar reserva depois: Configuracoes > Sincronizar Dados > Tornar esta maquina um banco reserva (ou rode o INSTALAR de novo).' }
         else { $naRede = 1 }
     }
 }
-if ($naRede -eq 1 -and $temAdmin -eq 0) {
-    Ok 'Maquina da rede de bancos: as contas vem da principal. Entre com a mesma conta de la.'
+if ($naRede -eq 1 -and ($temAdmin -eq 0 -or $naRedeAntes -ne 1)) {
+    Ok 'Banco reserva: as contas vem do central. Entre com a mesma conta de la.'
 } elseif ($temAdmin -gt 0) {
     Ok 'Ja existe um administrador. Entre com a conta que voce ja tem.'
 } else {
@@ -345,6 +382,11 @@ Write-Host '  - Celulares: no sistema, Configuracoes > Rede e celulares'
 Write-Host '  - O sistema liga sozinho quando o computador liga.'
 if ($raiz -ne $raizOrigem) { Write-Host "  - A pasta baixada ja pode ser apagada; o sistema esta em $raiz" }
 if ($env:VC_NAO_INICIAR -ne '1') {
+    # Servidor antigo deste sistema ainda aberto: fecha, para abrir ja com a versao nova.
+    Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object {
+        $pr = Get-CimInstance Win32_Process -Filter "ProcessId=$_" -ErrorAction SilentlyContinue
+        if ($pr.CommandLine -match 'offline\.mjs') { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1 }
+    }
     Start-Process "$env:WINDIR\System32\wscript.exe" -ArgumentList "`"$vbs`" abrir"
     Write-Host ''
     Write-Host '  Abrindo o sistema no navegador (aguarde ate 1 minuto)...'

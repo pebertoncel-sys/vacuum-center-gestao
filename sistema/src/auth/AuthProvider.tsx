@@ -4,6 +4,7 @@ import { bancoNoAr, contaSalva, entraDireto, esquecerEntrada, guardarSessao, ses
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, unwrap } from '@/lib/supabase';
+import { definirPessoaDaRede, esquecerPasse, guardarRede, reservaAtiva, tentarVoltar } from '@/lib/reserva';
 import type { MyAccess, Permission } from '@/types/domain';
 
 interface AuthContextValue {
@@ -114,6 +115,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { parar = true; window.clearInterval(t); };
   }, [offline, session]);
 
+  // Banco reserva: guarda o passe e os endereços enquanto o banco está no ar, e volta para o central quando ele estiver em dia.
+  const idDaSessao = session?.user.id;
+  useEffect(() => {
+    if (!idDaSessao) return;
+    const guardar = async () => {
+      const { data, error } = await supabase.rpc('rede_passe');
+      if (!error) guardarRede(idDaSessao, data as Parameters<typeof guardarRede>[1]);
+    };
+    void guardar();
+    const t = window.setInterval(() => void guardar(), 60 * 60_000);
+    return () => window.clearInterval(t);
+  }, [idDaSessao]);
+  useEffect(() => {
+    const trocou = async () => {
+      if (sessaoGuardada()) await supabase.auth.refreshSession().catch(() => undefined);
+      void queryClient.invalidateQueries();
+      window.dispatchEvent(new Event('vc-com-conexao'));   // envia o que estiver na fila
+    };
+    const t = window.setInterval(() => { if (reservaAtiva()) void tentarVoltar(); }, 15_000);
+    if (reservaAtiva()) void tentarVoltar();
+    window.addEventListener('vc-rede', trocou);
+    return () => { window.clearInterval(t); window.removeEventListener('vc-rede', trocou); };
+  }, [queryClient]);
+
   const sessaoEfetiva = session ?? (offline ? sessaoLocal(offline) : null);
   const userId = sessaoEfetiva?.user.id;
   definirUsuarioDados(userId ?? null);   // antes de qualquer consulta desta pessoa
@@ -149,7 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Saída automática (inatividade): os dados ficam no aparelho para a pessoa poder entrar mesmo com o banco fora.
       // "Sair" pelo botão: apaga os dados dela deste aparelho, a não ser que ela tenha salvado a conta aqui
       // (aí só "Remover conta" apaga; senão a conta salva não abriria sem o banco).
-      if (!reason && !contaSalva(quem)) { await limparDadosOffline(quem); if (quem) esquecerEntrada(quem); }
+      if (!reason && !contaSalva(quem)) { esquecerPasse(quem); await limparDadosOffline(quem); if (quem) esquecerEntrada(quem); }
     },
     [queryClient, session, offline],
   );
@@ -161,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const guardada = sessaoDaConta(pessoa.id);
     let chave = '';
     try { const v = JSON.parse(guardada ?? 'null'); chave = (v?.currentSession ?? v)?.refresh_token ?? ''; } catch { /* sessão ilegível */ }
+    definirPessoaDaRede(pessoa.id);
     if (await bancoNoAr()) {
       if (!chave) return 'senha';
       const { data, error } = await supabase.auth.refreshSession({ refresh_token: chave });

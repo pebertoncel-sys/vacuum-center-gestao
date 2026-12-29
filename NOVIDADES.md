@@ -4,6 +4,10 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 29/12/2026
+- **Banco reserva**: outra máquina pode guardar a cópia completa do banco central. Se o central cair, o app passa sozinho para ela, sem pedir senha, e volta quando ele voltar, levando tudo o que foi feito.
+- **Instalador**: pergunta se a máquina vai ser **1 = banco reserva** ou **2 = central/sistema separado**. Quem já instalou separado pode rodar o INSTALAR de novo e escolher 1 (faz backup antes de trocar os dados).
+- **Sincronizar Dados**: botão **Tornar banco reserva**; os arquivos anexados também são copiados entre as máquinas.
+- **Corrigido**: na primeira cópia, as contas de acesso podiam não chegar à outra máquina.
 - **Vincular o Gmail dos convites pelo app**: em **Meu perfil › E-mail que envia os convites**, quem pode convidar vincula, testa, troca ou desvincula a conta do Google. A senha de app é conferida na hora e guardada cifrada.
 - **Atualização**: o serviço de convites carrega a versão nova sozinho depois de atualizar.
 
