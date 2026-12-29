@@ -38,7 +38,8 @@ export async function conferirConta(c: ContaEmail): Promise<MailResult> {
   try { await conexao(GMAIL.host, GMAIL.port, c.email, c.senha).verify(); return { ok: true }; } catch (e) { return { ok: false, error: motivo(e, c.email) }; }
 }
 
-export async function sendMail(to: string, subject: string, html: string, text: string): Promise<MailResult> {
+/** Conta que envia: a vinculada em Meu perfil; sem ela, a configuração antiga (Configurações › E-mail e SMTP_PASSWORD). */
+async function remetente() {
   // Conta vinculada em Meu perfil; sem ela, a configuração antiga (Configurações › E-mail e SMTP_PASSWORD).
   const lida = await lerConta();
   const conta = lida && lida !== 'ilegivel' ? lida : null;
@@ -48,16 +49,32 @@ export async function sendMail(to: string, subject: string, html: string, text: 
   const fromEmail = conta?.email ?? await getSetting<string>('smtp.from_email', '');
   const fromName = await getSetting<string>('smtp.from_name', 'Vacuum Center');
   const pass = conta?.senha ?? Deno.env.get('SMTP_PASSWORD') ?? '';
+  // Valores provisórios da instalação: é o mesmo que não ter conta.
+  const falta = !host || !user || !pass || !fromEmail || pass === 'nao-configurada' || /@exemplo\.com$/i.test(user);
+  return { host, port, user, fromEmail, fromName, pass, falta };
+}
+const SEM_CONTA = 'Nenhuma conta de e-mail vinculada. Vincule uma em Meu perfil.';
+const semEnvio = () => Deno.env.get('DEV_LOG_MAIL') === 'true';
 
-  if (!host || !user || !pass || !fromEmail) {
+/** O envio de e-mails está funcionando? (entra na conta sem enviar nada) */
+export async function conferirEnvio(): Promise<MailResult> {
+  const r = await remetente();
+  if (r.falta) return semEnvio() ? { ok: true } : { ok: false, error: SEM_CONTA };
+  try { await conexao(r.host, r.port, r.user, r.pass).verify(); return { ok: true }; } catch (e) { return { ok: false, error: motivo(e, r.user) }; }
+}
+
+export async function sendMail(to: string, subject: string, html: string, text: string): Promise<MailResult> {
+  const { host, port, user, fromEmail, fromName, pass, falta } = await remetente();
+
+  if (falta) {
     // Somente desenvolvimento local: com DEV_LOG_MAIL=true o e-mail é impresso no
     // terminal das funções (inclui o link do convite) em vez de enviado.
     // Nunca defina DEV_LOG_MAIL em produção.
-    if (Deno.env.get('DEV_LOG_MAIL') === 'true') {
+    if (semEnvio()) {
       console.log(`\n=== [DEV_LOG_MAIL] E-mail para ${to} ===\nAssunto: ${subject}\n\n${text}\n=== fim ===\n`);
       return { ok: true };
     }
-    return { ok: false, error: 'Nenhuma conta de e-mail vinculada. Vincule uma em Meu perfil.' };
+    return { ok: false, error: SEM_CONTA };
   }
 
   try {
@@ -67,6 +84,23 @@ export async function sendMail(to: string, subject: string, html: string, text: 
     console.error('Falha SMTP', e instanceof Error ? e.message : e);
     return { ok: false, error: motivo(e, user) };
   }
+}
+
+export function recuperarEmail(link: string) {
+  const text = `Recebemos uma solicitação para redefinir a senha da sua conta no sistema da Vacuum Center.\n\n` +
+    `Crie a nova senha pelo link abaixo (uso único, vale por 1 hora):\n${link}\n\nSe você não fez esta solicitação, ignore este e-mail: sua senha continua a mesma.`;
+  const html = `<!doctype html><html lang="pt-BR"><body style="font-family:Arial,sans-serif;color:#1f2937;background:#f3f4f6;padding:24px">
+  <table role="presentation" width="100%" style="max-width:560px;margin:auto;background:#fff;border-radius:8px;padding:32px">
+    <tr><td>
+      <p style="font-size:13px;letter-spacing:.08em;color:#b45309;font-weight:bold;margin:0">VACUUM CENTER</p>
+      <h1 style="font-size:20px;margin:8px 0 16px">Redefinição de senha</h1>
+      <p>Recebemos uma solicitação para redefinir a senha da sua conta.</p>
+      <p style="margin:24px 0"><a href="${escapeHtml(link)}" style="background:#1e3a5f;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold">Criar nova senha</a></p>
+      <p style="font-size:13px;color:#6b7280">O link é de uso único e expira em 1 hora.</p>
+      <p style="font-size:13px;color:#6b7280">Se você não fez esta solicitação, ignore este e-mail: sua senha continua a mesma.</p>
+    </td></tr>
+  </table></body></html>`;
+  return { subject: 'Redefinição de senha — Vacuum Center', html, text };
 }
 
 export function inviteEmail(opts: { name: string; role: string; link: string; expiresAt: string }) {

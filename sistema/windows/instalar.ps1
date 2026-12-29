@@ -12,6 +12,7 @@
 #   VC_PASTA_DESTINO   outra pasta de instalacao     VC_NO_LUGAR=1   instala na propria pasta
 #   VC_AUTOSTART=N     nao ligar junto com o Windows VC_SEM_ATALHOS=1  VC_NAO_INICIAR=1
 #   VC_NODE_PORTATIL=1 usa o Node.js baixado mesmo se o PC ja tiver um
+#   VC_TAILSCALE=N     nao oferece o Tailscale
 #   VC_REDE_SUBSTITUIR=TROCAR  maquina que ja tem dados: troca pelos do central (com backup)
 #   VC_REDE_ENDERECO, VC_REDE_SENHA, VC_REDE_NOME  entra na rede de bancos sem perguntas (VC_REDE_ENDERECO=nao: maquina independente)
 $ErrorActionPreference = 'Continue'
@@ -182,14 +183,12 @@ if (-not (Test-Path $envFile)) {
 } elseif (-not (Select-String -Path $envFile -Pattern '^SMTP_USER=' -Quiet)) {
     Add-Content -Path $envFile -Value "`r`nSMTP_USER=nao-configurado@exemplo.com"
 }
-# Chaves do banco so deste computador (as padrao do Supabase sao iguais em qualquer instalacao)
-if (-not (Select-String -Path $envFile -Pattern '^SUPABASE_AUTH_JWT_SECRET=' -Quiet)) {
-    $jaTinhaBanco = [bool](cmd.exe /c "docker volume ls -q 2>nul" | Where-Object { $_ -like 'supabase_db_vacuum-center-gestao*' })
-    if (-not $jaTinhaBanco) {
-        function Aleatorio([int]$n) { $b = New-Object byte[] $n; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) }
-        Add-Content -Path $envFile -Value "`r`nSUPABASE_AUTH_JWT_SECRET=$(Aleatorio 32)`r`nSUPABASE_AUTH_SECRET_KEY=sb_secret_$(Aleatorio 16)`r`nSUPABASE_AUTH_PUBLISHABLE_KEY=sb_publishable_$(Aleatorio 16)"
-    }
-}
+# Chaves do banco so deste computador (as padrao do Supabase sao iguais em qualquer instalacao).
+# Criadas antes de ligar: senao o banco reinicia logo depois de abrir e ninguem consegue entrar enquanto isso.
+$chavesNovas = "$(& $nodeExe (Join-Path $proj 'chaves.mjs'))" -match 'NOVAS'
+if ($LASTEXITCODE -ne 0) { Falha 'Nao foi possivel criar as chaves do banco.' }
+# Banco de uma instalacao anterior ainda ligado com outras chaves: desliga para ligar com as novas (os dados ficam).
+if ($chavesNovas) { cmd.exe /c "`"$cli`" stop >nul 2>&1" }
 # cmd junta as mensagens de aviso (stderr) como texto comum, para nao aparecerem em vermelho como se fossem erro
 cmd.exe /c "`"$cli`" start -x imgproxy,logflare,vector,supavisor 2>&1" | Where-Object { "$_" -notmatch '^\s*\{' -and "$_" -notmatch 'KEY|SECRET|recommend|getting-started|WARN|deprecated' }
 if ($LASTEXITCODE -ne 0) { Falha 'O banco de dados nao iniciou. Veja as mensagens acima (o Docker esta ligado? tem internet?).' }
@@ -273,24 +272,6 @@ if ($naRede -ne 1 -and $ehCentral -ne 1 -and -not ($temAdmin -gt 0 -and $env:VC_
                 $entrou = $true
                 Ok "Esta maquina entrou na rede como `"$($r.name)`" (maquina $($r.node)). Os dados do central chegam assim que o sistema ligar."
                 Info 'Entre no sistema com a MESMA conta que voce usa no central (as contas chegam junto com os dados).'
-                # Abre a porta desta maquina para a rede (link pela internet do Tailscale, vale para outras contas do Tailscale).
-                $tsExe = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
-                if (Test-Path $tsExe) {
-                    $fun = (& $tsExe funnel --bg 5173 2>&1 | Out-String)
-                    $linkAut = [regex]::Match($fun, 'https://login\.tailscale\.com/\S+').Value
-                    if ($linkAut) {
-                        Aviso "Para as outras maquinas chegarem nesta, autorize o link pela internet na conta do Tailscale: $linkAut"
-                        Info 'Depois, em Configuracoes > Sincronizar Dados, clique em "Abrir a porta desta maquina".'
-                    } elseif ($LASTEXITCODE -eq 0) {
-                        Ok 'Porta desta maquina aberta pelo link do Tailscale (as outras maquinas da rede chegam aqui).'
-                    } else {
-                        Info 'Entre no Tailscale nesta maquina e, em Configuracoes > Sincronizar Dados, clique em "Abrir a porta desta maquina".'
-                    }
-                } else {
-                    Aviso 'Falta o Tailscale: sem ele esta maquina copia os dados, mas os celulares NAO conseguem usar ela quando o central cair.'
-                    Info 'Instale por https://tailscale.com/download/windows, entre na conta e, no sistema, use Configuracoes > Sincronizar Dados > Abrir a porta desta maquina.'
-                    if (-not $env:VC_REDE_SENHA) { Start-Process 'https://tailscale.com/download/windows' }
-                }
             } catch {
                 $msg = $null
                 try {
@@ -314,7 +295,11 @@ if ($naRede -ne 1 -and $ehCentral -ne 1 -and -not ($temAdmin -gt 0 -and $env:VC_
 if ($naRede -eq 1 -and ($temAdmin -eq 0 -or $naRedeAntes -ne 1)) {
     Ok 'Banco reserva: as contas vem do central. Entre com a mesma conta de la.'
 } elseif ($temAdmin -gt 0) {
-    Ok 'Ja existe um administrador. Entre com a conta que voce ja tem.'
+    Ok 'Este computador ja tinha o sistema: os dados e as contas continuam. Entre com a conta que voce ja tem:'
+    docker exec $db psql -U postgres -At -c "select email from public.profiles where role = 'admin' and status = 'ACTIVE' order by created_at limit 5" | ForEach-Object { Info "  $_" }
+    if (-not $env:VC_ADMIN_EMAIL -and "$(Read-Host '      Nao lembra a senha? Digite S para criar outra (ou so Enter)')" -match '^\s*[sS]') {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $base 'redefinir-senha.ps1')
+    }
 } else {
     Info 'Crie a sua conta para entrar no sistema (as outras pessoas voce convida depois, la dentro).'
     $email = $env:VC_ADMIN_EMAIL; $nome = $env:VC_ADMIN_NOME; $senha = $env:VC_ADMIN_SENHA
@@ -339,6 +324,16 @@ if ($naRede -eq 1 -and ($temAdmin -eq 0 -or $naRedeAntes -ne 1)) {
     docker exec $db psql -U postgres -q -v ON_ERROR_STOP=1 -c "insert into public.profiles (id, email, full_name, role, status, approved_at) values ('$($u.id)', lower('$($u.email)'), '$nomeSql', 'admin', 'ACTIVE', now()) on conflict (id) do update set role = 'admin', status = 'ACTIVE'"
     if ($LASTEXITCODE -ne 0) { Falha 'A conta foi criada, mas nao foi possivel torna-la administradora.' }
     Ok "Conta criada: $($u.email)"
+}
+
+# Tailscale: link da internet, para abrir o sistema fora daqui e para as maquinas da rede se encontrarem
+if ($env:VC_TAILSCALE -ne 'N' -and -not $env:VC_ADMIN_EMAIL -and -not $env:VC_REDE_SENHA) {
+    Write-Host ''
+    Info 'Acesso pela internet (Tailscale, gratuito): e o que deixa os celulares abrirem o sistema de qualquer lugar'
+    Info 'e o que liga o banco reserva ao central.'
+    if ("$(Read-Host '      Ativar agora? (Enter = sim, N = depois)')" -notmatch '^\s*[nN]') {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $base 'tailscale.ps1')
+    } else { Info 'Para ativar depois: Configuracoes > Rede e celulares.' }
 }
 
 # Protecao: o banco e o painel do Supabase nao podem ser acessados por outros aparelhos da rede
@@ -390,4 +385,5 @@ if ($env:VC_NAO_INICIAR -ne '1') {
     Start-Process "$env:WINDIR\System32\wscript.exe" -ArgumentList "`"$vbs`" abrir"
     Write-Host ''
     Write-Host '  Abrindo o sistema no navegador (aguarde ate 1 minuto)...'
+    Write-Host '  - Esqueceu a senha? Use o REDEFINIR SENHA, na pasta do sistema.'
 }

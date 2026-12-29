@@ -11,7 +11,8 @@ import { createHash, randomInt } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { qrSvg, qrTerminal } from './qr.mjs';
-import { cabecalhosDaResposta, credenciais, criarLimite, limitesDoLogin, limparEndereco, linhasDeChave, novaAssinatura, politica, ASSINATURA_PADRAO, SEGREDO_PADRAO } from './porteiro.mjs';
+import { cabecalhosDaResposta, credenciais, criarLimite, limitesDoLogin, limparEndereco, politica, ASSINATURA_PADRAO, SEGREDO_PADRAO } from './porteiro.mjs';
+import { criarChaves } from './chaves.mjs';
 
 const PORT = Number(process.env.VC_PORT) || 5173;
 const API = { host: '127.0.0.1', port: Number(process.env.VC_API_PORT) || 55321 };
@@ -27,18 +28,6 @@ async function ready() {
 // O Supabase local vem com chaves iguais em todas as instalações do mundo. Aqui cada computador cria as
 // suas (em supabase/.env, que não vai para o GitHub) e, se o banco ainda estiver com as padrão, reinicia
 // uma vez para trocá-las. Os dados não mudam, e ninguém precisa entrar de novo.
-const ENV_BANCO = 'supabase/.env';
-const ARQ_ASSINATURA = '.vc/chave-login.json';   // assina os logins; fora do GitHub e mantida nas atualizações
-async function criarChaves() {
-  if (!existsSync(ARQ_ASSINATURA)) {
-    await mkdir('.vc', { recursive: true });
-    await writeFile(ARQ_ASSINATURA, novaAssinatura());
-    spawnSync('icacls', [resolve(ARQ_ASSINATURA), '/inheritance:r', '/grant:r', `${process.env.USERNAME}:F`], { stdio: 'ignore', windowsHide: true });
-  }
-  const atual = await readFile(ENV_BANCO, 'utf8').catch(() => '');
-  const novas = linhasDeChave(atual);
-  if (novas) await writeFile(ENV_BANCO, `${atual}${atual && !atual.endsWith('\n') ? '\r\n' : ''}${novas}\r\n`);
-}
 await criarChaves().catch((e) => console.error(`Não consegui criar as chaves do banco: ${e.message}`));
 const containers = (filtro = []) => spawnSync('docker', ['ps', '-a', '--filter', `label=com.supabase.cli.project=${PROJECT}`, ...filtro, '--format', '{{.Names}}'],
   { encoding: 'utf8', timeout: 20000, windowsHide: true }).stdout ?? '';
@@ -186,10 +175,11 @@ function allowedHost(host = '') {
 }
 
 // ---------- Tailscale: rede privada (app no aparelho) e link https público (Funnel) ----------
-const TS_EXE = [process.env.ProgramFiles && join(process.env.ProgramFiles, 'Tailscale', 'tailscale.exe'), 'tailscale']
-  .filter(Boolean).find((c) => c === 'tailscale' || existsSync(c));
+// Procurado a cada uso: o Tailscale pode ser instalado com o sistema já aberto.
+const TS_PASTA = process.env.ProgramFiles ? join(process.env.ProgramFiles, 'Tailscale', 'tailscale.exe') : '';
+const tsExe = () => (TS_PASTA && existsSync(TS_PASTA) ? TS_PASTA : 'tailscale');
 function ts(args, timeout = 15000) {
-  const r = spawnSync(TS_EXE, args, { encoding: 'utf8', timeout, windowsHide: true });
+  const r = spawnSync(tsExe(), args, { encoding: 'utf8', timeout, windowsHide: true });
   return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim(), error: r.error };
 }
 function tailscaleInfo() {
@@ -226,6 +216,39 @@ function corpoInteiro(req, max) {
     req.on('end', () => ok(Buffer.concat(p))); req.on('close', () => ok(null));
   });
 }
+/**
+ * "Esqueci minha senha": sai pela mesma conta de e-mail dos convites (Meu perfil). A resposta é igual exista
+ * ou não a conta; só avisa quando o envio de e-mails não funciona neste sistema.
+ */
+async function recuperarSenha(req, res, ip) {
+  const erro = (status, error_code, msg) => sendJson(res, status, { code: status, error_code, msg });
+  const corpo = await corpoInteiro(req, 5000);
+  let email = ''; try { email = String(JSON.parse(corpo?.toString('utf8') ?? '')?.email ?? '').trim().toLowerCase(); } catch { /* recusado abaixo */ }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) return erro(422, 'validation_failed', 'E-mail inválido.');
+  const limites = [[`r:${ip}`, 6], [`re:${email}`, 4]];
+  if (limite.estourou(limites)) return sendJson(res, 429, MUITAS);
+  limite.anotar(limites.map(([k]) => k));
+  // O link do e-mail pode ser aberto em outro aparelho: vale o endereço da internet; sem ele, o que a pessoa está usando.
+  let usado = null; try { usado = new URL(new URL(req.url, 'http://x').searchParams.get('redirect_to')); } catch { /* sem endereço */ }
+  if (usado && !allowedHost(usado.host)) usado = null;
+  const local = !usado || ['localhost', '127.0.0.1'].includes(usado.hostname);
+  const base = linkDosEmails ?? (local ? meuEndereco() ?? `http://localhost:${PORT}` : usado.origin);
+  const service = chavesDoBanco()?.service;
+  const r = service && await fetch(`http://${API.host}:${API.port}/functions/v1/invitations`, {
+    method: 'POST', headers: { apikey: service, authorization: `Bearer ${service}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'recuperar_senha', email, destino: `${base}/redefinir-senha` }), signal: AbortSignal.timeout(45_000),
+  }).then(async (x) => ({ ok: x.ok, ...(await x.json().catch(() => ({}))) })).catch(() => null);
+  if (r?.ok) return sendJson(res, 200, {});
+  // Banco reserva sem conta de e-mail própria: outra máquina da rede envia (a senha nova chega aqui pela sincronização).
+  if (!req.headers['x-vc-rede']) for (const url of enderecosDaRede) {
+    const foi = await fetch(`${url}/auth/v1/recover?redirect_to=${encodeURIComponent(`${url}/redefinir-senha`)}`, {
+      method: 'POST', headers: { apikey: String(req.headers.apikey ?? ''), 'content-type': 'application/json', 'x-vc-rede': '1' }, body: JSON.stringify({ email }), signal: AbortSignal.timeout(45_000),
+    }).then((x) => x.ok, () => false);
+    if (foi) return sendJson(res, 200, {});
+  }
+  console.error(`[${new Date().toLocaleTimeString('pt-BR')}] Recuperação de senha: ${r?.error ?? 'o serviço de e-mail não respondeu.'}`);
+  return erro(422, 'email_indisponivel', 'Este sistema não está conseguindo enviar e-mails agora.');
+}
 async function proxy(req, res, ip) {
   const caminho = (req.url ?? '').split('?')[0];
   const cred = credenciais(req.headers, chavesDoBanco()?.anon);
@@ -233,20 +256,19 @@ async function proxy(req, res, ip) {
   // Repassa só o que interessa; o endereço de quem pediu é sempre o verdadeiro.
   const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !/^(x-forwarded-|x-real-ip|forwarded$|tailscale-|authorization$|apikey$|cookie$)/.test(k)));
   Object.assign(headers, cred, { host: `${API.host}:${API.port}`, 'x-forwarded-for': ip });
-  let corpo = null, chavesLimite = null, soErros = true;
+  let corpo = null, chavesLimite = null;
   if (req.method === 'POST' && caminho === '/auth/v1/token' && /[?&]grant_type=password(&|$)/.test(req.url ?? '')) {
     corpo = await corpoInteiro(req, 20_000);
     if (!corpo) return res.headersSent ? undefined : sendJson(res, 413, { error: 'Pedido grande demais.' });
     let email = ''; try { email = String(JSON.parse(corpo.toString('utf8'))?.email ?? '').trim().toLowerCase(); } catch { /* o banco recusa */ }
     chavesLimite = limitesDoLogin(ip, email);
-  } else if (req.method === 'POST' && caminho === '/auth/v1/recover') { chavesLimite = [[`r:${ip}`, 6]]; soErros = false; }
+  } else if (req.method === 'POST' && caminho === '/auth/v1/recover') return recuperarSenha(req, res, ip);
   else if (req.method === 'POST' && caminho === '/functions/v1/accept-invitation') chavesLimite = [[`c:${ip}`, 20]];
   if (chavesLimite && limite.estourou(chavesLimite)) return sendJson(res, 429, MUITAS);
-  if (chavesLimite && !soErros) limite.anotar(chavesLimite.map(([k]) => k));
   if (corpo) { delete headers['transfer-encoding']; headers['content-length'] = String(corpo.length); }
   const up = request({ ...API, method: req.method, path: limparEndereco(req.url ?? '/'), headers }, (r) => {
     const st = r.statusCode ?? 502;
-    if (chavesLimite && soErros) {
+    if (chavesLimite) {
       if (st >= 400 && st < 500) limite.anotar(chavesLimite.map(([k]) => k));
       else if (st < 300) limite.limpar([chavesLimite[0][0]]);
     }
@@ -370,7 +392,7 @@ let religandoLink = false;
 let avisouSemConta = false;
 let linkDosEmails = null;
 async function vigiarLinkPublico() {
-  if (religandoLink || !TS_EXE) return;
+  if (religandoLink) return;
   const info = tailscaleInfo();
   if (!info.instalado) return;
   // Links dos convites: na partida o link público pode ainda não ter subido, e ficava valendo o endereço da rede interna.
@@ -392,7 +414,7 @@ async function vigiarLinkPublico() {
     return;
   }
   religandoLink = true;
-  const p = spawn(TS_EXE, ['funnel', '--bg', String(PORT)], { windowsHide: true, stdio: 'ignore' });
+  const p = spawn(tsExe(), ['funnel', '--bg', String(PORT)], { windowsHide: true, stdio: 'ignore' });
   const fim = setTimeout(() => p.kill(), 30000);
   p.on('close', () => {
     clearTimeout(fim); religandoLink = false;
@@ -558,17 +580,33 @@ async function admin(req, res, ip) {
   if (path === '/__vc/internet' && req.method === 'POST') {
     const { acao } = await readBody(req);
     const info = tailscaleInfo();
+    // Abre na tela deste computador a janela que instala, entra na conta e liga o link.
+    if (acao === 'instalar') {
+      const script = join(BASE, 'tailscale.ps1');
+      if (!existsSync(script)) return sendJson(res, 404, { error: 'Instale o Tailscale por https://tailscale.com/download/windows.' });
+      const p = spawn('cmd.exe', ['/d', '/s', '/c', `"start "Tailscale" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${script}" -Porta ${PORT} -Janela"`], { windowsVerbatimArguments: true, windowsHide: true, detached: true, stdio: 'ignore' });
+      const abriu = await new Promise((r) => { p.on('error', () => r(false)); p.on('spawn', () => r(true)); });
+      p.unref();
+      return sendJson(res, abriu ? 200 : 500, abriu ? { message: 'Abri uma janela no computador do sistema. Siga o que ela pedir: autorizar o Windows e entrar na conta do Tailscale.' } : { error: 'Não consegui abrir a janela de instalação.' });
+    }
     if (!info.instalado) return sendJson(res, 404, { error: 'Instale o Tailscale neste computador primeiro.' });
     if (acao === 'entrar') {
+      // Só pausado: volta sem pedir a conta de novo.
+      if (info.estado === 'Stopped') ts(['up', '--timeout=8s'], 15000);
+      let novo = tailscaleInfo();
+      if (novo.estado === 'Running') return sendJson(res, 200, { message: 'Tailscale conectado.' });
       const r = ts(['login', '--timeout=8s'], 15000);
-      const link = (r.out.match(/https:\/\/login\.tailscale\.com\/\S+/) ?? [])[0] ?? tailscaleInfo().loginUrl;
-      return sendJson(res, 200, link ? { link, message: 'Abra o link para entrar na sua conta Tailscale.' } : { message: 'Conectado.' });
+      novo = tailscaleInfo();
+      const link = (r.out.match(/https:\/\/login\.tailscale\.com\/\S+/) ?? [])[0] ?? novo.loginUrl;
+      if (novo.estado === 'Running') return sendJson(res, 200, { message: 'Tailscale conectado.' });
+      if (link) return sendJson(res, 200, { link, message: 'Abra o link que apareceu na tela para entrar na sua conta Tailscale.' });
+      return sendJson(res, 500, { error: 'O Tailscale não respondeu. Abra o Tailscale pelo menu Iniciar deste computador e tente de novo.' });
     }
     if (acao === 'ligar') {
       if (info.estado !== 'Running') return sendJson(res, 400, { error: 'Entre na conta do Tailscale primeiro.' });
       const r = ts(['funnel', '--bg', String(PORT)], 20000);
       const link = (r.out.match(/https:\/\/login\.tailscale\.com\/\S+/) ?? [])[0];
-      if (link) return sendJson(res, 200, { link, message: 'Autorize o link público na sua conta Tailscale (abra o link) e clique de novo em Ativar.' });
+      if (link) return sendJson(res, 200, { link, message: 'Falta autorizar na sua conta Tailscale: abra o link que apareceu na tela, confirme e clique de novo em Ativar.' });
       const novo = tailscaleInfo();
       if (novo.publico) {
         await lembrarLinkPublico(true);

@@ -4,6 +4,11 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 29/12/2026
+- **Corrigido - entrar logo após instalar**: o sistema reiniciava o banco nos primeiros minutos e ninguém conseguia entrar. Agora o login funciona assim que ele abre.
+- **Corrigido - "Esqueci minha senha"**: o e-mail sai pelo mesmo Gmail vinculado em **Meu perfil**. Se o envio não funcionar, a tela avisa em vez de dizer que deu certo. No banco reserva, o pedido é enviado pelo central.
+- **REDEFINIR SENHA**: novo arquivo na pasta do sistema para criar uma senha nova direto no computador, sem e-mail. O instalador também oferece.
+- **Tailscale**: o instalador e **Configurações › Rede e celulares** instalam, entram na conta e ligam o link da internet, mostrando na tela o que falta autorizar.
+- **Mais rápido para abrir**: o servidor liga antes do hotspot.
 - **Banco reserva**: outra máquina pode guardar a cópia completa do banco central. Se o central cair, o app passa sozinho para ela, sem pedir senha, e volta quando ele voltar, levando tudo o que foi feito.
 - **Instalador**: pergunta se a máquina vai ser **1 = banco reserva** ou **2 = central/sistema separado**. Quem já instalou separado pode rodar o INSTALAR de novo e escolher 1 (faz backup antes de trocar os dados).
 - **Sincronizar Dados**: botão **Tornar banco reserva**; os arquivos anexados também são copiados entre as máquinas.

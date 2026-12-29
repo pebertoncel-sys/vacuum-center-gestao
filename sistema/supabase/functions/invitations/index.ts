@@ -6,9 +6,9 @@
 // E-mail que envia os convites (Meu perfil): email_estado, email_vincular { email, senha }, email_testar, email_desvincular
 
 import { EMAIL_RE, HttpError, UUID_RE, fromDbError, handler, json, requireString } from '../_shared/http.ts';
-import { admin, audit, getSetting, requirePermission } from '../_shared/supabase.ts';
+import { admin, audit, ehServico, getSetting, requirePermission } from '../_shared/supabase.ts';
 import { generateToken, sha256Hex } from '../_shared/tokens.ts';
-import { conferirConta, inviteEmail, sendMail } from '../_shared/mail.ts';
+import { conferirConta, conferirEnvio, inviteEmail, recuperarEmail, sendMail } from '../_shared/mail.ts';
 import { guardarConta, lerConta } from '../_shared/conta-email.ts';
 import { ROLES } from '../_shared/roles.ts';
 
@@ -27,8 +27,34 @@ async function deliver(inv: { id: string; email: string; full_name: string; role
   return { ...result, link: result.ok ? undefined : link };
 }
 
+/** Só o servidor deste computador chama (com a chave de serviço, que nunca é aceita vinda de fora). */
+async function recuperarSenha(req: Request, body: Record<string, unknown>) {
+  const email = requireString(body, 'email', { max: 254 }).toLowerCase();
+  const destino = requireString(body, 'destino', { max: 300 });
+  // Falha de envio aparece igual para qualquer e-mail digitado, exista ou não a conta.
+  const envio = await conferirEnvio();
+  if (!envio.ok) throw new HttpError(422, envio.error);
+  const enviar = async () => {
+    const { data: p } = await admin.from('profiles').select('id, status').ilike('email', email.replace(/[\\%_]/g, '\\$&')).maybeSingle();
+    if (p?.status !== 'ACTIVE') return;
+    const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email });
+    if (error || !data.properties?.hashed_token) { console.error('Recuperação de senha: link não gerado', error?.code); return; }
+    const m = recuperarEmail(`${destino}?token_hash=${encodeURIComponent(data.properties.hashed_token)}&type=recovery`);
+    const r = await sendMail(email, m.subject, m.html, m.text);
+    if (!r.ok) console.error('Recuperação de senha: e-mail não enviado', r.error);
+    await audit(p.id, 'auth.recuperar_senha', 'profiles', p.id, { delivered: r.ok });
+  };
+  // Continua depois da resposta: o tempo não revela se a conta existe.
+  (globalThis as unknown as { EdgeRuntime: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime.waitUntil(enviar().catch((e) => console.error('Recuperação de senha', e)));
+  return json(req, 200, {});
+}
+
 Deno.serve(
   handler(async (req, body) => {
+    if (body.action === 'recuperar_senha') {
+      if (!(await ehServico(req))) throw new HttpError(403, 'Você não tem permissão para esta ação.');
+      return await recuperarSenha(req, body);
+    }
     const access = await requirePermission(req, 'users.manage');
     const actor = access.profile.id;
     const action = body.action;

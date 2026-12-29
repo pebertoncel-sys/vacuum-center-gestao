@@ -47,6 +47,15 @@ export async function requirePermission(req: Request, permission: string): Promi
   return access;
 }
 
+/** O pedido veio com a chave de serviço deste banco? Quem confere é o próprio serviço de login (só ela abre a área de administração). */
+export async function ehServico(req: Request): Promise<boolean> {
+  const authorization = req.headers.get('Authorization') ?? '';
+  if (!authorization.startsWith('Bearer ')) return false;
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users?per_page=1`, { headers: { Authorization: authorization, apikey: ANON_KEY } }).catch(() => null);
+  await r?.body?.cancel();
+  return r?.ok === true;
+}
+
 export async function getSetting<T>(key: string, fallback: T): Promise<T> {
   const { data } = await admin.from('system_settings').select('value').eq('key', key).maybeSingle();
   return (data?.value as T) ?? fallback;

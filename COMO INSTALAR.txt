@@ -10,7 +10,12 @@ VACUUM CENTER GESTAO - COMO INSTALAR
        central: Configuracoes > Sincronizar Dados > crie a SENHA DA REDE e copie o endereco.
    2 = BANCO CENTRAL ou sistema separado.
 5. So no banco central: digite seu e-mail, nome e uma senha (minimo 12 caracteres).
-6. Pronto! Use o icone "Vacuum Center" na Area de Trabalho.
+6. Tailscale (acesso pela internet e banco reserva): aperte Enter para ativar, clique em SIM no Windows
+   e entre na conta na pagina que abrir.
+7. Pronto! Use o icone "Vacuum Center" na Area de Trabalho.
+
+Esqueceu a senha? No computador do sistema, de dois cliques em REDEFINIR SENHA.
+Para o "Esqueci minha senha" e os convites mandarem e-mail: entre no sistema e vincule um Gmail em Meu perfil.
 
 Deu erro? De dois cliques em INSTALAR de novo: continua de onde parou e nao apaga nada.
 Pediu senha de administrador? Chame quem cuida dos computadores da empresa.

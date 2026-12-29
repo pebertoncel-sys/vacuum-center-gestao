@@ -53,14 +53,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 Log 'Docker pronto.'
 
-# 2) Hotspot Movel (o Wi-Fi do PC pode demorar a conectar depois do login)
-for ($i = 0; $i -lt 6; $i++) {
-    $saida = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $base 'hotspot.ps1') ligar 2>&1
-    if ($LASTEXITCODE -eq 0) { Log 'Hotspot ligado.'; break }
-    Log "Hotspot ainda nao ligou: $($saida | Select-Object -First 1)"; Start-Sleep -Seconds 20
-}
-
-# 3) Banco + servidor (offline.mjs sobe o Supabase se precisar)
+# 2) Banco + servidor (offline.mjs sobe o Supabase se precisar)
 if ($pacote -and -not (ServidorLigado)) {
     # Pacote sem internet: sobe o banco sem os servicos cujas imagens nao vem no pacote.
     Log 'Iniciando o banco...'
@@ -78,9 +71,16 @@ if (-not (ServidorLigado)) {
 }
 if (-not (ServidorLigado)) { Log 'Servidor nao subiu. Veja logs\servidor-erros.log.'; Notificar 'Vacuum Center' 'O servidor nao iniciou. Veja a pasta logs.'; exit 1 }
 Log 'Servidor ligado na porta 5173.'
+if ($AbrirNavegador) { Start-Process 'http://localhost:5173' }
+
+# 3) Hotspot Movel, depois do servidor para nao atrasar a abertura (o Wi-Fi do PC pode demorar a conectar depois do login)
+for ($i = 0; $i -lt 6; $i++) {
+    $saida = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $base 'hotspot.ps1') ligar 2>&1
+    if ($LASTEXITCODE -eq 0) { Log 'Hotspot ligado.'; break }
+    Log "Hotspot ainda nao ligou: $($saida | Select-Object -First 1)"; Start-Sleep -Seconds 20
+}
 
 # 4) Pagina de acesso para celulares (endereco, Wi-Fi e QR code)
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $base 'pagina-acesso.ps1') | ForEach-Object { Log $_ }
 
 Notificar 'Vacuum Center ligado' 'Celulares: conecte no Wi-Fi do hotspot e abra http://192.168.137.1:5173 (icone "Vacuum Center - Celulares").'
-if ($AbrirNavegador) { Start-Process 'http://localhost:5173' }

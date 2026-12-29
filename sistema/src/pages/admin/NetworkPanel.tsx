@@ -130,6 +130,7 @@ export function NetworkPanel() {
   const qc = useQueryClient();
   const toast = useToast();
   const [verSenha, setVerSenha] = useState(false);
+  const [linkTs, setLinkTs] = useState<string | null>(null);
   const [modo, setModo] = useState<'internet' | 'local' | null>(null);
   const q = useQuery({ queryKey: ['rede-local'], queryFn: () => api<Rede>('rede'), enabled: offline, refetchInterval: 10000 });
 
@@ -139,8 +140,10 @@ export function NetworkPanel() {
     onError: (e: Error) => toast.error(e.message),
   });
   const internet = useMutation({
-    mutationFn: (acao: 'entrar' | 'ligar' | 'desligar') => api<{ message?: string; link?: string }>('internet', { acao }),
+    mutationFn: (acao: 'instalar' | 'entrar' | 'ligar' | 'desligar') => api<{ message?: string; link?: string }>('internet', { acao }),
     onSuccess: (r) => {
+      // O navegador costuma bloquear a janela aberta depois da espera: o link também fica na tela.
+      setLinkTs(r.link ?? null);
       if (r.link) window.open(r.link, '_blank', 'noopener');
       if (r.message) toast.success(r.message);
       qc.invalidateQueries({ queryKey: ['rede-local'] });
@@ -282,10 +285,16 @@ export function NetworkPanel() {
 
             <Card bodyClassName="p-4 sm:p-5" className="lg:col-span-2" title={<span className="inline-flex items-center gap-2"><Globe className="h-4 w-4" /> Acesso de qualquer lugar (internet)</span>}
               actions={d.internet.instalado ? <Badge tone={d.internet.estado === 'Running' ? 'success' : 'warning'}>{d.internet.estado === 'Running' ? 'Tailscale conectado' : 'Tailscale desconectado'}</Badge> : <Badge tone="neutral">Não instalado</Badge>}>
+              {linkTs && !d.internet.publico && (
+                <Alert tone="warning" title="Falta um passo na sua conta do Tailscale">
+                  Abra <a className="break-all font-mono underline" href={linkTs} target="_blank" rel="noreferrer">{linkTs}</a>, confirme e volte aqui.
+                </Alert>
+              )}
               {!d.internet.instalado ? (
                 <Alert tone="info" title="Instale o Tailscale neste computador">
                   Com o Tailscale (gratuito, tailscale.com), este computador vira a “nuvem” da empresa: celulares, tablets e outros computadores
-                  acessam o sistema de qualquer internet. Depois de instalar, volte aqui.
+                  acessam o sistema de qualquer internet. O botão abre a instalação na tela do computador do sistema.
+                  <div className="mt-3"><Button icon={<Download className="h-4 w-4" />} loading={internet.isPending} onClick={() => internet.mutate('instalar')}>Instalar o Tailscale</Button></div>
                 </Alert>
               ) : d.internet.estado !== 'Running' ? (
                 <div className="space-y-3">
