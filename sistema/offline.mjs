@@ -7,7 +7,7 @@ import { createServer, request } from 'node:http';
 import { readFile, writeFile, mkdir, rm, readdir, stat, statfs } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { qrSvg, qrTerminal } from './qr.mjs';
@@ -116,9 +116,26 @@ function religarPecasParadas() {
   console.log(`[${new Date().toLocaleTimeString('pt-BR')}] ${ids.length} parte(s) do sistema estavam paradas: religando.`);
   spawnSync('docker', ['start', ...ids], { timeout: 120000, windowsHide: true, stdio: 'ignore' });
 }
+// As funções (convites e e-mail) só leem o código novo quando reiniciam: depois de uma atualização, reinicia só essa peça, uma vez.
+const ARQ_FUNCOES = '.vc/funcoes.txt';
+let conferindoFuncoes = false;
+async function recarregarFuncoes() {
+  if (conferindoFuncoes) return;
+  conferindoFuncoes = true;
+  try {
+    const h = createHash('sha256');
+    for (const f of (await readdir('supabase/functions', { recursive: true })).filter((n) => /\.(ts|json)$/.test(n)).sort()) h.update(f).update(await readFile(join('supabase/functions', f)));
+    const atual = h.digest('hex');
+    if (atual === (await readFile(ARQ_FUNCOES, 'utf8').catch(() => '')).trim()) return;
+    const p = spawn('docker', ['restart', `supabase_edge_runtime_${PROJECT}`], { windowsHide: true, stdio: 'ignore' });
+    const ok = await new Promise((r) => { p.on('error', () => r(false)); p.on('close', (c) => r(c === 0)); });
+    if (ok) { await writeFile(ARQ_FUNCOES, atual); console.log('Convites e e-mail: versão nova carregada.'); }
+  } catch (e) { console.error(`Não consegui recarregar as funções: ${e.message}`); } finally { conferindoFuncoes = false; }
+}
+if (bancoNoAr) void recarregarFuncoes();
 async function vigiarBanco() {
   const ok = await ready();
-  if (ok && !bancoNoAr) { chaves = null; setTimeout(() => void trocarChaves(), 1000); }
+  if (ok && !bancoNoAr) { chaves = null; void recarregarFuncoes(); setTimeout(() => void trocarChaves(), 1000); }
   if (ok !== bancoNoAr) console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Banco ${ok ? 'de volta no ar.' : 'fora do ar: tentando religar.'}`);
   bancoNoAr = ok;
   if (ok) { bancoCaiuEm = null; religarPecasParadas(); return; }

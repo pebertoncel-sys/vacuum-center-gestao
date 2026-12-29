@@ -1,5 +1,6 @@
 import nodemailer from 'npm:nodemailer@6.9.16';
 import { getSetting } from './supabase.ts';
+import { type ContaEmail, lerConta } from './conta-email.ts';
 
 // Observação: as Edge Functions do Supabase bloqueiam saída nas portas 25 e
 // 587. Use SMTPS na porta 465 ou um provedor com API HTTP.
@@ -19,13 +20,34 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
+const GMAIL = { host: 'smtp.gmail.com', port: 465 };
+const conexao = (host: string, port: number, user: string, pass: string) => nodemailer.createTransport({
+  host, port, secure: port === 465, auth: { user, pass }, requireTLS: true, tls: { minVersion: 'TLSv1.2' },
+  connectionTimeout: 15_000, greetingTimeout: 15_000,
+});
+/** Mensagem clara para quem está convidando. */
+function motivo(e: unknown, user: string): string {
+  const erro = e instanceof Error ? e.message : 'Falha no envio';
+  // 535/534: o servidor recusou a senha de quem envia (não tem a ver com o destinatário).
+  if (/\b53[45]\b|Invalid login/i.test(erro)) return `O Google recusou a senha da conta que envia os convites (${user}). Crie uma senha de app nova e vincule a conta em Meu perfil.`;
+  if (/ECONN|ETIMEDOUT|ENOTFOUND|EDNS|timeout/i.test(erro)) return 'Não consegui falar com o servidor de e-mail. Verifique a internet deste computador e tente de novo.';
+  return erro;
+}
+/** Entra na conta sem enviar nada, para só vincular o que funciona. */
+export async function conferirConta(c: ContaEmail): Promise<MailResult> {
+  try { await conexao(GMAIL.host, GMAIL.port, c.email, c.senha).verify(); return { ok: true }; } catch (e) { return { ok: false, error: motivo(e, c.email) }; }
+}
+
 export async function sendMail(to: string, subject: string, html: string, text: string): Promise<MailResult> {
-  const host = await getSetting<string>('smtp.host', '');
-  const port = await getSetting<number>('smtp.port', 465);
-  const user = await getSetting<string>('smtp.username', '');
-  const fromEmail = await getSetting<string>('smtp.from_email', '');
+  // Conta vinculada em Meu perfil; sem ela, a configuração antiga (Configurações › E-mail e SMTP_PASSWORD).
+  const lida = await lerConta();
+  const conta = lida && lida !== 'ilegivel' ? lida : null;
+  const host = conta ? GMAIL.host : await getSetting<string>('smtp.host', '');
+  const port = conta ? GMAIL.port : await getSetting<number>('smtp.port', 465);
+  const user = conta?.email ?? await getSetting<string>('smtp.username', '');
+  const fromEmail = conta?.email ?? await getSetting<string>('smtp.from_email', '');
   const fromName = await getSetting<string>('smtp.from_name', 'Vacuum Center');
-  const pass = Deno.env.get('SMTP_PASSWORD') ?? '';
+  const pass = conta?.senha ?? Deno.env.get('SMTP_PASSWORD') ?? '';
 
   if (!host || !user || !pass || !fromEmail) {
     // Somente desenvolvimento local: com DEV_LOG_MAIL=true o e-mail é impresso no
@@ -35,26 +57,15 @@ export async function sendMail(to: string, subject: string, html: string, text: 
       console.log(`\n=== [DEV_LOG_MAIL] E-mail para ${to} ===\nAssunto: ${subject}\n\n${text}\n=== fim ===\n`);
       return { ok: true };
     }
-    return { ok: false, error: 'SMTP não configurado (Administração > Configurações e secret SMTP_PASSWORD)' };
+    return { ok: false, error: 'Nenhuma conta de e-mail vinculada. Vincule uma em Meu perfil.' };
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: { user, pass },
-      requireTLS: true,
-      tls: { minVersion: 'TLSv1.2' },
-    });
-    await transporter.sendMail({ from: `"${fromName}" <${fromEmail}>`, to, subject, html, text });
+    await conexao(host, port, user, pass).sendMail({ from: `"${fromName}" <${fromEmail}>`, to, subject, html, text });
     return { ok: true };
   } catch (e) {
-    console.error('Falha SMTP', e);
-    const erro = e instanceof Error ? e.message : 'Falha no envio';
-    // 535: o servidor de e-mail recusou a senha de quem envia (não tem a ver com o destinatário).
-    if (/\b535\b|Invalid login/i.test(erro)) return { ok: false, error: `O e-mail que envia os convites (${user}) recusou a senha. Gere uma senha de app nova e configure o envio de novo.` };
-    return { ok: false, error: erro };
+    console.error('Falha SMTP', e instanceof Error ? e.message : e);
+    return { ok: false, error: motivo(e, user) };
   }
 }
 

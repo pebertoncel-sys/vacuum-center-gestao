@@ -18,6 +18,7 @@ import { Alert, QueryState } from '@/components/ui/Feedback';
 import { useToast } from '@/components/ui/Toast';
 import { aparelhoMovel, CartaoContaSalva } from '@/components/layout/ContaSalva';
 import { CartaoCopiaOffline } from '@/components/layout/CopiaOffline';
+import { CartaoEmailConvites } from './CartaoEmailConvites';
 import { MeuPonto } from '@/pages/funcionarios/ponto/MeuPonto';
 
 interface MyProfile {
@@ -116,6 +117,8 @@ export function ProfilePage() {
           </div>
         )}
       </QueryState>
+
+      {access?.permissions.includes('users.manage') && <div className="mt-6 grid gap-6 lg:grid-cols-2"><CartaoEmailConvites /></div>}
 
       {(aparelhoMovel() || access?.permissions.includes('inventory.read')) && (
         <div className="mt-6 grid gap-6 lg:grid-cols-2">

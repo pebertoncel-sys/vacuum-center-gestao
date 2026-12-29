@@ -3,6 +3,10 @@
 Lista das atualizações publicadas. O sistema instalado confere esta página do GitHub
 em **Configurações › Atualizações › Verificar agora**.
 
+## 29/12/2026
+- **Vincular o Gmail dos convites pelo app**: em **Meu perfil › E-mail que envia os convites**, quem pode convidar vincula, testa, troca ou desvincula a conta do Google. A senha de app é conferida na hora e guardada cifrada.
+- **Atualização**: o serviço de convites carrega a versão nova sozinho depois de atualizar.
+
 ## 28/12/2026
 - **Convite por link**: quando o e-mail do convite não sai, aparece o link para copiar ou mandar pelo WhatsApp (também em **Reenviar**), com o motivo da falha em português.
 - **Corrigido**: o link dos convites por e-mail podia ir com o endereço interno da rede, que não abre de fora da empresa.

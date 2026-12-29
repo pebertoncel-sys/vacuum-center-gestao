@@ -3,11 +3,13 @@
 //   { action: "create", email, full_name, role, customer_id?, is_sector_lead? }
 //   { action: "resend", invitation_id }
 //   { action: "revoke", invitation_id }
+// E-mail que envia os convites (Meu perfil): email_estado, email_vincular { email, senha }, email_testar, email_desvincular
 
 import { EMAIL_RE, HttpError, UUID_RE, fromDbError, handler, json, requireString } from '../_shared/http.ts';
 import { admin, audit, getSetting, requirePermission } from '../_shared/supabase.ts';
 import { generateToken, sha256Hex } from '../_shared/tokens.ts';
-import { inviteEmail, sendMail } from '../_shared/mail.ts';
+import { conferirConta, inviteEmail, sendMail } from '../_shared/mail.ts';
+import { guardarConta, lerConta } from '../_shared/conta-email.ts';
 import { ROLES } from '../_shared/roles.ts';
 
 
@@ -30,6 +32,34 @@ Deno.serve(
     const access = await requirePermission(req, 'users.manage');
     const actor = access.profile.id;
     const action = body.action;
+
+    if (action === 'email_estado') {
+      const { data } = await admin.from('email_conexao').select('email, vinculado_em, profiles(full_name)').maybeSingle();
+      const quem = data?.profiles as unknown as { full_name: string } | null;
+      return json(req, 200, { email: data?.email ?? null, em: data?.vinculado_em ?? null, por: quem?.full_name ?? null, ilegivel: data ? (await lerConta()) === 'ilegivel' : false });
+    }
+    if (action === 'email_vincular') {
+      const conta = { email: requireString(body, 'email', { max: 254 }).toLowerCase(), senha: requireString(body, 'senha', { max: 100 }).replace(/\s/g, '') };
+      if (!EMAIL_RE.test(conta.email)) throw new HttpError(400, 'E-mail inválido');
+      if (!/^[a-z]{16}$/i.test(conta.senha)) throw new HttpError(400, 'A senha de app do Google tem 16 letras.');
+      const teste = await conferirConta(conta);
+      if (!teste.ok) throw new HttpError(422, teste.error);
+      if (!(await guardarConta(conta, actor))) throw new HttpError(500, 'A conta funciona, mas não consegui guardá-la. Tente de novo.');
+      await audit(actor, 'email.vincular', 'email_conexao', null, { email: conta.email });
+      return json(req, 200, { message: 'Conta vinculada. Os convites já saem por ela.' });
+    }
+    if (action === 'email_testar') {
+      const r = await sendMail(access.profile.email, 'Teste — Vacuum Center Gestão Industrial',
+        '<p>Este é um e-mail de teste. Os convites estão saindo normalmente.</p>', 'Este é um e-mail de teste. Os convites estão saindo normalmente.');
+      if (!r.ok) throw new HttpError(422, r.error);
+      return json(req, 200, { message: `E-mail de teste enviado para ${access.profile.email}.` });
+    }
+    if (action === 'email_desvincular') {
+      const { error } = await admin.from('email_conexao').delete().eq('id', true);
+      if (error) throw fromDbError(error);
+      await audit(actor, 'email.desvincular', 'email_conexao', null);
+      return json(req, 200, { message: 'Conta desvinculada.' });
+    }
 
     if (action === 'create') {
       const email = requireString(body, 'email', { max: 254 }).toLowerCase();
