@@ -4,6 +4,9 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 29/12/2026
+- **As outras máquinas agora se atualizam sozinhas**: quem instalou pelo ZIP recebe a versão nova do GitHub sem precisar clicar (faz backup antes). Para desligar: Configurações › Atualizações.
+- **Atualizar a reserva pelo central**: em Sincronizar Dados aparece a versão de cada máquina, um aviso quando ela está antiga e o botão "Atualizar esta máquina".
+- **Corrigido - versão "Desconhecida"**: o ZIP do GitHub agora diz qual versão é, inclusive ao instalar de novo por cima.
 - **Prioridade dos servidores**: o app usa sempre o primeiro da lista que estiver no ar. O **central é sempre o primeiro**; se ele cair, passa sozinho para o 2º, depois para o 3º, e assim por diante, e retorna quando um da frente voltar. A ordem das reservas é escolhida em **Configurações › Sincronizar Dados**.
 - **Troca em poucos segundos**, sem recarregar a página e sem pedir a senha. Quem abre pelo endereço de uma reserva também usa o central enquanto ele estiver no ar.
 - **Corrigido - o app caía junto com o central**: um pedido sem resposta fazia a página recarregar e virar a tela de erro do navegador.

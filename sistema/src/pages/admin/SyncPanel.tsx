@@ -25,6 +25,7 @@ interface Sync {
   nodes: { node: string; name: string; url: string | null; last_seen: string | null; last_ip: string | null; created_at: string; removido: boolean; eu: boolean }[];
   servidores?: { no: string; nome: string; url: string | null; central: boolean; eu: boolean }[];
   copias?: Record<string, { em: string; tabelas: number; registros: number; dif: { tabela: string; aqui: number; la: number }[] }>;
+  versoes?: Record<string, string | null>; versao_github?: string | null;
   backup?: { ultimo: { nome: string; em: string; bytes: number } | null; quantidade: number; erro: string | null };
   conflicts: Conflito[]; sugestao_endereco: string | null; tailscale: string | null; link_publico: string | null;
 }
@@ -98,6 +99,7 @@ export function SyncPanel() {
     onSuccess: () => done({ message: 'Ordem salva. Vale para todos os aparelhos.' }), onError: fail,
   });
   const recopiar = useMutation({ mutationFn: (node: string) => api<{ message: string }>('sync/recopiar', { node }), onSuccess: done, onError: fail });
+  const atualizar = useMutation({ mutationFn: (node: string) => api<{ message: string }>('sync/atualizar', { node }), onSuccess: done, onError: fail });
   const backup = useMutation({ mutationFn: () => api<{ message: string }>('sync/backup', {}), onSuccess: done, onError: fail });
   const resolver = useMutation({ mutationFn: (id: number | null) => api<{ message: string }>('sync/resolve', { id }), onSuccess: done, onError: fail });
 
@@ -273,7 +275,9 @@ export function SyncPanel() {
                 <ol className="space-y-2">
                   {d.servidores.map((s, i, l) => {
                     const mover = (passo: number) => { const o = l.map((x) => x.no); [o[i], o[i + passo]] = [o[i + passo], o[i]]; ordenar.mutate(o); };
-                    const p = peer(s.no), copia = d.copias?.[s.no];
+                    const p = peer(s.no), copia = d.copias?.[s.no], versao = d.versoes?.[s.no];
+                    // Sem versão informada, a máquina já trocou dados mas é de antes desta tela.
+                    const antiga = !s.eu && !p?.last_error && !!d.versoes && s.no in d.versoes && (!versao || (!!d.versao_github && versao !== d.versao_github));
                     return (
                       <li key={s.no} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 px-3 py-2 text-sm">
                         <span className="font-semibold">{i + 1}º</span>
@@ -285,9 +289,12 @@ export function SyncPanel() {
                               ? `Cópia completa: ${copia.registros} registros iguais em ${copia.tabelas} tabelas (conferido às ${new Date(copia.em).toLocaleTimeString('pt-BR')}).`
                               : `Copiando: ${copia.dif.slice(0, 4).map((x) => `${TABELAS[x.tabela] ?? x.tabela} (aqui ${x.aqui}, lá ${x.la})`).join(', ')}${copia.dif.length > 4 ? ` e mais ${copia.dif.length - 4}` : ''}.`}
                           </span>}
+                          {(versao || antiga) && <span className={`block text-xs ${antiga ? 'text-amber-700' : 'text-slate-500'}`}>Versão do sistema: {versao ? versao.slice(0, 7) : 'antiga'}{antiga ? ' — precisa atualizar para copiar tudo e assumir a rede direito.' : ''}</span>}
                           {s.url && !s.url.startsWith('https:') && <span className="block text-xs text-amber-700">Sem link https: os celulares não conseguem usar esta máquina. Abra a porta dela.</span>}
                         </span>
                         {!s.eu && (p?.last_error ? <Badge tone="warning">Fora do ar</Badge> : p?.last_ok ? <Badge tone="success">No ar</Badge> : <Badge tone="neutral">Aguardando</Badge>)}
+                        {antiga && <Button size="sm" variant="secondary" loading={atualizar.isPending && atualizar.variables === s.no}
+                          onClick={() => { if (window.confirm(`Atualizar "${s.nome}" agora? Ela fica fora do ar por 1 ou 2 minutos.`)) atualizar.mutate(s.no); }}>Atualizar esta máquina</Button>}
                         {!s.eu && <Button size="sm" variant="ghost" loading={recopiar.isPending && recopiar.variables === s.no} onClick={() => recopiar.mutate(s.no)}>Copiar tudo de novo</Button>}
                         {s.url && <Button size="sm" variant="ghost" icon={<Copy className="h-4 w-4" />} aria-label={`Copiar o endereço de ${s.nome}`} onClick={() => copiar(s.url!)} />}
                         {!s.central && l.length > 2 && <>

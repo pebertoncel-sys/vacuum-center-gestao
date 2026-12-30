@@ -61,6 +61,7 @@ if ($raiz -ne $raizOrigem) {
     robocopy $origem $proj /E /XD node_modules node logs .git /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
     if ($LASTEXITCODE -ge 8) { Falha "Nao foi possivel copiar os arquivos para $raiz." }
     robocopy (Join-Path $origem 'dist-offline') (Join-Path $proj 'dist-offline') /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+    Copy-Item (Join-Path $origem 'versao-git.txt') $proj -Force -ErrorAction SilentlyContinue   # marca da versao (o robocopy pula arquivo de mesmo tamanho e hora)
     Get-ChildItem $raizOrigem -File | Where-Object { $_.Name -match '\.(cmd|txt|md)$' } | Copy-Item -Destination $raiz -Force
 }
 Get-ChildItem $raiz -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue

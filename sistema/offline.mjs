@@ -750,7 +750,15 @@ async function syncEndpoint(req, res, ip) {
     return res.writeHead(200, { 'content-type': r.headers.get('content-type') ?? 'application/octet-stream' }).end(Buffer.from(await r.arrayBuffer()));
   }
   if (path === '/__sync/contagem') return sendJson(res, 200, { tabelas: await rpc('sync_contagem') });
-  if (path === '/__sync/ping') return sendJson(res, 200, { ok: true });
+  if (path === '/__sync/ping') { anotarVersao(body.node, body.versao); return sendJson(res, 200, { ok: true, versao: versaoRodando }); }
+  // A TI pediu, na tela de outra máquina da rede, para esta se atualizar. O código vem sempre do GitHub.
+  if (path === '/__sync/atualizar') {
+    const u = await verificarAtualizacao();
+    if (u?.erro) return sendJson(res, 400, { error: u.erro });
+    if (!u?.nova) return sendJson(res, 200, { message: 'Essa máquina já está com a última versão.' });
+    try { await aplicarAtualizacao(); } catch (e) { return sendJson(res, 400, { error: e.message }); }
+    return sendJson(res, 200, { message: 'Atualizando a outra máquina. Ela fica fora do ar por 1 ou 2 minutos e volta sozinha.' });
+  }
   return sendJson(res, 404, { error: 'Rota não encontrada.' });
 }
 
@@ -807,7 +815,7 @@ async function trocarCom(url, s, peer, cursor, gravar, completo) {
     if (!r.ok) throw new Error(j.error ?? `Respondeu ${r.status}.`);
     return j;
   };
-  await call('ping', {}, 6000);   // máquina fora do alcance: desiste rápido e tenta a próxima
+  anotarVersao(peer, (await call('ping', { versao: versaoRodando }, 6000)).versao);   // máquina fora do alcance: desiste rápido e tenta a próxima
   // Um registro pode chegar antes daquele de que depende (ex.: a pessoa numa leva e a conta dela na seguinte).
   // Se algo foi recusado e havia mais de uma leva, passa tudo de novo uma vez: o que já entrou é só conferido.
   let push = cursor.push, recusados = 0, levas = 0, repetiu = false;
@@ -1013,6 +1021,7 @@ async function syncAdmin(req, res, path) {
       return sendJson(res, 200, {
         ...status, conflicts,
         servidores: await rpc('rede_servidores').catch(() => []), copias,
+        versoes: { ...versoes, [status.node]: versaoRodando }, versao_github: upd.ultima?.sha ?? null,
         backup: { ultimo: (await automaticos())[0] ?? null, quantidade: (await automaticos()).length, erro: backupErro },
         sugestao_endereco: meuEndereco() ?? (ts ? `http://${ts}:${PORT}` : lan ? `http://${lan.address}:${PORT}` : null),
         tailscale: ts,
@@ -1042,6 +1051,17 @@ async function syncAdmin(req, res, path) {
       return sendJson(res, 200, { ...r, message: p.enabled === true ? 'Sincronização ativada.' : p.enabled === false ? 'Sincronização desativada.' : 'Configuração salva.' });
     }
     if (path === '/__vc/sync/backup') return sendJson(res, 200, { message: `Backup feito: backups\\${await backupAutomatico()}` });
+    if (path === '/__vc/sync/atualizar') {
+      const [s, st] = await Promise.all([rpc('sync_secret'), rpc('sync_status')]);
+      const m = (st.nodes ?? []).find((n) => n.node === body.node && !n.eu && !n.removido);
+      if (!m?.url) return sendJson(res, 400, { error: 'Máquina não encontrada ou sem endereço.' });
+      const r = await fetch(`${m.url.replace(/\/$/, '')}/__sync/atualizar`, { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ node: s.node, key: s.node_key }), signal: AbortSignal.timeout(90_000) }).catch(() => null);
+      if (!r || r.status >= 502) return sendJson(res, 400, { error: 'Essa máquina não respondeu agora.' });
+      if (r.status === 404) return sendJson(res, 400, { error: `A versão de "${m.name}" é antiga e ainda não aceita este pedido. Só desta vez, atualize nela: Configurações › Atualizações › Atualizar agora.` });
+      const j = await r.json().catch(() => ({}));
+      return sendJson(res, r.ok ? 200 : 400, j);
+    }
     if (path === '/__vc/sync/recopiar') {
       if (!/^[A-Z]$/.test(body.node ?? '')) return sendJson(res, 400, { error: 'Máquina inválida.' });
       while (sincronizando) await new Promise((r) => setTimeout(r, 200));
@@ -1109,7 +1129,8 @@ const VC_DIR = resolve('.vc');
 const DEV = existsSync(resolve('..', '.git'));
 const upd = { verificando: false, aplicando: false, ultima: null };
 async function lerJson(f, padrao) { try { return JSON.parse((await readFile(f, 'utf8')).replace(/^\uFEFF/, '')); } catch { return padrao; } }
-const updConfig = () => lerJson(join(VC_DIR, 'atualizacao.json'), { automatico: false, horario: 'sempre' });
+// Instalado pelo ZIP: atualiza sozinho, a não ser que a TI desligue. Na pasta do repositório (git), só quando pedirem.
+const updConfig = async () => ({ automatico: !DEV, horario: 'sempre', ...(await lerJson(join(VC_DIR, 'atualizacao.json'), {})) });
 async function salvarUpdConfig(c) {
   await mkdir(VC_DIR, { recursive: true });
   const f = join(VC_DIR, 'atualizacao.json');
@@ -1124,6 +1145,9 @@ async function versaoInstalada() {
     return { sha: sha || null, data: data || null, mensagem: msg.join('|') || null };
   }
   const v = await lerJson(join(VC_DIR, 'versao.json'), {});
+  // O próprio ZIP do GitHub diz qual versão é (vale também para quem instalou de novo por cima).
+  const [sha, data] = (await readFile('versao-git.txt', 'utf8').catch(() => '')).trim().split('|');
+  if (/^[0-9a-f]{40}$/.test(sha)) return { sha, data: data || null, atualizado_em: v.sha === sha ? v.atualizado_em || null : null };
   return { sha: v.sha || null, data: v.data || null, atualizado_em: v.atualizado_em || null };
 }
 function ghHeaders(token) {
@@ -1214,6 +1238,17 @@ async function aplicarAtualizacao() {
     console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Atualizando para ${u.sha.slice(0, 7)}: o servidor vai reiniciar.`);
   } catch (e) { upd.aplicando = false; throw e; }
 }
+/** Versão que está rodando agora e a das outras máquinas da rede (contada por elas na troca de dados). */
+let versaoRodando = null;
+versaoInstalada().then((v) => { versaoRodando = v.sha; }, () => {});
+const versoes = {}, versoesVistas = new Set();
+function anotarVersao(no, sha) {
+  versoes[no] = typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+  // Outra máquina está com uma versão diferente: confere o GitHub já, sem esperar a próxima hora.
+  if (!versoes[no] || versoes[no] === versaoRodando || versoesVistas.has(versoes[no]) || process.env.VC_SEM_ATUALIZACAO === '1') return;
+  versoesVistas.add(versoes[no]);
+  setTimeout(cicloAtualizacao, 5_000);
+}
 async function cicloAtualizacao() {
   try {
     const cfg = await updConfig();
@@ -1222,7 +1257,8 @@ async function cicloAtualizacao() {
     const hora = new Date().getHours();
     // Não repete sozinho uma versão que já falhou (o administrador pode tentar de novo pela tela).
     const est = await lerJson(join(VC_DIR, 'atualizacao-estado.json'), null);
-    if (est?.situacao === 'erro' && est?.versao === u?.sha) return;
+    // Se nada chegou a ser alterado (Docker ou internet fora na hora), tenta de novo na próxima hora.
+    if (est?.situacao === 'erro' && est?.versao === u?.sha && !/Nada foi alterado/.test(est.erro ?? '')) return;
     if (u?.nova && !u.erro && (cfg.horario !== 'madrugada' || hora < 6)) await aplicarAtualizacao();
   } catch (e) { console.error('Atualização automática:', e.message); }
 }

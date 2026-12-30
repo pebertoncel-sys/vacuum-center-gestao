@@ -109,6 +109,8 @@ function Voltar($motivo) {
 Estado 'Copiando os arquivos novos'
 if (-not (Copiar $Novo $Destino)) { Voltar 'Falha ao copiar os arquivos.' }
 robocopy (Join-Path $Novo 'dist-offline') (Join-Path $Destino 'dist-offline') /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:2 | Out-Null
+# O robocopy pula arquivo de mesmo tamanho e hora: a marca da versao vai sempre.
+Copy-Item (Join-Path $Novo 'versao-git.txt') $Destino -Force -ErrorAction SilentlyContinue
 $raizNova = Split-Path -Parent $Novo
 if (Test-Path (Join-Path $raiz 'INSTALAR.cmd')) {
     Get-ChildItem $raizNova -File | Where-Object { $_.Name -match '\.(cmd|txt|md)$' } | Copy-Item -Destination $raiz -Force
