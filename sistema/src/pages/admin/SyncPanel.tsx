@@ -26,6 +26,7 @@ interface Sync {
   servidores?: { no: string; nome: string; url: string | null; central: boolean; eu: boolean }[];
   copias?: Record<string, { em: string; tabelas: number; registros: number; dif: { tabela: string; aqui: number; la: number }[] }>;
   versoes?: Record<string, string | null>; versao_github?: string | null;
+  limpeza?: { situacao: 'esperando' | 'andamento' | 'feita' | 'erro'; em: string | null; registros: number | null; sobra: number | null; backup: string | null; erro: string | null } | null;
   backup?: { ultimo: { nome: string; em: string; bytes: number } | null; quantidade: number; erro: string | null };
   conflicts: Conflito[]; sugestao_endereco: string | null; tailscale: string | null; link_publico: string | null;
 }
@@ -308,6 +309,20 @@ export function SyncPanel() {
                 <Alert tone="info" className="mt-3" title="Aparelho que nunca abriu o app">
                   Com o central desligado, o endereço dele não abre num navegador novo. Nesse caso, abra o endereço do próximo da lista (botão de copiar). Aparelhos com o app instalado trocam sozinhos.
                 </Alert>
+              </Card>
+            )}
+
+            {d.limpeza && (
+              <Card title={<span className="inline-flex items-center gap-2"><RefreshCw className="h-4 w-4" /> Igual ao central</span>}
+                actions={<Badge tone={{ feita: 'success', erro: 'warning', andamento: 'info', esperando: 'neutral' }[d.limpeza.situacao] as 'success'}>
+                  {{ feita: 'Feito', erro: 'Adiado', andamento: 'Copiando…', esperando: 'Esperando o central' }[d.limpeza.situacao]}</Badge>}>
+                <p className="text-sm text-slate-600">
+                  Toda vez que esta máquina liga e o central está no ar, os dados dela são apagados e dão lugar aos do central. O que foi gravado aqui com o central desligado é enviado a ele antes.
+                  Enquanto o central não responde, nada é apagado e ela funciona como ponto de acesso.
+                  {d.limpeza.em && <> Última vez: <b>{quando(d.limpeza.em)}</b>, {d.limpeza.registros} registros copiados{d.limpeza.sobra ? ` e ${d.limpeza.sobra} que só existiam aqui apagados` : ''}.</>}
+                  {d.limpeza.backup && <> Backup de antes: <span className="break-all font-mono text-xs">{d.limpeza.backup}</span>.</>}
+                </p>
+                {d.limpeza.erro && <Alert tone="warning" className="mt-2" title="Ainda não foi feito; nada foi apagado">{d.limpeza.erro}</Alert>}
               </Card>
             )}
 

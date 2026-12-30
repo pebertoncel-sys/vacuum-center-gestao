@@ -4,6 +4,9 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 29/12/2026
+- **Reserva igual ao central**: toda vez que a reserva liga e o central está no ar, os dados dela são apagados e dão lugar a uma cópia exata do central (com backup antes). Com o central desligado nada é apagado: ela funciona como ponto de acesso.
+- **Vale o dado mais recente**: o que for gravado na reserva com o central desligado (estoque, cadastros, pedidos) é enviado ao central antes de qualquer limpeza. Com a reserva desligada, vale o central.
+- **Corrigido - "Não consegui trocar os dados desta máquina"** ao entrar na rede quando algum setor tinha responsável.
 - **As outras máquinas agora se atualizam sozinhas**: quem instalou pelo ZIP recebe a versão nova do GitHub sem precisar clicar (faz backup antes). Para desligar: Configurações › Atualizações.
 - **Atualizar a reserva pelo central**: em Sincronizar Dados aparece a versão de cada máquina, um aviso quando ela está antiga e o botão "Atualizar esta máquina".
 - **Corrigido - versão "Desconhecida"**: o ZIP do GitHub agora diz qual versão é, inclusive ao instalar de novo por cima.
