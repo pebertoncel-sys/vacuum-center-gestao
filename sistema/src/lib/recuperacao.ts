@@ -6,21 +6,37 @@
 
 const CHAVE = 'vc-recarregou-em';
 
-/** Erro de "arquivo da tela não encontrado" (versão antiga aberta depois de uma atualização). */
+/** Erro de "arquivo da tela não encontrado" (versão antiga aberta depois de uma atualização). Um pedido ao banco que falhou não conta. */
 export function ehErroDeArquivo(e: unknown): boolean {
   const m = e instanceof Error ? `${e.name} ${e.message}` : String(e ?? '');
-  return /dynamically imported module|Importing a module script failed|module script|Failed to fetch|ChunkLoadError|Loading chunk|error loading dynamically|Unable to preload CSS|preload/i.test(m);
+  return /dynamically imported module|Importing a module script failed|module script|ChunkLoadError|Loading chunk|error loading dynamically|Unable to preload CSS|preload/i.test(m);
 }
 
-/** Recarrega a página, no máximo uma vez a cada 20 s (para nunca entrar em ciclo). */
+/**
+ * Recarrega a página, no máximo uma vez a cada 20 s (para nunca entrar em ciclo). Com o servidor fora do ar e sem a cópia
+ * do app no aparelho, recarregar trocaria o app pela tela de erro do navegador: nesse caso continua como está.
+ */
 export function recarregarUmaVez(): boolean {
   try {
     const ultimo = Number(sessionStorage.getItem(CHAVE) || 0);
     if (Date.now() - ultimo < 20_000) return false;
     sessionStorage.setItem(CHAVE, String(Date.now()));
   } catch { /* sem sessionStorage: recarrega mesmo assim */ }
-  window.location.reload();
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) window.location.reload();
+  else void fetch('/', { cache: 'no-store' }).then((r) => { if (r.ok) window.location.reload(); }).catch(() => undefined);
   return true;
+}
+
+/** Aberto por http (Wi-Fi ou hotspot) não há cópia do app no aparelho: carrega já todas as telas, para continuar se o servidor cair. */
+async function carregarTelas() {
+  if ('serviceWorker' in navigator && window.isSecureContext) return;
+  const lista = await fetch('/lista-offline.json').then((r) => (r.ok ? r.json() : [])).catch(() => []) as string[];
+  for (const a of lista) if (/^\/assets\/.+\.(js|css)$/.test(a)) {
+    const l = document.createElement('link');
+    if (a.endsWith('.js')) l.rel = 'modulepreload'; else { l.rel = 'preload'; l.as = 'style'; }
+    l.href = a;
+    document.head.appendChild(l);
+  }
 }
 
 /** Arquivo principal da versão aberta agora (ex.: /assets/index-AbC123.js). */
@@ -47,6 +63,7 @@ let iniciado = false;
 export function iniciarRecuperacao() {
   if (iniciado) return;
   iniciado = true;
+  if (import.meta.env.PROD) window.addEventListener('load', () => { window.setTimeout(() => void carregarTelas(), 2_000); });
 
   // Arquivo de uma tela não carregou (o Vite avisa por este evento)
   window.addEventListener('vite:preloadError', (ev) => {

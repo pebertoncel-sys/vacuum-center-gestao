@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Copy, Download, Eye, EyeOff, Globe, Lock, LogIn, Power, RefreshCw, Smartphone, Wifi } from 'lucide-react';
 import { aparelhoAtual, useInstalarApp } from '@/lib/instalarApp';
 import { PLATAFORMAS } from '@/components/ui/BaixarApp';
+import { noEndereco } from '@/lib/reserva';
 import { supabase } from '@/lib/supabase';
 import { Badge, Card, Table } from '@/components/ui/Data';
 import { Button } from '@/components/ui/Button';
@@ -26,7 +27,7 @@ const offline = import.meta.env.MODE === 'offline';
 /** Chama as rotas de administração do servidor local (offline.mjs), com a sessão do usuário. */
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   const { data } = await supabase.auth.getSession();
-  const res = await fetch(`/__vc/${path}`, {
+  const res = await fetch(noEndereco(`/__vc/${path}`), {   // o login vale no servidor em uso
     method: body ? 'POST' : 'GET',
     headers: {
       'content-type': 'application/json',
@@ -51,7 +52,7 @@ function WifiQr({ chave }: { chave: string }) {
     (async () => {
       try {
         const { data } = await supabase.auth.getSession();
-        const r = await fetch('/__vc/wifi-qr.svg', {
+        const r = await fetch(noEndereco('/__vc/wifi-qr.svg'), {
           headers: { apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, authorization: `Bearer ${data.session?.access_token ?? ''}` },
         });
         if (!r.ok) throw new Error();

@@ -4,7 +4,7 @@ import { bancoNoAr, contaSalva, entraDireto, esquecerEntrada, guardarSessao, ses
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, unwrap } from '@/lib/supabase';
-import { definirPessoaDaRede, esquecerPasse, guardarRede, reservaAtiva, tentarVoltar } from '@/lib/reserva';
+import { definirPessoaDaRede, esquecerPasse, guardarRede, vigiarServidores } from '@/lib/reserva';
 import type { MyAccess, Permission } from '@/types/domain';
 
 interface AuthContextValue {
@@ -115,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { parar = true; window.clearInterval(t); };
   }, [offline, session]);
 
-  // Banco reserva: guarda o passe e os endereços enquanto o banco está no ar, e volta para o central quando ele estiver em dia.
+  // Prioridade dos servidores: guarda o passe e a lista enquanto o banco está no ar, e usa sempre o primeiro que estiver bem.
   const idDaSessao = session?.user.id;
   useEffect(() => {
     if (!idDaSessao) return;
@@ -124,8 +124,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!error) guardarRede(idDaSessao, data as Parameters<typeof guardarRede>[1]);
     };
     void guardar();
-    const t = window.setInterval(() => void guardar(), 60 * 60_000);
-    return () => window.clearInterval(t);
+    const denovo = () => void guardar();
+    const t = window.setInterval(denovo, 10 * 60_000);
+    // Mudou a lista de servidores, trocou de servidor ou a conexão voltou: busca de novo.
+    const quando = ['vc-rede-lista', 'vc-com-conexao'];
+    quando.forEach((e) => window.addEventListener(e, denovo));
+    return () => { window.clearInterval(t); quando.forEach((e) => window.removeEventListener(e, denovo)); };
   }, [idDaSessao]);
   useEffect(() => {
     const trocou = async () => {
@@ -133,10 +137,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void queryClient.invalidateQueries();
       window.dispatchEvent(new Event('vc-com-conexao'));   // envia o que estiver na fila
     };
-    const t = window.setInterval(() => { if (reservaAtiva()) void tentarVoltar(); }, 15_000);
-    if (reservaAtiva()) void tentarVoltar();
     window.addEventListener('vc-rede', trocou);
-    return () => { window.clearInterval(t); window.removeEventListener('vc-rede', trocou); };
+    const parar = vigiarServidores();
+    return () => { parar(); window.removeEventListener('vc-rede', trocou); };
   }, [queryClient]);
 
   const sessaoEfetiva = session ?? (offline ? sessaoLocal(offline) : null);

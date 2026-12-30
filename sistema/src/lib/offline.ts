@@ -8,7 +8,7 @@
  */
 
 import { ACEITA_ID, aplicarPendentes, criadoAqui, efeitoNoSaldo, FUNCOES_FILA, LISTAS, type Linha, type MovimentoAntes, SEM_NUMERO, usaIdNumero } from './pendentes';
-import { anotarEntrada, definirPessoaDaRede, noEndereco, procurarReserva, renovarPeloPasse } from './reserva';
+import { anotarEntrada, definirPessoaDaRede, lugarAtivo, noEndereco, procurarReserva, renovarPeloPasse } from './reserva';
 import { aplicarSaldos, type LancamentoEstoque, type LinhaEstoque, type Recebidos, SEM_RECEBIDOS } from './compartilhar';
 
 const FILA = 'vc-fila';
@@ -220,8 +220,15 @@ function fetchComPrazo(input: RequestInfo | URL, init: RequestInit | undefined, 
     else externo.addEventListener('abort', () => ctrl.abort(externo.reason), { once: true });
   }
   const t = window.setTimeout(() => ctrl.abort(new DOMException('Tempo esgotado', 'TimeoutError')), ms);
-  return fetch(typeof input === 'string' || input instanceof URL ? noEndereco(String(input)) : input, { ...init, signal: ctrl.signal }).finally(() => window.clearTimeout(t));
+  // O servidor caiu e o app já passou para outro: não fica esperando a resposta que não vem.
+  const caiu = () => ctrl.abort(new DOMException('O servidor caiu', 'AbortError'));
+  window.addEventListener('vc-rede-caiu', caiu);
+  return fetch(typeof input === 'string' || input instanceof URL ? noEndereco(String(input)) : input, { ...init, signal: ctrl.signal })
+    .finally(() => { window.clearTimeout(t); window.removeEventListener('vc-rede-caiu', caiu); });
 }
+
+/** O pedido falhou: há outro servidor para tentar? (já trocou enquanto esperava, ou troca agora) */
+const temOutro = async (antes: string) => lugarAtivo() !== antes || procurarReserva();
 
 /** fetch usado pelo Supabase: guarda leituras e põe lançamentos na fila quando não há conexão. */
 export async function fetchComOffline(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -230,9 +237,10 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
   const { rest, rpc, tabela } = rota(url);
   if (!rest) {
     if (/\/storage\/v1\//.test(url)) return fetch(noEndereco(url), init);
+    const antes = lugarAtivo();
     let r: Response | null = await renovarPeloPasse(url, init), falha: unknown = null;
     if (!r) try { r = await fetchComPrazo(input, init, 15_000); } catch (e) { falha = e; }
-    if ((!r || r.status >= 500) && url.includes('/auth/v1/token') && await procurarReserva()) r = await renovarPeloPasse(url, init) ?? await fetchComPrazo(input, init, 15_000);
+    if ((!r || r.status >= 500) && url.includes('/auth/v1/token') && await temOutro(antes)) r = await renovarPeloPasse(url, init) ?? await fetchComPrazo(input, init, 15_000);
     if (!r) throw falha;
     anotarEntrada(url, r);
     // Serviço de login no ar, mas sem o banco por trás (500): é "fora do ar", não motivo para encerrar a sessão do aparelho.
@@ -270,8 +278,9 @@ export async function fetchComOffline(input: RequestInfo | URL, init?: RequestIn
     const pedir = () => fetchComPrazo(input, init, temCopia ? (semConexao ? 4_000 : 8_000) : 20_000);
     try {
       if (semLogin) throw new TypeError('Failed to fetch');
-      try { r = await pedir(); } catch (e) { if (!(await procurarReserva())) throw e; r = await pedir(); }
-      if (bancoFora(r) && await procurarReserva()) r = await pedir();
+      const antes = lugarAtivo();
+      try { r = await pedir(); } catch (e) { if (!(await temOutro(antes))) throw e; r = await pedir(); }
+      if (bancoFora(r) && await temOutro(antes)) r = await pedir();
     } catch (e) {
       const salvo = await doAparelho();
       if (salvo) return salvo;

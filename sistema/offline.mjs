@@ -4,7 +4,7 @@
 // A API do banco é repassada pela mesma porta (/auth, /rest, /functions, /storage),
 // então só a porta 5173 precisa ficar acessível na rede.
 import { createServer, request } from 'node:http';
-import { readFile, writeFile, mkdir, rm, readdir, stat, statfs } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, readdir, rename, stat, statfs } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash, randomInt } from 'node:crypto';
@@ -272,6 +272,7 @@ async function proxy(req, res, ip) {
       if (st >= 400 && st < 500) limite.anotar(chavesLimite.map(([k]) => k));
       else if (st < 300) limite.limpar([chavesLimite[0][0]]);
     }
+    if (st < 300 && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && caminho.startsWith('/rest/v1/')) r.on('end', avisarMudanca);
     res.writeHead(st, cabecalhosDaResposta(caminho, r.headers));
     r.pipe(res);
   });
@@ -473,6 +474,8 @@ async function bancoRespondeMesmo() {
 // ---------- Banco reserva ----------
 /** Máquinas da rede (endereços conhecidos): só o app delas pode falar com esta pelo navegador. */
 let enderecosDaRede = [];
+/** Servidores da rede na ordem de prioridade (o central primeiro). O app recebe junto com a conferência de saúde. */
+let servidoresDaRede = null, estaMaquina = null;
 function origemDaRede(origem) {
   let u; try { u = new URL(origem); } catch { return false; }
   if (enderecosDaRede.includes(u.origin)) return true;
@@ -497,7 +500,7 @@ async function redeEndpoint(req, res, path, ip) {
   // Antes de o app voltar para o central: entrega agora o que foi feito aqui.
   if (path === '/__vc/rede/entregar') {
     while (sincronizando) await new Promise((r) => setTimeout(r, 200));
-    if (Date.now() - entregouEm > 1500) { await syncOnce(); entregouEm = Date.now(); }
+    if (Date.now() - entregouEm > 1500) { await syncOnce(true); entregouEm = Date.now(); }
     return sendJson(res, 200, { ok: true });
   }
   if (path !== '/__vc/rede/sessao') return sendJson(res, 404, { error: 'Rota não encontrada.' });
@@ -525,7 +528,7 @@ async function admin(req, res, ip) {
       if (!saudeAgora || Date.now() - saudeAgora.em > 1500) saudeAgora = { em: Date.now(), ok: bancoRespondeMesmo() };
       const banco = await saudeAgora.ok;
       if (!banco) trocouDesdeQueSubiu = false;
-      return sendJson(res, 200, { banco, em_dia: banco && trocouDesdeQueSubiu });
+      return sendJson(res, 200, { banco, em_dia: banco && trocouDesdeQueSubiu, eu: estaMaquina, rede: servidoresDaRede });
     }
     return sendJson(res, 200, { banco: bancoNoAr, fora_desde: bancoCaiuEm ? new Date(bancoCaiuEm).toISOString() : null });
   }
@@ -727,7 +730,7 @@ async function syncEndpoint(req, res, ip) {
     return sendJson(res, 200, r);
   }
   if (path === '/__sync/pull') {
-    const r = await rpc('sync_changes_since', { p_after: Number(body.after) || 0, p_exclude_origin: body.node, p_limit: 500 });
+    const r = await rpc('sync_changes_since', { p_after: Number(body.after) || 0, p_exclude_origin: body.todos === true ? null : body.node, p_limit: 500 });
     return sendJson(res, 200, r);
   }
   // Lista das máquinas da rede (endereço e impressão da chave) e senha da rede (só a impressão):
@@ -746,6 +749,7 @@ async function syncEndpoint(req, res, ip) {
     if (!r?.ok) return sendJson(res, 404, { error: 'Arquivo não encontrado.' });
     return res.writeHead(200, { 'content-type': r.headers.get('content-type') ?? 'application/octet-stream' }).end(Buffer.from(await r.arrayBuffer()));
   }
+  if (path === '/__sync/contagem') return sendJson(res, 200, { tabelas: await rpc('sync_contagem') });
   if (path === '/__sync/ping') return sendJson(res, 200, { ok: true });
   return sendJson(res, 404, { error: 'Rota não encontrada.' });
 }
@@ -791,7 +795,7 @@ async function ligarPortaDaRede() {
 }
 
 /** Envia o que esta máquina fez e recebe o que as outras fizeram, com uma máquina da rede. */
-async function trocarCom(url, s, peer, cursor, gravar) {
+async function trocarCom(url, s, peer, cursor, gravar, completo) {
   const resumo = { sent: 0, received: 0, conflicts: 0 };
   const call = async (rota, payload, espera = 60000) => {
     const r = await fetch(`${url.replace(/\/$/, '')}/__sync/${rota}`, {
@@ -803,7 +807,7 @@ async function trocarCom(url, s, peer, cursor, gravar) {
     if (!r.ok) throw new Error(j.error ?? `Respondeu ${r.status}.`);
     return j;
   };
-  await call('ping', {}, 10000);   // máquina fora do alcance: desiste rápido e tenta a próxima
+  await call('ping', {}, 6000);   // máquina fora do alcance: desiste rápido e tenta a próxima
   // Um registro pode chegar antes daquele de que depende (ex.: a pessoa numa leva e a conta dela na seguinte).
   // Se algo foi recusado e havia mais de uma leva, passa tudo de novo uma vez: o que já entrou é só conferido.
   let push = cursor.push, recusados = 0, levas = 0, repetiu = false;
@@ -822,7 +826,7 @@ async function trocarCom(url, s, peer, cursor, gravar) {
   let pull = cursor.pull;
   recusados = 0; levas = 0; repetiu = false;
   for (let i = 0; i < 400; i++) {
-    const inc = await call('pull', { after: pull });
+    const inc = await call('pull', { after: pull, todos: !!refazer[peer] });
     if (inc.changes?.length) {
       const r = await aplicarMudancas(inc.changes);
       resumo.received += r.applied ?? 0; resumo.conflicts += r.conflicts ?? 0; recusados += r.errors ?? 0; levas++;
@@ -835,9 +839,11 @@ async function trocarCom(url, s, peer, cursor, gravar) {
     }
     if (!recusados) await gravar({ pull });
   }
+  delete refazer[peer];
   await rpc('sync_erros_resolvidos').catch(() => {});
   // Número recebido acima da numeração local: a numeração desta máquina pula para cima (evita repetir número).
   if (resumo.received) await rpc('sync_ajustar_numeracao').catch(() => {});
+  if (!completo) return resumo;
   // Arquivos anexados que a outra máquina tem e esta ainda não (até 25 por vez).
   try {
     const { arquivos } = await call('arquivos', {});
@@ -850,16 +856,35 @@ async function trocarCom(url, s, peer, cursor, gravar) {
   const meu = await rpc('sync_registro').catch(() => null);
   const rede = await call('rede', { url: meuEndereco() ?? '', registro: meu }).catch(() => null);
   if (rede?.registro) await rpc('sync_registro_salvar', { p_maquinas: rede.registro.maquinas ?? [], p_rede: rede.registro.rede ?? null }).catch(() => {});
+  if (!resumo.incompleto) await conferirCopia(peer, await call('contagem', {}).catch(() => null)).catch(() => {});
   return resumo;
+}
+/** Confere se as duas máquinas têm exatamente os mesmos dados. Diferença que não some sozinha: passa tudo de novo. */
+const copias = {};
+/** Máquinas de onde tudo vai ser buscado de novo, até o que nasceu aqui (e se perdeu aqui). */
+const refazer = {};
+async function conferirCopia(peer, la) {
+  if (!la?.tabelas) return;   // a outra máquina ainda não tem esta versão
+  const aqui = await rpc('sync_contagem');
+  const dif = Object.keys(aqui).filter((t) => la.tabelas[t] && (la.tabelas[t].n !== aqui[t].n || la.tabelas[t].v !== aqui[t].v))
+    .map((t) => ({ tabela: t, aqui: aqui[t].n, la: la.tabelas[t].n }));
+  const antes = copias[peer] ?? { vezes: 0, refeita: 0 };
+  const c = copias[peer] = { em: new Date().toISOString(), tabelas: Object.keys(aqui).length, registros: Object.values(aqui).reduce((n, x) => n + x.n, 0), dif, vezes: dif.length ? antes.vezes + 1 : 0, refeita: antes.refeita };
+  if (c.vezes >= 4 && Date.now() - c.refeita > 6 * 3600_000) {
+    c.refeita = Date.now(); c.vezes = 0;
+    console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Rede de bancos: ${dif.length} tabela(s) diferente(s) da máquina ${peer}; copiando tudo de novo.`);
+    await rpc('sync_recopiar', { p_peer: peer });
+    refazer[peer] = true;
+  }
 }
 
 let sincronizando = false;
 /**
- * Rede em malha: a cada 15 s esta máquina troca dados com TODAS as outras máquinas da rede que
+ * Rede em malha: a cada 5 s esta máquina troca dados com TODAS as outras máquinas da rede que
  * estiverem no ar (não só com a principal). Cada uma guarda a cópia completa e repassa o que
  * recebeu; enquanto sobrar uma máquina ligada, nenhum dado se perde.
  */
-async function syncOnce() {
+async function syncOnce(completo = true) {
   if (sincronizando) return { skipped: true };
   sincronizando = true;
   const hora = () => new Date().toLocaleTimeString('pt-BR');
@@ -867,12 +892,15 @@ async function syncOnce() {
     const s = await rpc('sync_secret');
     // Acabou de entrar na rede: ainda não tem os dados do central.
     if (s && `${s.role}${s.node}` !== papelVisto) { trocouDesdeQueSubiu = false; papelVisto = `${s.role}${s.node}`; }
-    if (!s?.enabled) { enderecosDaRede = []; trocouDesdeQueSubiu = true; return { off: true }; }
+    if (!s?.enabled) { enderecosDaRede = []; servidoresDaRede = []; trocouDesdeQueSubiu = true; return { off: true }; }
     const eu = await rpc('sync_eu', { p_url: meuEndereco() ?? '' }).catch(() => 'ok');
     if (eu === 'removida') {
+      servidoresDaRede = [];
       await rpc('sync_record', { p_push: null, p_pull: null, p_sent: 0, p_error: 'Esta máquina foi removida da rede pela TI. Ela continua funcionando sozinha, sem trocar dados.' }).catch(() => {});
       return { error: 'Máquina removida da rede.' };
     }
+    estaMaquina = s.node;
+    servidoresDaRede = (await rpc('rede_servidores').catch(() => null))?.map(({ no, url, central }) => ({ no, url, central })) ?? servidoresDaRede;
     const st = await rpc('sync_status');
     const outras = (st.nodes ?? []).filter((n) => !n.eu && !n.removido && n.node !== s.node);
     // Máquina pela qual esta entrou: o endereço digitado na entrada também vale.
@@ -890,7 +918,7 @@ async function syncOnce() {
       for (const url of enderecos) {
         try {
           const r = await trocarCom(url, s, n.node, { push: Number(pc.push_cursor), pull: Number(pc.pull_cursor) },
-            (c) => rpc('sync_peer_record', { p_peer: n.node, p_push: c.push ?? null, p_pull: c.pull ?? null, p_error: null }));
+            (c) => rpc('sync_peer_record', { p_peer: n.node, p_push: c.push ?? null, p_pull: c.pull ?? null, p_error: null }), completo);
           total.sent += r.sent; total.received += r.received; total.conflicts += r.conflicts; total.incompleto ||= !!r.incompleto;
           await rpc('sync_peer_record', { p_peer: n.node, p_push: null, p_pull: null, p_error: null });
           feito = true; break;
@@ -918,20 +946,63 @@ async function syncOnce() {
     sincronizando = false;
   }
 }
-setInterval(() => { syncOnce().catch(() => {}); }, 15000).unref();
+// Dados novos a cada 5 s; anexos, lista de máquinas e conferência da cópia a cada 30 s.
+let voltas = 0;
+setInterval(() => { if (!sincronizando) syncOnce(++voltas % 6 === 0).catch(() => {}); }, 5000).unref();
 setTimeout(() => { syncOnce().catch(() => {}); }, 3000).unref();
+/** Gravaram algo aqui: copia já para as outras máquinas, sem esperar a próxima volta (se esta cair, o dado já está lá). */
+let avisoMudanca = null, ultimaMudanca = 0, maisMudanca = false;
+function avisarMudanca() {
+  if (!enderecosDaRede.length) return;
+  if (avisoMudanca) { maisMudanca = true; return; }   // gravaram durante a cópia: repete assim que ela terminar
+  avisoMudanca = setTimeout(async () => {
+    try {
+      const n = await rpc('sync_ultima');
+      if (n !== ultimaMudanca) {
+        for (let i = 0; sincronizando && i < 40; i++) await new Promise((r) => setTimeout(r, 100));
+        ultimaMudanca = n;
+        await syncOnce(false);
+      }
+    } catch { /* fica para a próxima volta */ }
+    setTimeout(() => { avisoMudanca = null; if (maisMudanca) { maisMudanca = false; avisarMudanca(); } }, 300);
+  }, 150);
+}
 /** Cópia de segurança deste banco (em backups\\, ao lado do sistema). */
-async function backupDaqui(motivo) {
+async function backupDaqui(motivo, falha = 'Não consegui fazer o backup desta máquina, então nada foi trocado.') {
   await mkdir(BACKUPS_DIR, { recursive: true });
   const nome = `${motivo}-${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}.sql`;
   const ok = await new Promise((fim) => {
-    const p = spawn('cmd.exe', ['/d', '/s', '/c', `"docker exec supabase_db_${PROJECT} pg_dumpall -U postgres > "${join(BACKUPS_DIR, nome)}""`], { windowsHide: true, windowsVerbatimArguments: true, stdio: 'ignore' });
+    const p = spawn('cmd.exe', ['/d', '/s', '/c', `"docker exec supabase_db_${PROJECT} pg_dumpall -U postgres > "${join(BACKUPS_DIR, nome)}.parcial""`], { windowsHide: true, windowsVerbatimArguments: true, stdio: 'ignore' });
     p.on('error', () => fim(false)); p.on('close', (c) => fim(c === 0));
   });
-  const st = ok ? await stat(join(BACKUPS_DIR, nome)).catch(() => null) : null;
-  if (!st || st.size < 10_000) throw new Error('Não consegui fazer o backup desta máquina, então nada foi trocado.');
+  // Só vira backup de verdade quando terminou inteiro.
+  const parcial = join(BACKUPS_DIR, `${nome}.parcial`);
+  const st = ok ? await stat(parcial).catch(() => null) : null;
+  if (!st || st.size < 10_000) { await rm(parcial, { force: true }).catch(() => {}); throw new Error(falha); }
+  await rename(parcial, join(BACKUPS_DIR, nome));
   return nome;
 }
+
+// ---------- Backup automático: cada máquina guarda o seu, 2 vezes por dia ----------
+const AUTOMATICO = 'automatico', BACKUP_A_CADA = 12 * 3600_000, MANTER_AUTOMATICOS = 10;
+let backupErro = null, fazendoBackup = null;
+const automaticos = async () => (await listarBackups()).filter((b) => b.nome.startsWith(`${AUTOMATICO}-`));
+function backupAutomatico() {
+  fazendoBackup ??= (async () => {
+    const nome = await backupDaqui(AUTOMATICO, 'Não consegui fazer o backup. Confira se o banco está ligado e se há espaço no disco.');
+    backupErro = null;
+    for (const b of (await automaticos()).slice(MANTER_AUTOMATICOS)) await rm(join(BACKUPS_DIR, b.nome), { force: true });
+    console.log(`[${new Date().toLocaleTimeString('pt-BR')}] Backup automático feito: backups\\${nome}`);
+    return nome;
+  })().catch((e) => { backupErro = e.message; throw e; }).finally(() => { fazendoBackup = null; });
+  return fazendoBackup;
+}
+async function conferirBackup() {
+  const ultimo = (await automaticos())[0];
+  if (bancoNoAr && (!ultimo || Date.now() - Date.parse(ultimo.em) > BACKUP_A_CADA)) await backupAutomatico();
+}
+setTimeout(() => conferirBackup().catch(() => {}), 3 * 60_000).unref();
+setInterval(() => conferirBackup().catch(() => {}), 30 * 60_000).unref();
 
 async function syncAdmin(req, res, path) {
   try {
@@ -941,6 +1012,8 @@ async function syncAdmin(req, res, path) {
       const lan = lanAddresses()[0];
       return sendJson(res, 200, {
         ...status, conflicts,
+        servidores: await rpc('rede_servidores').catch(() => []), copias,
+        backup: { ultimo: (await automaticos())[0] ?? null, quantidade: (await automaticos()).length, erro: backupErro },
         sugestao_endereco: meuEndereco() ?? (ts ? `http://${ts}:${PORT}` : lan ? `http://${lan.address}:${PORT}` : null),
         tailscale: ts,
         link_publico: tailscaleInfo().publico ?? null,
@@ -967,6 +1040,15 @@ async function syncAdmin(req, res, path) {
       const r = await rpc('sync_configure', { p });
       if (p.enabled) setTimeout(() => syncOnce().catch(() => {}), 500);
       return sendJson(res, 200, { ...r, message: p.enabled === true ? 'Sincronização ativada.' : p.enabled === false ? 'Sincronização desativada.' : 'Configuração salva.' });
+    }
+    if (path === '/__vc/sync/backup') return sendJson(res, 200, { message: `Backup feito: backups\\${await backupAutomatico()}` });
+    if (path === '/__vc/sync/recopiar') {
+      if (!/^[A-Z]$/.test(body.node ?? '')) return sendJson(res, 400, { error: 'Máquina inválida.' });
+      while (sincronizando) await new Promise((r) => setTimeout(r, 200));
+      await rpc('sync_recopiar', { p_peer: body.node });
+      refazer[body.node] = true;
+      const r = await syncOnce(true);
+      return sendJson(res, r.error ? 400 : 200, r.error ? { error: r.error } : { message: 'Cópia refeita e conferida.' });
     }
     if (path === '/__vc/sync/entrar-rede') {
       const endereco = String(body.endereco ?? '').trim().replace(/\/$/, '');

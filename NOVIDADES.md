@@ -4,6 +4,14 @@ Lista das atualizações publicadas. O sistema instalado confere esta página do
 em **Configurações › Atualizações › Verificar agora**.
 
 ## 29/12/2026
+- **Prioridade dos servidores**: o app usa sempre o primeiro da lista que estiver no ar. O **central é sempre o primeiro**; se ele cair, passa sozinho para o 2º, depois para o 3º, e assim por diante, e retorna quando um da frente voltar. A ordem das reservas é escolhida em **Configurações › Sincronizar Dados**.
+- **Troca em poucos segundos**, sem recarregar a página e sem pedir a senha. Quem abre pelo endereço de uma reserva também usa o central enquanto ele estiver no ar.
+- **Corrigido - o app caía junto com o central**: um pedido sem resposta fazia a página recarregar e virar a tela de erro do navegador.
+- **Cópia completa**: agora também vão para a reserva os convites, os avisos, as conversas lidas, as configurações, os totens e o segredo do ponto (sem ele, as etiquetas NFC e os QR codes não valiam na reserva).
+- **Cópia na hora**: o que é gravado numa máquina chega às outras em cerca de 1 segundo. Corrigido: com mais de 500 mudanças seguidas, a cópia parava no meio.
+- **Conferência da cópia**: a tela mostra se as máquinas têm os mesmos dados. Diferença que não some é corrigida sozinha, e há o botão **Copiar tudo de novo**.
+- **Backup automático**: cada máquina guarda um backup do banco a cada 12 horas (ficam os 10 últimos), com o botão **Fazer backup agora**.
+- **Atenção**: atualize todas as máquinas da rede. A conta do Gmail dos convites continua sendo de cada máquina.
 - **Corrigido - entrar logo após instalar**: o sistema reiniciava o banco nos primeiros minutos e ninguém conseguia entrar. Agora o login funciona assim que ele abre.
 - **Corrigido - "Esqueci minha senha"**: o e-mail sai pelo mesmo Gmail vinculado em **Meu perfil**. Se o envio não funcionar, a tela avisa em vez de dizer que deu certo. No banco reserva, o pedido é enviado pelo central.
 - **REDEFINIR SENHA**: novo arquivo na pasta do sistema para criar uma senha nova direto no computador, sem e-mail. O instalador também oferece.

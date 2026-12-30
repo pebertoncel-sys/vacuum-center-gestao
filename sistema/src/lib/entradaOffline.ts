@@ -167,7 +167,7 @@ export async function conferirPin(id: string, pin: string): Promise<'ok' | 'erra
 /** O servidor do sistema responde e o banco está no ar? */
 export async function bancoNoAr(): Promise<boolean> {
   const responde = async () => {
-    try { return (await fetch(noEndereco('/auth/v1/health'), { cache: 'no-store', signal: AbortSignal.timeout?.(6000) })).status < 500; } catch { return false; }
+    try { return (await fetch(noEndereco('/auth/v1/health'), { cache: 'no-store', signal: AbortSignal.timeout?.(4000) })).status < 500; } catch { return false; }
   };
   return (await responde()) || ((await procurarReserva()) && responde());
 }

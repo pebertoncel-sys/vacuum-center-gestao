@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCheck, Copy, KeyRound, Link2, Network, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CheckCheck, Copy, DatabaseBackup, KeyRound, ListOrdered, Link2, Network, Plus, RefreshCw, Server, Trash2 } from 'lucide-react';
 import { supabase, unwrap } from '@/lib/supabase';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Badge, Card, StatCard, Table } from '@/components/ui/Data';
@@ -23,6 +23,9 @@ interface Sync {
   senha_rede: boolean; senha_rede_em: string | null;
   peers: { peer: string; last_ok: string | null; last_error: string | null }[];
   nodes: { node: string; name: string; url: string | null; last_seen: string | null; last_ip: string | null; created_at: string; removido: boolean; eu: boolean }[];
+  servidores?: { no: string; nome: string; url: string | null; central: boolean; eu: boolean }[];
+  copias?: Record<string, { em: string; tabelas: number; registros: number; dif: { tabela: string; aqui: number; la: number }[] }>;
+  backup?: { ultimo: { nome: string; em: string; bytes: number } | null; quantidade: number; erro: string | null };
   conflicts: Conflito[]; sugestao_endereco: string | null; tailscale: string | null; link_publico: string | null;
 }
 
@@ -38,6 +41,9 @@ const TABELAS: Record<string, string> = {
   'public.equipment_readings': 'Leituras', 'public.departments': 'Setores', 'public.job_functions': 'Funções',
   'public.payroll_payments': 'Pagamentos', 'public.expenses': 'Despesas', 'public.profiles': 'Usuários e funcionários',
   'public.role_permissions': 'Regras de acesso', 'public.employee_compensation': 'Salários e jornadas', 'public.audit_logs': 'Auditoria', 'auth.users': 'Contas de acesso', 'auth.identities': 'Contas de acesso',
+  'public.invitations': 'Convites', 'public.notifications': 'Avisos', 'public.conversation_reads': 'Conversas lidas', 'public.system_settings': 'Configurações',
+  'public.ponto_totens': 'Totens do ponto', 'public.ponto_totem_chaves': 'Totens do ponto', 'private.ponto_config': 'Segredo do ponto', 'public.time_punches': 'Ponto',
+  'public.messages': 'Mensagens', 'public.conversations': 'Conversas', 'public.tasks': 'Tarefas', 'public.work_reports': 'Relatórios de trabalho',
 };
 
 const quando = (d: string | null) => (d ? new Date(d).toLocaleString('pt-BR') : '—');
@@ -87,6 +93,12 @@ export function SyncPanel() {
     mutationFn: () => api<{ message?: string; link?: string }>('sync/porta', {}),
     onSuccess: (r) => { setLinkAutorizar(r.link ?? null); done(r); }, onError: fail,
   });
+  const ordenar = useMutation({
+    mutationFn: async (ordem: string[]) => unwrap(await supabase.rpc('rede_definir_prioridade', { p_ordem: ordem })),
+    onSuccess: () => done({ message: 'Ordem salva. Vale para todos os aparelhos.' }), onError: fail,
+  });
+  const recopiar = useMutation({ mutationFn: (node: string) => api<{ message: string }>('sync/recopiar', { node }), onSuccess: done, onError: fail });
+  const backup = useMutation({ mutationFn: () => api<{ message: string }>('sync/backup', {}), onSuccess: done, onError: fail });
   const resolver = useMutation({ mutationFn: (id: number | null) => api<{ message: string }>('sync/resolve', { id }), onSuccess: done, onError: fail });
 
   if (!offline) return <Alert tone="info" title="Disponível só na versão local">A sincronização liga as instalações locais da Vacuum Center entre si.</Alert>;
@@ -252,6 +264,58 @@ export function SyncPanel() {
               </Card>
             ) : null}
 
+            {naRede && !!d.servidores?.length && (
+              <Card title={<span className="inline-flex items-center gap-2"><ListOrdered className="h-4 w-4" /> Prioridade dos servidores</span>}>
+                <p className="mb-3 text-sm text-slate-600">
+                  Os aparelhos usam sempre o primeiro que estiver no ar. O <b>central é sempre o primeiro</b>: se ele cair, passam para o 2º; se esse também cair, para o 3º, e assim por diante.
+                  Quando um da frente volta, retornam sozinhos.
+                </p>
+                <ol className="space-y-2">
+                  {d.servidores.map((s, i, l) => {
+                    const mover = (passo: number) => { const o = l.map((x) => x.no); [o[i], o[i + passo]] = [o[i + passo], o[i]]; ordenar.mutate(o); };
+                    const p = peer(s.no), copia = d.copias?.[s.no];
+                    return (
+                      <li key={s.no} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                        <span className="font-semibold">{i + 1}º</span>
+                        <span className="min-w-0 flex-1">
+                          <b>{s.nome}</b>{s.central && ' (central)'}{s.eu && ' — em uso agora'}
+                          <span className="block break-all font-mono text-xs text-slate-500">{s.url ?? 'sem endereço: abra a porta desta máquina'}</span>
+                          {copia && <span className="block text-xs text-slate-500">
+                            {copia.dif.length === 0
+                              ? `Cópia completa: ${copia.registros} registros iguais em ${copia.tabelas} tabelas (conferido às ${new Date(copia.em).toLocaleTimeString('pt-BR')}).`
+                              : `Copiando: ${copia.dif.slice(0, 4).map((x) => `${TABELAS[x.tabela] ?? x.tabela} (aqui ${x.aqui}, lá ${x.la})`).join(', ')}${copia.dif.length > 4 ? ` e mais ${copia.dif.length - 4}` : ''}.`}
+                          </span>}
+                          {s.url && !s.url.startsWith('https:') && <span className="block text-xs text-amber-700">Sem link https: os celulares não conseguem usar esta máquina. Abra a porta dela.</span>}
+                        </span>
+                        {!s.eu && (p?.last_error ? <Badge tone="warning">Fora do ar</Badge> : p?.last_ok ? <Badge tone="success">No ar</Badge> : <Badge tone="neutral">Aguardando</Badge>)}
+                        {!s.eu && <Button size="sm" variant="ghost" loading={recopiar.isPending && recopiar.variables === s.no} onClick={() => recopiar.mutate(s.no)}>Copiar tudo de novo</Button>}
+                        {s.url && <Button size="sm" variant="ghost" icon={<Copy className="h-4 w-4" />} aria-label={`Copiar o endereço de ${s.nome}`} onClick={() => copiar(s.url!)} />}
+                        {!s.central && l.length > 2 && <>
+                          <Button size="sm" variant="ghost" icon={<ArrowUp className="h-4 w-4" />} aria-label={`Subir ${s.nome}`} disabled={i <= 1 || ordenar.isPending} onClick={() => mover(-1)} />
+                          <Button size="sm" variant="ghost" icon={<ArrowDown className="h-4 w-4" />} aria-label={`Descer ${s.nome}`} disabled={i === l.length - 1 || ordenar.isPending} onClick={() => mover(1)} />
+                        </>}
+                      </li>
+                    );
+                  })}
+                </ol>
+                <Alert tone="info" className="mt-3" title="Aparelho que nunca abriu o app">
+                  Com o central desligado, o endereço dele não abre num navegador novo. Nesse caso, abra o endereço do próximo da lista (botão de copiar). Aparelhos com o app instalado trocam sozinhos.
+                </Alert>
+              </Card>
+            )}
+
+            {d.backup && (
+              <Card title={<span className="inline-flex items-center gap-2"><DatabaseBackup className="h-4 w-4" /> Backup desta máquina</span>}
+                actions={<Badge tone={d.backup.erro ? 'danger' : d.backup.ultimo ? 'success' : 'neutral'}>{d.backup.erro ? 'Falhou' : d.backup.ultimo ? 'Em dia' : 'Ainda não feito'}</Badge>}>
+                <p className="text-sm text-slate-600">
+                  Cada máquina guarda sozinha um backup do banco a cada 12 horas, na pasta <b>backups</b> do sistema (ficam os 10 últimos).
+                  {d.backup.ultimo && <> Último: <b>{quando(d.backup.ultimo.em)}</b> ({(d.backup.ultimo.bytes / 1e6).toFixed(1)} MB); guardados: {d.backup.quantidade}.</>}
+                </p>
+                {d.backup.erro && <Alert tone="warning" className="mt-2" title="O último backup falhou">{d.backup.erro}</Alert>}
+                <Button className="mt-3" variant="secondary" icon={<DatabaseBackup className="h-4 w-4" />} loading={backup.isPending} onClick={() => backup.mutate()}>Fazer backup agora</Button>
+              </Card>
+            )}
+
             {d.enabled && outras.length > 0 && (
               <Card title="Máquinas da rede (malha)">
                 <Table head={<tr><th>Letra</th><th>Nome</th><th>Situação</th><th>Última troca com esta</th><th>Endereço</th><th /></tr>}>
@@ -331,7 +395,7 @@ export function SyncPanel() {
                   Para isso a porta dela precisa estar aberta, e cada aparelho precisa ter aberto o app uma vez depois que ela entrou.</li>
               </ol>
               <p className="mt-2">A rede é em <b>malha</b>: cada máquina guarda a cópia completa e troca dados com todas as outras que estiverem no ar. Se quase todas caírem, as que sobrarem seguem com todos os dados e entregam tudo às outras quando voltarem.
-                Circulam os dados da Vacuum Center (cadastros, pedidos, produção, estoque, manutenção, pessoas, salários, financeiro, ponto, auditoria e contas de acesso). Configurações locais, totens, hotspot e e-mail ficam em cada máquina.</p>
+                Circulam os dados da Vacuum Center (cadastros, pedidos, produção, estoque, manutenção, pessoas, salários, financeiro, ponto, auditoria e contas de acesso). Os totens, o segredo do ponto, os convites, os avisos e as configurações também. Só o endereço, o hotspot e a conta de e-mail dos convites ficam em cada máquina.</p>
             </Alert>
           </div>
         );
